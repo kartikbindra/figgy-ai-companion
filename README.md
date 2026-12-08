@@ -1,5 +1,17 @@
 **Neuron DJ**
 
+**Figgy Desktop:** The standalone Electron companion has its own launcher, ceramic 3D character, voice controls, and local server. See [setup and voice commands](apps/figgy-desktop/README.md).
+
+Figgy voice update (23 November). Local speech now uses **Kokoro-82M** with an auditioned voice for every personality: Heart, Puck, Michael, Fenrir, Fable, and Michael. The model and voice packs download on first use, then speech is generated locally. Microsoft Edge neural voices remain available as an optional online override. [Voice controls](docs/VOICE_LATENCY.md)
+
+Voice delivery update (19 November): choose and preview voices directly in Companion, use faster rate presets (default 1.5×), and enable **Speak replies as they arrive** for phrase-by-phrase playback. Online browser voices are optional and labeled. Model setup now warms real inference before reporting ready. See [voice and latency measurements](docs/VOICE_LATENCY.md).
+
+Memory and voice update (19 November): Figgy now learns sourced conversation moments and selected speaking preferences, searches them across chats, and shows recalled/saved memory counts. The Companion interface includes microphone dictation, system-voice read-aloud, and Stop voice. Browser speech recognition may use an online vendor service; on-device mode is available where supported. See [memory and voice behavior](docs/MEMORY_AND_VOICE.md).
+
+Companion reliability update (19 November): replies now default to 2,048 tokens, old conversation limits are upgraded, and cutoffs offer **Continue reply**. Ollama stays warm between turns and recovers from recognized GPU loading failures on CPU. See [reply length and second-turn fix](docs/CHAT_RELIABILITY.md).
+
+Figgy companion update (18 November): the five independent personas now have full conversational behavior rules and optional restrained examples. Companion chat adds saved speaking preferences, chat variation, and context allocation that protects recent exchanges. See [Figgy personality behavior and review guide](docs/FIGGY_PERSONALITIES.md) for each profile, defaults, runtime limits, and the real-model review command.
+
 A local companion and experiment studio built from Neuron DJ and Figgy. Chat with persistent conversations, choose or blend five prompt personalities, inspect remembered facts, and compare personality prompts with reversible Qwen activation steering.
 
 **Activation personalities:** choose from 14 neuron presets in Studio, Companion, and Compare methods, including Poet, Upbeat, Wistful, Oracle, and Ornate. The original pair remains available. These share one model and work independently of prompt personalities; Companion needs a nonzero activation strength to apply them. See [personalities, source coordinates, and verification](docs/PERSONALITIES.md).
@@ -22,6 +34,28 @@ Use **Local setup** to load the cached model, then open **Companion** or **Compa
 November 10 loading fix: the Apple GPU now uses BF16. The previous FP16 default failed calibration on the real checkpoint. MPS/BF16 loading, recovery checks, and a short real Original/Remix HTTP comparison have passed. Restart an already running server to apply the fix; see [the loading investigation](docs/LOAD_CHECK.md) for measurements. Historical verification limits below describe earlier sessions.
 
 For the terminal client, start the service first, then run `python3 scripts/chat.py`. Use `--conversation ID` to resume a session, `--persona existentialist` to select a prompt personality, or `--activation-recipe qwen-poet-v1 --strength .25` to apply a neuron preset.
+
+**Figgy CLI with GPT-6 Luna**
+
+Run the standalone Companion CLI from the project folder in PowerShell. It uses your existing ChatGPT sign-in through the Codex CLI and needs no Figgy server or API key. If needed, run `codex login` first and choose **Sign in with ChatGPT**.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/figgy_cli.py
+```
+
+- `/help` lists commands. Try `/personas`, `/persona dark_comedian`, `/blend dark_comedian=2 existentialist=1`, and `/new Weekend ideas`. [Character guide](docs/FIGGY_PERSONALITIES.md)
+- `/persona homelander` switches to the installed `huihui_ai/qwen3-abliterated` checkpoint through local Ollama. It uses CPU settings because the laptop's GPU runner crashed with this checkpoint. Start `ollama serve` if needed and use `/check` to verify the local connection. Mixed blends use Luna. Local Villain exchanges and memories sourced from them stay out of later Luna prompts.
+- `/preview` plays a sample. `/voices kokoro`, `/voices system`, and `/voices edge en-GB` list choices. Use `/voice kokoro auto` to follow the personality, `/voice edge en-GB-RyanNeural` for Ryan, or `/voice system Microsoft Hazel Desktop` for an installed Windows voice. Edge sends spoken text to Microsoft. [Kokoro setup](docs/VOICE_LATENCY.md)
+- `/autospeak stream` plays complete phrases as the model replies. `/autospeak full` reads the finished reply, `/autospeak off` disables automatic speech, and `/read` replays a reply. Playback turns em dashes into audible punctuation pauses. Ctrl+C stops the active operation.
+- `/languages` lists installed Windows dictation languages. `/mic` captures one utterance as a draft. Use `/draft <edited text>` to edit it and `/send` to submit it.
+
+The CLI stores its chats, memories, and preferences in `.neuron-dj/figgy-cli.sqlite3`. Luna replies use Codex plan limits. `/variation` and `/tokens` are prompt guidance for Luna and generation settings for local Qwen. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+
+**Figgy Style Picker**
+
+Open [the picker](apps/figgy-style-picker/index.html) in a browser to rate three replies for each of 512 prompts. You can rate for all personas or a single persona, choose a different reply on the follow-up, and write your own version. The browser saves your place and ratings.
+
+Use **Make a Figgy prompt** to copy a short draft into the web app's speaking preferences or the CLI's `/preferences` command. The full draft includes chosen examples you can paste into a new Figgy chat. **Download all ratings** saves the preferences and simulated tool cases as JSONL for later review.
 
 The unified backend requires FastAPI and Uvicorn, installed by the normal setup command. An existing checkout can update only the application dependencies with `.venv/bin/python -m pip install -e .`; the model cache is reused. Model packages remain lazy, and voice packages are not needed for text use. The new setup and API use `services.api`; `services.inference.server` remains a legacy implementation retained for compatibility tests.
 
