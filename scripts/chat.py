@@ -9,9 +9,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='http://127.0.0.1:8791')
     parser.add_argument('--conversation', help='Resume a conversation ID')
-    parser.add_argument('--persona', default='dark_comedian')
+    parser.add_argument('--persona', help='Override the conversation personality for this chat.')
     parser.add_argument('--strength', type=float, default=0)
     parser.add_argument('--activation-recipe', help='Activation preset ID from /api/recipes; preserves the current selection when omitted')
+    parser.add_argument('--temperature', type=float, help='Chat variation, 0 to 1.2 (default: saved setting or 0.65)')
+    parser.add_argument('--preferences', help='Speaking preferences saved for this conversation')
     args = parser.parse_args()
     def api(path, body=None, method=None, key=None):
         data = json.dumps(body).encode() if body is not None else None
@@ -23,7 +25,13 @@ def main():
             return json.load(response)
     conversation = api(f'/api/v2/conversations/{args.conversation}') if args.conversation else api('/api/v2/conversations', {'title': 'Terminal conversation'})
     identifier = conversation['id']
-    settings = {**conversation['settings'], 'persona': args.persona, 'fusion': {}, 'strength': args.strength}
+    settings = {**conversation['settings'], 'strength': args.strength}
+    if args.persona is not None:
+        settings.update(persona=args.persona, fusion={})
+    if args.temperature is not None:
+        settings['temperature'] = args.temperature
+    if args.preferences is not None:
+        settings['preferences'] = args.preferences
     if args.activation_recipe:
         settings['activation_recipe'] = args.activation_recipe
     api(f'/api/v2/conversations/{identifier}/settings', settings, 'PUT')

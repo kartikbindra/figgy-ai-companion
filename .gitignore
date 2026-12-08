@@ -10,3 +10,8 @@ __pycache__/
 .env
 *.log
 .pytest_cache/
+
+figgy.db
+*.db
+*.sqlite
+*.sqlite3

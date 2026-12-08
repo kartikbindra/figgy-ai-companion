@@ -7,29 +7,56 @@ import threading
 import time
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 from services.inference.runtime import GenerationResult
+from services.inference.work import GenerationOptions, Message
+
+
+DEFAULT_MODEL = 'huihui_ai/qwen3-abliterated'
+
+
+class OllamaModelError(RuntimeError):
+    pass
+
+
+def gpu_load_failure(message):
+    text = message.lower()
+    return 'cuda' in text and any(marker in text for marker in (
+        'shared object initialization failed', 'llama-server process has terminated', 'out of memory'))
 
 
 class OllamaRuntime:
-    def __init__(self):
+    def __init__(self, *, model=None, cpu_only=False, keep_alive='15m'):
         self.host = os.environ.get('OLLAMA_HOST', 'http://127.0.0.1:11434').rstrip('/')
         parsed = urlsplit(self.host)
         if parsed.scheme != 'http' or parsed.hostname not in ('localhost', '127.0.0.1') or parsed.username or parsed.password or parsed.path:
             raise ValueError('OLLAMA_HOST must be a local HTTP origin.')
-        self.model = os.environ.get('LLM_MODEL', 'huihui_ai/qwen3-abliterated')
+        self.model = model if model is not None else os.environ.get('LLM_MODEL', DEFAULT_MODEL)
+        self.cpu_only = cpu_only
+        self.keep_alive = keep_alive
         self.model_lock = threading.RLock()
         self.lock = threading.RLock()
         self.state, self.message = 'not_loaded', 'Connect to the configured local Ollama model in Local setup.'
         self.profile = None
         self.load_thread = None
+        self.companion_context = int(os.environ.get('FIGGY_CONTEXT_TOKENS', '8192'))
+        GenerationOptions(context_window=self.companion_context)  # Validate before admission.
+        self.cpu_recovery = False
+        self.load_seconds = None
 
     def status(self):
         with self.lock:
             return {'state': self.state, 'message': self.message, 'provider': 'ollama',
                     'model_id': self.model, 'model_revision': (self.profile or {}).get('digest', 'not verified'),
                     'profile': copy.deepcopy(self.profile), 'dependencies_available': True,
-                    'load_seconds': None, 'strength_cap': 0, 'max_input_tokens': 2048, 'max_output_tokens': 256,
+                    'load_seconds': self.load_seconds, 'strength_cap': 0, 'max_input_tokens': 2048, 'max_output_tokens': 256,
+                    'companion_input_budget': self.companion_context - 256,
+                    'companion_max_output_tokens': 4096,
+                    'execution_mode': ('Ollama CPU' if self.cpu_only else
+                                       'CPU recovery' if self.cpu_recovery else 'Ollama automatic'),
+                    'companion_context_window': self.companion_context,
+                    'input_budget_unit': 'conservative UTF-8 bytes plus message overhead',
                     'evidence': 'Different checkpoint/runtime; prompt-only experiments', 'local_only': True,
                     'capabilities': {'activation': False, 'structured_messages': True}}
 
@@ -48,28 +75,49 @@ class OllamaRuntime:
             self.load_thread.start()
 
     def _load(self):
+        started = time.monotonic()
         try:
-            with urlopen(self.host + '/api/tags', timeout=5) as response:
-                models = json.load(response)['models']
-            configured = self.model if ':' in self.model else self.model + ':latest'
-            model = next((m for m in models if m.get('name') in (self.model, configured)), None)
-            if not model or not model.get('digest'):
-                raise ValueError('Configured model is not installed. Pull it explicitly with Ollama first.')
+            self.check_model()
+            self._state('loading', 'Warming the installed model before your first message…')
+            # Materialize weights now rather than advertising readiness after a tags probe.
+            # This is a tiny real generation, with no conversation or memory writes.
+            from services.personality.compose import COMPANION_PERSONA, Personality
+            settings = Personality(persona=COMPANION_PERSONA)
+            system, _ = settings.render('Hello.', companion=True)
+            self.generate((Message('system', system), Message('user', 'Hello.')), 0, 1, threading.Event(), lambda text: None,
+                          options=GenerationOptions(context_window=self.companion_context))
+            self.load_seconds = round(time.monotonic() - started, 3)
+            self._state('ready', 'Local model warmed and ready.' + (' CPU recovery is active.' if self.cpu_recovery else ''))
+        except Exception as exc:
+            self.load_seconds = round(time.monotonic() - started, 3)
+            self._state('error', f'Ollama connection failed: {str(exc)[:300]}')
+
+    def check_model(self):
+        """Identify the installed model before generation without loading its weights."""
+        with urlopen(self.host + '/api/tags', timeout=5) as response:
+            models = json.load(response)['models']
+        configured = self.model if ':' in self.model else self.model + ':latest'
+        model = next((m for m in models if m.get('name') in (self.model, configured)), None)
+        if not model or not model.get('digest'):
+            raise ValueError(f'Configured model {self.model} is not installed. Pull it explicitly with Ollama first.')
+        native_context = model.get('details', {}).get('context_length')
+        with self.lock:
+            if type(native_context) is int and native_context >= 2048:
+                self.companion_context = min(self.companion_context, native_context)
             profile = {'provider': 'ollama', 'model': model['name'], 'digest': model['digest'],
                        'details': model.get('details', {}), 'thinking': False,
-                       'context': 2048, 'token_budget': 'conservative UTF-8 byte estimate', 'decoding': 'greedy'}
+                       'context': 2048, 'companion_context': self.companion_context,
+                       'token_budget': 'conservative UTF-8 byte estimate; reserve output allowance plus 256 template tokens',
+                       'decoding': 'per-job; experiments greedy'}
             profile['hash'] = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()
-            with self.lock:
-                self.profile = profile
-                self._state('ready', 'Local Ollama model available. Activation steering is unavailable for this provider.')
-        except Exception as exc:
-            self._state('error', f'Ollama connection failed: {str(exc)[:300]}')
+            self.profile = profile
+        return profile
 
     def count_tokens(self, messages):
         # Ollama has no tokenizer endpoint here. Reserve generously and label the estimate.
         return sum(len(m.content.encode('utf-8')) + 32 for m in messages) + 32
 
-    def generate(self, messages, strength, max_tokens, cancel, on_text, recipe_id=None):
+    def generate(self, messages, strength, max_tokens, cancel, on_text, recipe_id=None, *, options=None):
         if strength:
             raise ValueError('Ollama does not support this activation recipe.')
         if cancel.is_set():
@@ -78,28 +126,80 @@ class OllamaRuntime:
             payload_messages = [{'role': 'user', 'content': messages}]
         else:
             payload_messages = [{'role': m.role, 'content': m.content} for m in messages]
+        options = options or GenerationOptions()
+        context_window = options.context_window or 2048
+        companion = options.context_window is not None
+        budget = context_window - max_tokens - 256 if companion else 2048
+        structured = [Message(m['role'], m['content']) for m in payload_messages]
+        if self.count_tokens(structured) > budget:
+            raise ValueError('Messages exceed the configured conservative input budget.')
         started = time.monotonic()
+        decoding = {'temperature': options.temperature, 'num_predict': max_tokens, 'num_ctx': context_window}
+        if self.cpu_only:
+            decoding.update(num_gpu=0, num_batch=64, use_mmap=True)
+        if options.temperature:
+            decoding.update(top_p=options.top_p, top_k=0, seed=-1)
+        else:
+            decoding['seed'] = 0
         payload = {'model': self.profile['model'], 'messages': payload_messages, 'stream': True,
-                   'think': False, 'keep_alive': 0,
-                   'options': {'temperature': 0, 'seed': 0, 'num_predict': max_tokens, 'num_ctx': 2048}}
-        req = Request(self.host + '/api/chat', json.dumps(payload).encode(), {'Content-Type': 'application/json'})
+                   'think': False, 'keep_alive': self.keep_alive if companion else 0,
+                   'options': decoding}
         count, reason, complete = 0, 'end', False
-        with self.model_lock, urlopen(req, timeout=120) as response:
-            for line in response:
+        emitted = False
+        recovery = None
+        first_token_seconds = None
+        timing = {}
+        with self.model_lock:
+            for attempt in range(2):
                 if cancel.is_set():
-                    reason = 'stopped'
                     break
-                chunk = json.loads(line)
-                if chunk.get('error'):
-                    raise RuntimeError(chunk['error'])
-                text = chunk.get('message', {}).get('content', '')
-                if text:
-                    on_text(text)
-                if chunk.get('done'):
-                    complete = True
-                    count = chunk.get('eval_count', 0)
-                    reason = chunk.get('done_reason', 'end')
+                if companion and self.cpu_recovery:
+                    decoding['num_gpu'] = 0
+                    recovery = 'GPU loading failed; this reply used CPU recovery with the same model.'
+                req = Request(self.host + '/api/chat', json.dumps(payload).encode(), {'Content-Type': 'application/json'})
+                try:
+                    try:
+                        response = urlopen(req, timeout=180)
+                    except HTTPError as exc:
+                        detail = exc.read(4096).decode('utf-8', errors='replace')
+                        try:
+                            detail = json.loads(detail).get('error', detail)
+                        except (ValueError, AttributeError):
+                            pass
+                        raise OllamaModelError(f'Ollama model error ({exc.code}): {str(detail)[:1800]}') from exc
+                    with response:
+                        for line in response:
+                            if cancel.is_set():
+                                reason = 'stopped'
+                                break
+                            chunk = json.loads(line)
+                            if chunk.get('error'):
+                                raise OllamaModelError(str(chunk['error']))
+                            text = chunk.get('message', {}).get('content', '')
+                            if text:
+                                if first_token_seconds is None:
+                                    first_token_seconds = round(time.monotonic() - started, 3)
+                                emitted = True
+                                on_text(text)
+                            if chunk.get('done'):
+                                timing = chunk
+                                complete = True
+                                count = chunk.get('eval_count', 0)
+                                reason = chunk.get('done_reason', 'end')
+                                break
                     break
+                except OllamaModelError as exc:
+                    # Retry only a known GPU load failure before any output. Never
+                    # duplicate partial text or silently change an experiment backend.
+                    if companion and not self.cpu_only and not self.cpu_recovery and attempt == 0 and not emitted and not cancel.is_set() and gpu_load_failure(str(exc)):
+                        with self.lock:
+                            self.cpu_recovery = True
+                            self.message = 'GPU loading failed; companion chat is using CPU recovery with the same model.'
+                        continue
+                    raise
         if not complete and not cancel.is_set():
             raise RuntimeError('Ollama stream ended without a completion record; partial output was preserved.')
-        return GenerationResult(count, round(time.monotonic() - started, 3), 'stopped' if cancel.is_set() else reason)
+        eval_seconds = timing.get('eval_duration', 0) / 1e9
+        return GenerationResult(count, round(time.monotonic() - started, 3), 'stopped' if cancel.is_set() else reason, recovery,
+            first_token_seconds, round(timing.get('load_duration', 0) / 1e9, 3), timing.get('prompt_eval_count'),
+            round(timing.get('prompt_eval_duration', 0) / 1e9, 3), round(count / eval_seconds, 2) if eval_seconds > 0 else None)

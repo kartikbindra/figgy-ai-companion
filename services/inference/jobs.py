@@ -7,6 +7,8 @@ import threading
 import time
 import uuid
 
+from services.personality.private_labels import PrivateNameStream, hide_private_name
+
 from .contracts import ComparisonRequest
 
 TERMINAL = {'complete', 'stopped', 'failed'}
@@ -35,6 +37,7 @@ class Job:
     subscribers: int = 0
     last_seen: float = field(default_factory=time.monotonic)
     started: float | None = None
+    memory_update: dict | None = None
 
 
 class JobManager:
@@ -77,7 +80,8 @@ class JobManager:
         return {'id': job.id, 'schema_version': job.request.schema_version, 'sequence': job.sequence,
                 'created_at': job.created_at, 'status': job.status, 'request': asdict(job.request),
                 'runtime': copy.deepcopy(job.runtime), 'outputs': dict(job.outputs),
-                'metrics': copy.deepcopy(job.metrics), 'error': job.error, 'queue_position': position}
+                'metrics': copy.deepcopy(job.metrics), 'error': job.error, 'queue_position': position,
+                'memory_update': copy.deepcopy(job.memory_update)}
 
     def _emit(self, job, event_type, side=None):
         job.sequence += 1
@@ -92,7 +96,7 @@ class JobManager:
         job.finished = time.monotonic()
         if self.on_finish:
             try:
-                self.on_finish(self.snapshot(job))
+                job.memory_update = self.on_finish(self.snapshot(job))
             except Exception:
                 job.status = 'failed'
                 job.error = 'Could not save this turn. Restart the service before retrying.'
@@ -236,17 +240,29 @@ class JobManager:
                             job.status = f'running-{side}'
                             self._emit(job, 'started', side)
 
-                        def on_text(text, response_side=side):
+                        is_chat = getattr(job.request, 'kind', None) == 'chat'
+                        reply_filter = PrivateNameStream() if is_chat else None
+
+                        def publish(text, response_side=side):
+                            if not text:
+                                return
                             with self.condition:
-                                if len(job.outputs[response_side]) + len(text) > 20000:
+                                text_limit = 65536 if is_chat else 20000
+                                if len(job.outputs[response_side]) + len(text) > text_limit:
                                     raise ValueError('Output exceeded the local text limit.')
                                 job.outputs[response_side] += text
                                 self._emit(job, 'text', response_side)
                                 if self.on_progress:
                                     self.on_progress(self.snapshot(job))
 
+                        def on_text(text):
+                            publish(reply_filter.feed(text) if reply_filter else text)
+
+                        options = ({'options': job.request.generation} if hasattr(job.request, 'generation') else {})
                         result = self.runtime.generate(messages, strength,
-                            job.request.max_tokens, job.cancel, on_text, recipe_id=recipe_id)
+                            job.request.max_tokens, job.cancel, on_text, recipe_id=recipe_id, **options)
+                        if reply_filter and not job.cancel.is_set():
+                            publish(reply_filter.finish())
                         with self.condition:
                             job.metrics[side] = asdict(result)
                             self._emit(job, 'deck-complete', side)
@@ -256,7 +272,10 @@ class JobManager:
                 if 'cleanup failed' in str(exc).lower():
                     self.runtime._state('error', 'Steering cleanup failed. Restart the local runtime.')
                 with self.condition:
-                    job.error = str(exc)[:500]
+                    error = str(exc)
+                    if getattr(job.request, 'kind', None) == 'chat':
+                        error = hide_private_name(error)
+                    job.error = error[:500]
                     self._finish(job, 'stopped' if job.cancel.is_set() else 'failed')
 
     def close(self):

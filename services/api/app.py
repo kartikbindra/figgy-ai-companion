@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -14,6 +14,7 @@ from services.inference.jobs import JobError, JobManager, TERMINAL
 from services.inference.runtime import LocalRuntime, ROOT, STATE_DIR
 from services.personality.compose import catalog
 from services.inference.recipes import catalog as activation_catalog
+from services.providers import edge_speech, kokoro_speech
 from services.storage.store import Store
 
 
@@ -32,7 +33,7 @@ class LocalPolicy:
                 message['headers'].extend([
                     (b'cache-control', b'no-store'), (b'x-content-type-options', b'nosniff'),
                     (b'referrer-policy', b'no-referrer'),
-                    (b'content-security-policy', b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'")])
+                    (b'content-security-policy', b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'")])
             await send(message)
         if headers.get(b'host') not in hosts or (origin and origin not in {b'http://' + h for h in hosts}):
             return await JSONResponse({'error': 'This app accepts requests from its local origin only.'}, 403)(scope, receive, secure_send)
@@ -114,6 +115,15 @@ def create_app(*, runtime=None, database=None, web_root=None, port=8791):
             if not isinstance(body, dict):
                 raise ValueError('Send a JSON object.')
         parts = path.split('/')
+        if request.method == 'GET' and path == 'v2/voice/options':
+            return JSONResponse({'voices': await edge_speech.list_voices()})
+        if request.method == 'POST' and path == 'v2/voice/synthesize':
+            return Response(await edge_speech.synthesize(body), media_type='audio/mpeg')
+        if path == 'v2/voice/local':
+            if request.method == 'GET':
+                return JSONResponse(kokoro_speech.catalog())
+            if request.method == 'POST':
+                return Response(await run_in_threadpool(kokoro_speech.synthesize, body), media_type='audio/wav')
         manager = app.state.manager
         if request.method == 'GET' and len(parts) == 4 and parts[:2] == ['v2', 'jobs'] and parts[3] == 'events':
             return stream(request, manager, parts[2])
@@ -160,10 +170,12 @@ def dispatch(app, method, parts, body, key):
                 return document, 200
         if path == 'v2/memories':
             return {'memories': store.memories()}, 200
+        if path == 'v2/memories/status':
+            return store.memory_status(), 200
     if method == 'POST':
         if path == 'runtime/load':
-            if set(body) - {'device'} or body.get('device') not in (None, 'cpu', 'mps'):
-                raise ValueError('Model loading accepts an optional cpu or mps device.')
+            if set(body) - {'device'} or body.get('device') not in (None, 'cpu', 'mps', 'cuda'):
+                raise ValueError('Model loading accepts an optional cpu, cuda, or mps device.')
             runtime.load_async(device=body.get('device'))
             return runtime.status(), 202
         if path == 'comparisons':
@@ -226,10 +238,10 @@ def stream(request, manager, identifier):
                     yield f'id: {after}\nevent: snapshot\ndata: {json.dumps(event, ensure_ascii=False)}\n\n'
                 if done:
                     return
-                if heartbeat % 40 == 0:
+                if heartbeat % 250 == 0:
                     yield ': heartbeat\n\n'
                 heartbeat += 1
-                await asyncio.sleep(.25)
+                await asyncio.sleep(.04)
         finally:
             import time
             with manager.condition:

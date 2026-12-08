@@ -26,6 +26,12 @@ class GenerationResult:
     tokens: int
     seconds: float
     stop_reason: str
+    recovery: str | None = None
+    first_token_seconds: float | None = None
+    load_seconds: float | None = None
+    prompt_tokens: int | None = None
+    prompt_eval_seconds: float | None = None
+    tokens_per_second: float | None = None
 
 
 class LocalRuntime:
@@ -57,7 +63,7 @@ class LocalRuntime:
                     'stage_elapsed_seconds': round(time.monotonic() - self.stage_started, 1)
                         if self.state == 'loading' and self.stage_started is not None else None,
                     'loading_device': self.loading_device,
-                    'max_output_tokens': 256, 'strength_cap': 1.0,
+                    'max_output_tokens': 256, 'companion_max_output_tokens': 4096, 'strength_cap': 1.0,
                     'evidence': 'Published recipe · local behavior pilot pending',
                     'provider': 'transformers', 'capabilities': {'activation': True, 'structured_messages': True},
                     'local_only': True, 'calibration': copy.deepcopy(self.calibration)}
@@ -70,8 +76,8 @@ class LocalRuntime:
         print(f'[Neuron DJ] {message}', flush=True)
 
     def load_async(self, device=None):
-        if device not in (None, 'cpu', 'mps'):
-            raise ValueError('Choose cpu or mps, or omit device for automatic selection.')
+        if device not in (None, 'cpu', 'mps', 'cuda'):
+            raise ValueError('Choose cpu, cuda, or mps, or omit device for automatic selection.')
         with self._state_lock:
             if self.state in ('loading', 'ready'):
                 return
@@ -93,11 +99,29 @@ class LocalRuntime:
             from transformers import AutoTokenizer, Qwen3_5ForConditionalGeneration
             import accelerate  # Required by explicit device_map loading.
 
-            device = requested_device or os.environ.get('NEURON_DJ_DEVICE', 'mps' if torch.backends.mps.is_available() else 'cpu')
-            if device not in ('mps', 'cpu'):
-                raise ValueError('The local runtime supports cpu or mps devices.')
-            if device == 'mps' and not torch.backends.mps.is_available():
+            mps_available = hasattr(torch, 'backends') and hasattr(torch.backends, 'mps') and torch.backends.mps.is_available()
+            cuda_available = hasattr(torch, 'cuda') and torch.cuda.is_available()
+
+            if requested_device:
+                device = requested_device
+            else:
+                env_device = os.environ.get('NEURON_DJ_DEVICE')
+                if env_device:
+                    device = env_device
+                elif mps_available:
+                    device = 'mps'
+                elif cuda_available:
+                    device = 'cuda'
+                else:
+                    device = 'cpu'
+
+            if device not in ('cuda', 'mps', 'cpu'):
+                raise ValueError('The local runtime supports cpu, cuda, or mps devices.')
+            if device == 'mps' and not mps_available:
                 raise RuntimeError('Apple GPU (MPS) is unavailable in this process. Choose CPU in Local setup, or launch from a regular macOS terminal.')
+            if device == 'cuda' and not cuda_available:
+                raise RuntimeError('CUDA is unavailable in this process. Choose CPU.')
+
             self.loading_device = device
             if device == 'mps':
                 # Concurrent dtype conversions can segfault in the MPS shader cache.
@@ -134,7 +158,7 @@ class LocalRuntime:
                 self._prepare_profile()
                 self._verify_recovery()
             self.load_seconds = round(time.monotonic() - started, 3)
-            self._state('ready', 'Local model connected. Both decks run on your Mac.')
+            self._state('ready', 'Local model connected. Both decks run on your local machine.')
         except Exception as exc:
             self.model = None
             self.tokenizer = None
@@ -231,11 +255,13 @@ class LocalRuntime:
         return scoped_steering(self.model.model.language_model.layers,
                                self.calibration['units'], strength, components(recipe_id))
 
-    def generate(self, prompt, strength, max_tokens, cancel, on_text, recipe_id=RECIPE_ID):
+    def generate(self, prompt, strength, max_tokens, cancel, on_text, recipe_id=RECIPE_ID, *, options=None):
         if cancel.is_set():
             return GenerationResult(0, 0, 'stopped')
         import torch
         from transformers import StoppingCriteria, StoppingCriteriaList, TextStreamer
+        from .work import GenerationOptions
+        decoding = (options or GenerationOptions()).transformers_kwargs()
 
         class Stop(StoppingCriteria):
             def __call__(self, input_ids, scores, **kwargs):
@@ -258,7 +284,7 @@ class LocalRuntime:
             started = time.monotonic()
             try:
                 with torch.inference_mode(), self._scope(strength, recipe_id):
-                    output = self.model.generate(**batch, max_new_tokens=max_tokens, do_sample=False,
+                    output = self.model.generate(**batch, max_new_tokens=max_tokens, **decoding,
                         use_cache=True, past_key_values=None, eos_token_id=eos,
                         pad_token_id=self.tokenizer.pad_token_id or eos,
                         stopping_criteria=StoppingCriteriaList([Stop()]),
