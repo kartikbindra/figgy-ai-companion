@@ -1,6 +1,20 @@
+fastapi<1,>=0.115
+uvicorn<1,>=0.35
+edge-tts<8,>=7.3.1
+
+[desktop]
+faster-whisper<2,>=1.2.1
 
 [model]
 torch==2.14.1
 transformers==5.20.0
 accelerate<2,>=1.10
 psutil<8,>=7
+
+[test]
+httpx<1,>=0.27
+pytest<10,>=8
+pytest-asyncio<2,>=0.23
+
+[voice]
+kokoro<1,>=0.9.4

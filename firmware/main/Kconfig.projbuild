@@ -1,0 +1,71 @@
+menu "Figgy handheld"
+
+config FIGGY_WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+config FIGGY_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+config FIGGY_URL
+    string "Figgy link base URL with no trailing slash"
+    default ""
+config FIGGY_DEVICE_TOKEN
+    string "Figgy device pairing key"
+    default ""
+config FIGGY_NTP_SERVER
+    string "Time server for HTTPS certificate validation (optional for HTTP)"
+    default ""
+
+config FIGGY_BUTTON_GPIO
+    int "Button GPIO (active low, -1 disables)"
+    range -1 48
+    default -1
+config FIGGY_LED_RED_GPIO
+    int "Red PWM GPIO (-1 disables)"
+    range -1 48
+    default -1
+config FIGGY_LED_GREEN_GPIO
+    int "Green PWM GPIO (-1 disables)"
+    range -1 48
+    default -1
+config FIGGY_LED_BLUE_GPIO
+    int "Blue PWM GPIO (-1 disables)"
+    range -1 48
+    default -1
+config FIGGY_LED_ACTIVE_LOW
+    bool "Use active-low RGB channels"
+    default n
+
+config FIGGY_MIC_BCLK
+    int "I2S microphone bit clock GPIO (-1 disables)"
+    range -1 48
+    default -1
+config FIGGY_MIC_WS
+    int "I2S microphone word select GPIO"
+    range -1 48
+    default -1
+config FIGGY_MIC_DATA
+    int "I2S microphone input GPIO"
+    range -1 48
+    default -1
+config FIGGY_MIC_RIGHT_SLOT
+    bool "Use the microphone's right I2S slot"
+    default n
+config FIGGY_MIC_SHIFT
+    int "Scale 32-bit I2S microphone samples to signed 16-bit PCM"
+    range 8 24
+    default 16
+config FIGGY_SPEAKER_BCLK
+    int "I2S amplifier bit clock GPIO (-1 disables)"
+    range -1 48
+    default -1
+config FIGGY_SPEAKER_WS
+    int "I2S amplifier word select GPIO"
+    range -1 48
+    default -1
+config FIGGY_SPEAKER_DATA
+    int "I2S amplifier output GPIO"
+    range -1 48
+    default -1
+
+endmenu

@@ -1,0 +1,753 @@
+import { COLORS, grammarCommands, parseCommand } from './commands.js';
+import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
+import { createReminders, createTimer, formatTime } from './timer.js';
+import { createTools } from './tools.js';
+import MarkdownIt from '/vendor/markdown-it.mjs';
+
+const markdown=new MarkdownIt({html:false,breaks:true}).disable('image');
+markdown.renderer.rules.link_open=()=>'<span>';
+markdown.renderer.rules.link_close=()=>'</span>';
+
+const $ = selector => document.querySelector(selector);
+const elements = {
+  phase:$('#phase strong'), caption:$('#caption'), reply:$('#reply-scroll'), conversation:$('.conversation'),
+  notice:$('#notice'), portrait:$('#portrait'),
+  microphone:$('#microphone'), micLevel:$('#mic-level'), stop:$('#stop'), settings:$('#settings'), commands:$('#commands'),
+  message:$('#message'), send:$('#send'), transcript:$('#transcript'), messages:$('#messages'),
+  persona:$('#persona-chip'), transcriptButton:$('#open-transcript'), voice:$('#voice-name'),
+  tools:$('#tools'), timer:$('#timer'), timerControls:$('#timer-controls'),
+};
+const dialogs=[elements.settings,elements.commands,elements.tools];
+const timer=createTimer();
+const reminders=createReminders();
+const runTool=createTools(elements.tools,{request,openDialog});
+let timerWake, reminderWake;
+const fields=[...elements.settings.querySelectorAll('[name]')];
+const terminal=new Set(['complete','failed','stopped','interrupted']);
+const hometown={persona:'companion',color:'coral',accessory:'none',theme:'system',expression:'auto',
+  micMode:'push to talk',captions:true,motion:true,speaker:true,transcript:false,memory:true,volume:80,rate:1};
+const personas={};
+let prefs={...hometown}, voices={}, turns=[], mascot;
+let ready=false, mic, busy=false, active, stopRequested=false, chatTask;
+let audio, gain, meter, samples, source, playback, playPhase;
+let micWorklet;
+let lastReply, caption={text:'Hey, I’m Figgy.',kind:'note'}, notice='', settingQueue=Promise.resolve();
+let displayedCaption=elements.caption.textContent;
+let activity, observedActivity, observedStop, linkEnabled, linkRequest, linkTimer, handheldTranscribing;
+
+const newActivity=()=>crypto.randomUUID().replaceAll('-','');
+
+function conversationPhase() {
+  return playPhase==='audio'?'speaking':busy||playPhase||handheldTranscribing?'thinking':
+    mic?.stream&&!mic.transcribing?'listening':'idle';
+}
+
+async function request(path,body,signal) {
+  const response=await fetch(path,body===undefined?{signal}:{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,
+  });
+  if (!response.ok) {
+    const error=await response.json().catch(()=>({}));
+    throw new Error(error.error||error.detail||'The Figgy server could not complete this request.');
+  }
+  return response;
+}
+
+function fault(error) {
+  notice=error instanceof Error?error.message:String(error);
+  render();
+}
+
+function setCaption(text,kind='note') {
+  caption={text,kind};
+}
+
+function isNearEnd(scroller) {
+  return scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop<=24;
+}
+
+function renderCaption() {
+  const {reply,caption:body}=elements;
+  const {text,kind}=caption;
+  const show=prefs.captions;
+  const reading=show&&kind!=='note';
+  elements.conversation.dataset.reading=String(reading);
+  reply.hidden=!show;
+  const sameKind=reply.dataset.kind===kind;
+  reply.dataset.kind=kind;
+  reply.setAttribute('aria-busy',String(busy));
+  if(sameKind&&displayedCaption===text) return;
+  const continuing=sameKind&&kind==='reply'&&text.startsWith(displayedCaption);
+  const follow=continuing&&isNearEnd(reply);
+  const previousTop=continuing?reply.scrollTop:0;
+  if(kind==='reply') body.innerHTML=markdown.render(text);
+  else body.textContent=text;
+  displayedCaption=text;
+  reply.scrollTop=follow?reply.scrollHeight:previousTop;
+}
+
+function render() {
+  document.documentElement.dataset.theme=prefs.theme;
+  const persona=personas[prefs.persona]||'Companion';
+  elements.persona.textContent=persona;
+  elements.persona.title=persona;
+  const voice=voices[prefs.persona];
+  elements.voice.textContent=voice ? (voice.name+' · Kokoro-82M'+(voice.available?'':' · setup required')) : 'Local Kokoro-82M';
+  const openingTranscript=elements.transcript.hidden&&prefs.transcript;
+  elements.transcript.hidden=!prefs.transcript;
+  if(openingTranscript) elements.messages.scrollTop=elements.messages.scrollHeight;
+  elements.transcriptButton.setAttribute('aria-pressed',String(prefs.transcript));
+  elements.notice.hidden=!notice;
+  elements.notice.textContent=notice;
+  const phase=conversationPhase();
+  const status={
+    speaking:'Speaking', thinking:handheldTranscribing?'Transcribing handheld audio…':playPhase==='loading'?'Preparing voice…':stopRequested?'Stopping…':caption.kind==='reply'?'Writing reply…':'Thinking…',
+    listening:'Listening', idle:mic?(mic.transcribing?'Transcribing…':'Opening microphone…'):ready?'Ready to talk':'Connecting to Figgy…',
+  }[phase];
+  if(elements.phase.textContent!==status) elements.phase.textContent=status;
+  renderCaption();
+  elements.micLevel.hidden=!mic?.stream;
+  elements.micLevel.title=mic?.stream?.getAudioTracks()[0]?.label||'Microphone input level';
+  elements.microphone.setAttribute('aria-pressed',String(Boolean(mic)));
+  elements.microphone.querySelector('span').textContent=mic?'Turn off mic':prefs.micMode==='hands free'?'Start hands-free':'Talk to Figgy';
+  elements.microphone.disabled=!ready;
+  elements.send.disabled=!ready||busy||Boolean(observedActivity);
+  elements.stop.disabled=!busy&&!playback&&!observedActivity;
+  const expression=prefs.expression==='auto'?phase:prefs.expression;
+  mascot?.update({color:prefs.color,accessory:prefs.accessory,expression,motion:prefs.motion});
+  for (const field of fields) {
+    const value=prefs[field.name];
+    if (field.type==='checkbox') field.checked=value;
+    else if (document.activeElement!==field || field.type!=='range') field.value=value;
+  }
+  $('[data-for="volume"]').textContent=prefs.volume+'%';
+  $('[data-for="rate"]').textContent=Number(prefs.rate).toFixed(2)+'×';
+}
+
+function renderTranscript() {
+  const follow=isNearEnd(elements.messages);
+  const previousTop=elements.messages.scrollTop;
+  const fragment=document.createDocumentFragment();
+  for (const turn of turns.slice(-50)) {
+    const article=document.createElement('article');
+    const label=document.createElement('small');
+    const prompt=document.createElement('p');
+    label.textContent='You';
+    prompt.textContent=turn.request.prompt;
+    article.append(label,prompt);
+    if(turn.outputs.reply||turn.error) {
+      const name=document.createElement('small');
+      name.textContent=turn.status==='stopped'?'Figgy · stopped':'Figgy';
+      const reply=document.createElement('div');
+      if(turn.outputs.reply){
+        reply.className='reply-prose';
+        reply.innerHTML=markdown.render(turn.outputs.reply);
+      } else {
+        reply.textContent=turn.error;
+      }
+      article.append(name,reply);
+    }
+    fragment.append(article);
+  }
+  if (!fragment.childNodes.length) {
+    const empty=document.createElement('p');
+    empty.textContent='Your conversation will appear here.';
+    fragment.append(empty);
+  }
+  elements.messages.replaceChildren(fragment);
+  elements.messages.scrollTop=follow?elements.messages.scrollHeight:previousTop;
+}
+
+function audioLevel() {
+  if(!source||!meter) return 0;
+  meter.getByteTimeDomainData(samples);
+  let energy=0;
+  for(const value of samples) energy+=((value-128)/128)**2;
+  return Math.min(1,Math.sqrt(energy/samples.length)*5);
+}
+
+async function unlockAudio() {
+  if(!audio) {
+    audio=new AudioContext();
+    gain=audio.createGain();
+    meter=audio.createAnalyser();
+    meter.fftSize=256;
+    samples=new Uint8Array(meter.fftSize);
+    meter.connect(gain);
+    gain.connect(audio.destination);
+    gain.gain.value=prefs.volume/100;
+    mascot?.setPlaybackMeter(audioLevel);
+  }
+  if(audio.state==='suspended') await audio.resume();
+}
+
+function stopPlayback() {
+  if(playback) activity=undefined;
+  playback?.abort();
+  if(source) {
+    try { source.stop(); } catch { /* Audio has already ended. */ }
+  }
+  playback=undefined;
+  playPhase=undefined;
+}
+
+async function speak(text,persona=prefs.persona,handheld=false,replyId=newActivity()) {
+  if(!prefs.speaker||!text.trim()) {
+    if(activity===replyId) activity=undefined;
+    render();
+    return;
+  }
+  stopPlayback();
+  activity=replyId;
+  const controller=new AbortController();
+  playback=controller;
+  playPhase='loading';
+  render();
+  try {
+    if(handheld) {
+      await syncLink();
+      if(!controller.signal.aborted) await request('/api/speech',{text:text.trim(),persona,rate:prefs.rate,
+        device_activity:replyId},controller.signal);
+      return;
+    }
+    await unlockAudio();
+    const chunks=text.trim().match(/.{1,3400}(?:\s|$)|.{1,3400}/gs)||[];
+    for(const chunk of chunks) {
+      const response=await request('/api/speech',{text:chunk,persona,rate:prefs.rate},controller.signal);
+      const buffer=await audio.decodeAudioData(await response.arrayBuffer());
+      if(controller.signal.aborted) break;
+      await new Promise(resolve=>{
+        const next=audio.createBufferSource();
+        next.buffer=buffer;
+        next.connect(meter);
+        source=next;
+        next.onended=()=>{
+          if(source===next) source=undefined;
+          next.disconnect();
+          resolve();
+        };
+        playPhase='audio';
+        render();
+        next.start();
+      });
+    }
+  } catch(error) {
+    if(!controller.signal.aborted) fault(error);
+  } finally {
+    if(playback===controller){playback=undefined;playPhase=undefined;activity=undefined;render();}
+  }
+}
+
+function configure(patch) {
+  const update=settingQueue.then(async ()=>{
+    const previousMode=prefs.micMode;
+    prefs=await (await request('/api/preferences',patch)).json();
+    if(!prefs.speaker) stopPlayback();
+    if(gain) gain.gain.setTargetAtTime(prefs.volume/100,audio.currentTime,.015);
+    if(mic&&previousMode!==prefs.micMode){
+      closeMic();
+      startMic();
+    }
+    render();
+  });
+  settingQueue=update.catch(()=>{});
+  return update;
+}
+
+async function stopAll(fromLink=false) {
+  const stopped=activity||observedActivity;
+  stopPlayback();
+  activity=undefined;
+  observedActivity=undefined;
+  if(busy) {
+    stopRequested=true;
+  }
+  render();
+  const cancellation=busy&&active&&!terminal.has(active.status) ? request('/api/chat/'+active.id+'/stop',{}) : null;
+  const deviceStop=linkEnabled&&stopped&&!fromLink ? request('/api/link/stop/'+stopped,{}) : null;
+  await Promise.all([cancellation,deviceStop]);
+}
+
+async function chat(text,handheld=false) {
+  if(!text||busy||observedActivity) return;
+  stopPlayback();
+  const replyId=newActivity();
+  activity=replyId;
+  stopRequested=false;
+  busy=true;
+  setCaption(text,'prompt');
+  notice='';
+  render();
+  try {
+    await settingQueue;
+    active=await (await request('/api/chat',{text})).json();
+    turns.push(active);
+    if(stopRequested) await request('/api/chat/'+active.id+'/stop',{});
+    renderTranscript();
+    while(!terminal.has(active.status)) {
+      await new Promise(resolve=>setTimeout(resolve,160));
+      const snapshot=await (await request('/api/chat/'+active.id)).json();
+      const changed=snapshot.outputs.reply!==active.outputs.reply||snapshot.status!==active.status||snapshot.error!==active.error;
+      active=snapshot;
+      turns[turns.length-1]=active;
+      if(!changed) continue;
+      if(active.outputs.reply) setCaption(active.outputs.reply,'reply');
+      renderTranscript();
+      render();
+    }
+    if(active.status==='complete'){
+      lastReply={text:active.outputs.reply,persona:active.persona};
+      setCaption(lastReply.text,'reply');
+    }
+    if(active.error) fault(active.error);
+    const reply=active.status==='complete'&&!stopRequested?lastReply:undefined;
+    active=undefined;
+    busy=false;
+    if(reply) void speak(reply.text,reply.persona,handheld,replyId);
+    else {activity=undefined;render();}
+  } catch(error) {
+    active=undefined;
+    busy=false;
+    activity=undefined;
+    fault(error);
+  }
+}
+
+async function receiveHandheld(recording) {
+  handheldTranscribing=true;
+  render();
+  try {
+    const response=await request('/api/microphone',{audio:recording,commands:grammarCommands()});
+    const {text}=await response.json();
+    if(text?.trim()) void handleInput(text.trim(),true,false,true).catch(fault);
+    else fault('Figgy couldn’t hear clear speech from the handheld.');
+  } catch(error) {
+    fault(error);
+  } finally {
+    handheldTranscribing=false;
+    render();
+  }
+}
+
+async function syncLink(poll=false) {
+  if(linkRequest) {
+    if(poll) return;
+    await linkRequest;
+    return syncLink();
+  }
+  const current=timer.snapshot();
+  const summary=current?{kind:current.kind,phase:current.phase,paused:current.deadline===null,
+    remaining:current.remaining}:null;
+  linkRequest=(async()=>{
+    const response=await request('/api/link/sync',{phase:conversationPhase(),timer:summary,activity:activity??null,
+      ready_for_recording:ready&&!busy&&!playback&&!mic&&!handheldTranscribing},AbortSignal.timeout(2000));
+    const update=await response.json();
+    $('#handheld-status').textContent=update.device_online?'Handheld connected':'Handheld offline';
+    const changed=observedActivity!==update.device_activity;
+    observedActivity=update.device_activity;
+    if(update.stop&&update.stop===activity&&update.stop!==observedStop) {
+      observedStop=update.stop;
+      void stopAll(true).catch(fault);
+    } else if(changed) render();
+    if(update.recording&&!busy&&!playback&&!mic&&!handheldTranscribing) void receiveHandheld(update.recording);
+  })();
+  try {
+    await linkRequest;
+  } catch(error) {
+    if(!poll) throw error;
+    $('#handheld-status').textContent='Handheld link reconnecting';
+    if(observedActivity){observedActivity=undefined;render();}
+  } finally {
+    linkRequest=undefined;
+  }
+}
+
+function openDialog(dialog) {
+  for (const other of dialogs) {
+    if(other!==dialog&&other.open) other.close();
+  }
+  if(!dialog.open) dialog.showModal();
+}
+
+function ringTimer() {
+  if (!audio||audio.state!=='running'||!prefs.speaker) return;
+  const tone=audio.createOscillator();
+  const envelope=audio.createGain();
+  const start=audio.currentTime;
+  tone.frequency.setValueAtTime(660,start);
+  tone.frequency.setValueAtTime(880,start+.18);
+  envelope.gain.setValueAtTime(.15,start);
+  envelope.gain.exponentialRampToValueAtTime(.001,start+.45);
+  tone.connect(envelope).connect(gain);
+  tone.onended=()=>{tone.disconnect();envelope.disconnect();};
+  tone.start(start);
+  tone.stop(start+.45);
+}
+
+function renderTimer() {
+  clearTimeout(timerWake);
+  const finished=timer.advance();
+  if (finished) {
+    elements.timer.textContent=finished;
+    ringTimer();
+  }
+  const current=timer.snapshot();
+  elements.timerControls.hidden=!current;
+  if (!current) return;
+  const paused=current.deadline===null;
+  const label=current.kind==='pomodoro'?(current.phase==='focus'?'Focus':'Break'):'Timer';
+  $('#timer-clock').textContent=`${label} ${formatTime(current.remaining)}${paused?' · Paused':''}`;
+  $('#timer-toggle').textContent=paused?'Resume':'Pause';
+  if (!paused) timerWake=setTimeout(renderTimer,250);
+}
+
+function applyTimer(action,seconds) {
+  renderTimer();
+  elements.timer.textContent=timer.apply(action,seconds);
+  renderTimer();
+  return elements.timer.textContent;
+}
+
+function renderReminders() {
+  clearTimeout(reminderWake);
+  const list=$('#reminders');
+  const items=reminders.snapshot();
+  list.replaceChildren(...items.map(({id,message,repeat})=>{
+    const item=document.createElement('li');
+    const cancel=document.createElement('button');
+    cancel.type='button';
+    cancel.className='quiet-button';
+    cancel.textContent='Cancel';
+    cancel.setAttribute('aria-label',`Cancel reminder ${id}, ${message}`);
+    cancel.addEventListener('click',()=>applyReminder({action:'cancel',id}));
+    item.append(`${id}. ${message}${repeat?' · Repeats':''} `,cancel);
+    return item;
+  }));
+  list.hidden=!items.length;
+  if(items.length) reminderWake=setTimeout(checkReminders,Math.max(0,Math.min(...items.map(item=>item.deadline))-Date.now()));
+}
+
+function checkReminders() {
+  const due=reminders.advance();
+  if(due.length) {
+    $('#reminder-status').textContent=`Reminder: ${due.join(', ')}`;
+    ringTimer();
+  }
+  renderReminders();
+}
+
+function applyReminder(command) {
+  checkReminders();
+  const result=reminders.apply(command);
+  $('#reminder-status').textContent=result;
+  renderReminders();
+  return result;
+}
+
+async function newChat() {
+  await stopAll();
+  if(chatTask) await chatTask;
+  await request('/api/conversation',{});
+  turns=[];
+  lastReply=undefined;
+  notice='';
+  setCaption('What’s on your mind?');
+  renderTranscript();
+  render();
+}
+
+const patchLabels={persona:'Personality',color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
+  theme:'Theme',expression:'Expression',captions:'Captions',speaker:'Speaker',transcript:'Transcript',
+  memory:'Memory',motion:'Motion',volume:'Volume',rate:'Speaking pace'};
+function confirmPatch(patch) {
+  const [key,value]=Object.entries(patch)[0];
+  const detail=key==='persona' ? personas[value] : key==='volume' ? value+' percent' :
+    key==='rate' ? Math.round(value*100)+' percent' : typeof value==='boolean' ? (value?'on':'off') : value;
+  setCaption(patchLabels[key]+' set to '+detail+'.');
+  render();
+}
+
+async function act(command,spoken) {
+  notice='';
+  switch(command.type) {
+    case 'stop': await stopAll();return;
+    case 'micOff': closeMic();setCaption('Microphone off.');render();return;
+    case 'settings': openDialog(elements.settings);return;
+    case 'close': for(const dialog of dialogs) if(dialog.open) dialog.close();return;
+    case 'help':
+      openDialog(elements.commands);
+      if(spoken&&!busy) void speak('Try saying, Figgy, set a timer for five minutes, start a Pomodoro, or search the web. Start each voice command with Figgy.');
+      return;
+    case 'repeat': if(lastReply&&!busy) void speak(lastReply.text,lastReply.persona);return;
+    case 'newChat': await newChat();return;
+    case 'reset': await configure(hometown);setCaption('Default preferences restored.');render();return;
+    case 'resetAppearance':
+      await configure({color:'coral',accessory:'none',theme:'system',expression:'auto',motion:true});
+      mascot?.turn(0);setCaption('Default appearance restored.');render();return;
+    case 'turnLeft': mascot?.turn(-24);return;
+    case 'turnRight': mascot?.turn(24);return;
+    case 'faceForward': mascot?.turn(0);return;
+    case 'timer': return applyTimer(command.action,command.seconds);
+    case 'reminder': return applyReminder(command);
+    case 'invalidTimer': throw new Error('Set a timer from 1 second to 24 hours.');
+    case 'invalidReminder': throw new Error('Use a reminder ID or a duration from 1 second to 24 hours.');
+    case 'journalWakeWord': setCaption('Start journal or Mindset Vault voice commands with Figgy.');render();return;
+    case 'journal':
+    case 'journalStatus': {
+      const message=await runTool(command);
+      if (message) {
+        setCaption(message);
+        if (spoken&&!busy&&!playback&&prefs.speaker) void speak(message);
+      }
+      render();
+      return message;
+    }
+    case 'search':
+    case 'music':
+    case 'musicControl':
+    case 'screen':
+    case 'call': await runTool(command);render();return;
+    case 'invalidNumber': throw new Error('Use a volume from 0 to 100 percent or a speaking pace from 75 to 250 percent.');
+    case 'quieter':
+    case 'louder':
+      command={type:'apply',patch:{volume:Math.min(100,Math.max(0,prefs.volume+(command.type==='louder'?10:-10)))}};
+      break;
+  }
+  if(command.type==='apply'){
+    await configure(command.patch);
+    confirmPatch(command.patch);
+    if(spoken&&!busy&&!playback&&prefs.speaker&&command.patch.speaker!==false) void speak(caption.text);
+    if(command.patch.speaker!==false) return caption.text;
+  }
+}
+
+async function handleInput(text,spoken=false,duringPlayback=false,handheld=false) {
+  const command=parseCommand(text,{recognized:spoken});
+  if(spoken&&(duringPlayback||playPhase==='audio')){
+    const canInterrupt=command?.type==='stop'||command?.type==='micOff'||command?.patch?.speaker===false;
+    if(!canInterrupt) return;
+  }
+  if(command){
+    const result=await act(command,spoken&&!handheld);
+    if(handheld&&result) void speak(result,prefs.persona,true);
+    return;
+  }
+  if(!busy){
+    chatTask=chat(text.replace(/^(?:hey )?(?:figgy|figgie|figi)[, ]+\s*/i,'').trim(),handheld);
+    await chatTask;
+  }
+}
+
+function stopCapture(session) {
+  clearTimeout(session.idleTimer);
+  session.input?.disconnect();
+  if(session.worklet){
+    session.worklet.disconnect();
+    session.worklet.port.close();
+  }
+  session.stream?.getTracks().forEach(track=>track.stop());
+  session.input=undefined;
+  session.worklet=undefined;
+  session.stream=undefined;
+  elements.micLevel.value=0;
+  mascot?.setInputLevel(0);
+}
+
+function closeMic() {
+  if(mic){
+    mic.controller.abort();
+    stopCapture(mic);
+  }
+  mic=undefined;
+  render();
+}
+
+function startMic() {
+  if(!ready||mic) return;
+  const session={controller:new AbortController(),single:prefs.micMode==='push to talk',peak:0};
+  mic=session;
+  notice='';
+  render();
+  void openMic(session);
+}
+
+function microphoneError(error) {
+  switch(error.name) {
+    case 'NotAllowedError': return 'Microphone access is blocked. In Windows Settings → Privacy & security → Microphone, allow desktop apps to use it.';
+    case 'NotFoundError': return 'No microphone was found. Connect one or select an input in Windows Sound settings.';
+    case 'NotReadableError': return 'Windows couldn’t open the microphone. Check that it’s enabled and available in Windows Sound settings.';
+    default: return error;
+  }
+}
+
+async function openMic(session) {
+  try {
+    await unlockAudio();
+    if(mic!==session) return;
+    const stream=await navigator.mediaDevices.getUserMedia({
+      audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true},
+    });
+    if(mic!==session){
+      stream.getTracks().forEach(track=>track.stop());
+      return;
+    }
+    session.stream=stream;
+    const fail=message=>{
+      if(mic!==session) return;
+      closeMic();
+      fault(message);
+    };
+    stream.getAudioTracks()[0].addEventListener('ended',()=>fail('The microphone disconnected. Start it again to reconnect.'));
+    micWorklet??=audio.audioWorklet.addModule('./mic-worklet.js').catch(error=>{
+      micWorklet=undefined;
+      throw error;
+    });
+    await micWorklet;
+    if(mic!==session) return;
+    session.input=audio.createMediaStreamSource(stream);
+    session.worklet=new AudioWorkletNode(audio,'figgy-microphone');
+    session.worklet.addEventListener('processorerror',()=>fail('The microphone stopped processing audio. Start it again to reconnect.'));
+    const analyze=detectUtterance();
+    session.worklet.port.onmessage=({data})=>{
+      if(mic!==session) return;
+      const {rms,speaking,recording}=analyze(data);
+      const level=Math.min(1,rms*12);
+      elements.micLevel.value=level;
+      mascot?.setInputLevel(level);
+      session.peak=Math.max(session.peak,rms);
+      session.speaking=speaking;
+      if(speaking) session.duringPlayback ||= playPhase==='audio';
+      if(recording){
+        if(!session.transcribing) void transcribe(session,recording,session.duringPlayback);
+      }
+      if(!speaking) session.duringPlayback=false;
+    };
+    session.input.connect(session.worklet).connect(audio.destination);
+    if(session.single){
+      function checkSilence() {
+        if(session.speaking||session.transcribing) {
+          session.idleTimer=setTimeout(checkSilence,500);
+          return;
+        }
+        fail(session.peak<.0015
+          ? 'No audio reached Figgy. Check the input device and input volume in Windows Sound settings.'
+          : 'Figgy didn’t hear clear speech. Tap the microphone and try again.');
+      }
+      session.idleTimer=setTimeout(checkSilence,12000);
+    }
+    render();
+  } catch(error) {
+    if(mic===session){
+      closeMic();
+      fault(microphoneError(error));
+    }
+  }
+}
+
+async function transcribe(session,recording,duringPlayback) {
+  session.transcribing=true;
+  render();
+  let accepted=false;
+  try {
+    const pcm=await encodeMicrophoneAudio(recording,audio.sampleRate);
+    if(mic!==session) return;
+    const response=await request('/api/microphone',{audio:pcm,commands:grammarCommands()},session.controller.signal);
+    const {text}=await response.json();
+    if(mic!==session) return;
+    if(text?.trim()) {
+      accepted=true;
+      if(session.single) stopCapture(session);
+      const input=text.trim();
+      if(parseCommand(input,{recognized:true})?.patch?.micMode) await handleInput(input,true,duringPlayback);
+      else void handleInput(input,true,duringPlayback).catch(fault);
+    } else if(session.single) {
+      fault('Still listening. Speak a little closer to the microphone, then pause.');
+    }
+  } catch(error) {
+    if(mic===session){
+      if(session.single) closeMic();
+      fault(error);
+    }
+  } finally {
+    if(mic===session){
+      session.transcribing=false;
+      if(session.single&&accepted) closeMic();
+      else render();
+    }
+  }
+}
+
+for(const dialog of dialogs) dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
+$('#open-settings').addEventListener('click',()=>openDialog(elements.settings));
+elements.persona.addEventListener('click',()=>openDialog(elements.settings));
+$('#help').addEventListener('click',()=>openDialog(elements.commands));
+elements.transcriptButton.addEventListener('click',()=>configure({transcript:!prefs.transcript}).catch(fault));
+$('#new-chat').addEventListener('click',()=>newChat().catch(fault));
+$('#reset').addEventListener('click',()=>act({type:'reset'}).catch(fault));
+elements.microphone.addEventListener('click',()=>{
+  if(mic){closeMic();return;}
+  startMic();
+});
+elements.stop.addEventListener('click',()=>stopAll().catch(fault));
+$('#timer-toggle').addEventListener('click',()=>applyTimer(timer.snapshot()?.deadline===null?'resume':'pause'));
+$('#timer-cancel').addEventListener('click',()=>applyTimer('cancel'));
+document.addEventListener('visibilitychange',renderTimer);
+document.addEventListener('visibilitychange',checkReminders);
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!dialogs.some(dialog=>dialog.open)) void stopAll().catch(fault);
+});
+$('#composer').addEventListener('submit',event=>{
+  event.preventDefault();
+  const text=elements.message.value.trim();
+  if(!text||!ready) return;
+  elements.message.value='';
+  void unlockAudio().catch(fault);
+  void handleInput(text).catch(fault);
+});
+for(const field of fields){
+  field.addEventListener('change',()=>{
+    const value=field.type==='checkbox'?field.checked:field.type==='range'?Number(field.value):field.value;
+    void act({type:'apply',patch:{[field.name]:value}},false).catch(fault);
+  });
+  if(field.type==='range') field.addEventListener('input',()=>{
+    const value=Number(field.value);
+    if(field.name==='volume'&&gain) gain.gain.setTargetAtTime(value/100,audio.currentTime,.015);
+    $('[data-for="'+field.name+'"]').textContent=field.name==='volume'?value+'%':value.toFixed(2)+'×';
+  });
+}
+window.addEventListener('pagehide',()=>{clearInterval(linkTimer);closeMic();stopPlayback();});
+
+async function boot() {
+  const data=await (await request('/api/bootstrap')).json();
+  prefs=data.preferences;
+  Object.assign(personas,data.personas);
+  voices=data.voices.voices;
+  turns=data.turns;
+  const personaField=elements.settings.querySelector('[name="persona"]');
+  for(const [id,name] of Object.entries(personas)) personaField.add(new Option(name,id));
+  const previous=[...turns].reverse().find(turn=>turn.status==='complete'&&turn.outputs.reply);
+  if(previous){
+    const recorded=JSON.parse(previous.request.provenance).settings.persona;
+    lastReply={text:previous.outputs.reply,persona:previous.persona||recorded};
+    setCaption(lastReply.text,'reply');
+  }
+  ready=true;
+  linkEnabled=data.handheldLink;
+  if(linkEnabled){
+    $('#handheld-status').hidden=false;
+    void syncLink(true);
+    linkTimer=setInterval(()=>void syncLink(true),400);
+  }
+  renderTranscript();
+  render();
+  try {
+    const {createMascot}=await import('./mascot.js');
+    mascot=createMascot(elements.portrait,message=>{if(message) fault(message);else {notice='';render();}});
+    if(meter) mascot.setPlaybackMeter(audioLevel);
+    render();
+  } catch(error) {
+    console.error('Figgy 3D',error);
+    fault('3D graphics are unavailable in this window. Voice and chat are ready.');
+  }
+}
+void boot().catch(fault);

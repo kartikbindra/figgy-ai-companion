@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Figgy</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-bar">
+        <a class="wordmark" href="/" aria-label="Figgy home"><span class="mark" aria-hidden="true"><i></i><i></i></span>Figgy</a>
+        <nav class="bar-actions" aria-label="Figgy controls">
+          <button id="persona-chip" class="persona-chip" type="button" aria-haspopup="dialog" aria-controls="settings">Companion</button>
+          <button id="open-transcript" class="quiet-button" type="button" aria-pressed="false" aria-controls="transcript">Transcript</button>
+          <button id="open-settings" class="icon-button" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--surface)"/><circle cx="15" cy="17" r="2" fill="var(--surface)"/></svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <main class="conversation" data-reading="false">
+        <div id="portrait" class="portrait" role="img" aria-label="Figgy, a shiny ceramic character in coral red">
+          <div class="portrait-fallback" aria-hidden="true"><i></i><i></i></div>
+        </div>
+        <div class="caption-area">
+          <p class="phase" id="phase"><span aria-hidden="true"></span><strong role="status">Starting Figgy…</strong><meter id="mic-level" min="0" max="1" value="0" aria-label="Microphone input level" hidden></meter></p>
+          <div id="reply-scroll" class="reply-scroll" role="region" aria-label="Latest message" tabindex="0">
+            <div class="caption" id="caption" aria-live="polite">Hey, I’m Figgy.</div>
+          </div>
+          <p class="notice" id="notice" role="alert" hidden></p>
+        </div>
+        <div class="conversation-footer">
+          <div id="timer-controls" class="controls" hidden>
+            <span id="timer-clock" role="timer"></span>
+            <button id="timer-toggle" class="quiet-button" type="button">Pause</button>
+            <button id="timer-cancel" class="quiet-button" type="button">Cancel timer</button>
+          </div>
+          <p class="timer-status" id="timer" role="status"></p>
+          <p class="timer-status" id="reminder-status" role="status"></p>
+          <p class="timer-status" id="handheld-status" role="status" hidden></p>
+          <ul class="reminders" id="reminders" aria-label="Active reminders" hidden></ul>
+          <div class="controls">
+            <button id="microphone" class="mic-button" type="button" aria-pressed="false" disabled>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11v1a6.5 6.5 0 0 0 13 0v-1M12 19v3m-3 0h6"/></svg>
+              <span>Talk to Figgy</span>
+            </button>
+            <button id="stop" class="quiet-button" type="button" disabled>Stop</button>
+            <button id="help" class="quiet-button" type="button">Voice commands</button>
+          </div>
+          <form id="composer" class="composer">
+            <label for="message" class="sr-only">Message Figgy</label>
+            <input id="message" type="text" autocomplete="off" maxlength="4000" placeholder="Type a message to Figgy">
+            <button id="send" type="submit" disabled>Send</button>
+          </form>
+        </div>
+      </main>
+      <aside class="transcript" id="transcript" aria-label="Conversation transcript" hidden>
+        <div class="transcript-header"><h2>Transcript</h2><button class="quiet-button" id="new-chat" type="button">New chat</button></div>
+        <div id="messages" class="messages" aria-live="off" tabindex="0"></div>
+      </aside>
+    </div>
+  </div>
+
+  <dialog id="settings">
+    <div class="dialog-header"><h2>Make Figgy yours</h2><button type="button" data-close class="icon-button" aria-label="Close settings">×</button></div>
+    <div class="settings-content">
+      <fieldset>
+        <legend>Personality</legend>
+        <label>Personality<select name="persona"></select></label>
+        <p id="voice-name"></p>
+        <label class="toggle"><input type="checkbox" name="memory"> Remember useful details</label>
+      </fieldset>
+      <fieldset>
+        <legend>Appearance</legend>
+        <div class="fields">
+          <label>Glaze<select name="color"><option value="coral">Coral</option><option value="mint">Mint</option><option value="lavender">Lavender</option><option value="blue">Blue</option><option value="lemon">Lemon</option><option value="pink">Pink</option></select></label>
+          <label>Accessory<select name="accessory"><option value="none">None</option><option value="glasses">Round glasses</option><option value="bow tie">Bow tie</option><option value="star clip">Star clip</option><option value="headphones">Headphones</option></select></label>
+          <label>Theme<select name="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label>Expression<select name="expression"><option value="auto">Automatic</option><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option></select></label>
+        </div>
+        <label class="toggle"><input type="checkbox" name="captions"> Captions</label>
+        <label class="toggle"><input type="checkbox" name="motion"> Character motion</label>
+      </fieldset>
+      <fieldset>
+        <legend>Audio</legend>
+        <label>Microphone mode<select name="micMode"><option value="push to talk">Push to talk</option><option value="hands free">Hands-free session</option></select></label>
+        <label class="toggle"><input type="checkbox" name="speaker"> Speak replies</label>
+        <label class="slider-label"><span>Volume <output data-for="volume"></output></span><input type="range" name="volume" min="0" max="100"></label>
+        <label class="slider-label"><span>Speaking pace <output data-for="rate"></output></span><input type="range" name="rate" min=".75" max="2.5" step=".01"></label>
+      </fieldset>
+      <button id="reset" type="button" class="quiet-button">Reset preferences</button>
+    </div>
+  </dialog>
+
+  <dialog id="commands">
+    <div class="dialog-header"><h2>Talk to Figgy</h2><button type="button" data-close class="icon-button" aria-label="Close voice commands">×</button></div>
+    <div class="settings-content commands-content">
+      <p>Start the microphone, then say “Figgy” before a command. You can speak a regular message without the name.</p>
+      <dl>
+        <dt>Personality</dt><dd>“Figgy, switch to First Principles.”<br>“Figgy, turn memory off.”</dd>
+        <dt>Appearance</dt><dd>“Figgy, make yourself mint green.”<br>“Figgy, put on round glasses.”<br>“Figgy, use dark theme.”<br>“Figgy, look thinking.”<br>“Figgy, reduce motion.”</dd>
+        <dt>Audio</dt><dd>“Figgy, set volume to fifty percent.”<br>“Figgy, set speaking speed to ninety percent.”<br>“Figgy, use hands free.”<br>“Figgy, mute.”</dd>
+        <dt>Conversation</dt><dd>“Figgy, stop.”<br>“Figgy, show transcript.”<br>“Figgy, hide captions.”<br>“Figgy, start a new chat.”</dd>
+        <dt>Timer</dt><dd>“Figgy, set a timer for five minutes.”<br>“Figgy, start a Pomodoro.”<br>“Figgy, pause the timer.”</dd>
+        <dt>Reminders</dt><dd>“Figgy, remind me to stretch in 20 minutes.”<br>“Figgy, list reminders.”<br>“Figgy, cancel reminder one.”</dd>
+        <dt>Web search</dt><dd>“Figgy, search the web for launch updates.”<br>“Figgy, fact-check that Venus has no moons.”</dd>
+        <dt>Journal and Mindset Vault</dt><dd>“Figgy, save progress to my journal. Finished my practice set.”<br>“Figgy, save a thought to my Mindset Vault. Small breaks helped me focus.”</dd>
+        <dt>Screen</dt><dd>“Figgy, what’s on my screen?”</dd>
+        <dt>Spotify</dt><dd>“Figgy, play something romantic.”<br>“Figgy, pause music.”<br>“Figgy, next track.”</dd>
+        <dt>Phone</dt><dd>“Figgy, call Alex.”</dd>
+        <dt>Settings</dt><dd>“Figgy, open settings.”<br>“Figgy, reset my settings.”</dd>
+      </dl>
+    </div>
+  </dialog>
+  <dialog id="tools" aria-labelledby="tool-title">
+    <div class="dialog-header"><h2 id="tool-title">Tools</h2><button type="button" data-close class="icon-button" aria-label="Close tool">×</button></div>
+    <div class="tool-content" aria-live="polite"></div>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
