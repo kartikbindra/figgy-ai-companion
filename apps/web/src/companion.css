@@ -42,3 +42,24 @@
 .activation-picker select { width:100%; min-width:0; padding:10px; border:1px solid #525a60; border-radius:6px; background:#191e21; color:#edf0ee; font:inherit; }
 .activation-note { font-size:12px; line-height:1.6; color:#b3babf; overflow-wrap:anywhere; }
 .recipe-art > span { font-size:10px; padding:4px; text-align:center; }
+.companion-shell .persona-controls textarea { min-height: 88px; margin: 0; }
+.persona-controls .persona-description { margin: 0; line-height: 1.5; }
+.voice-controls { padding: 16px; margin-top: 16px; border: 1px solid #414b52; border-radius: 10px; background: #171d20; }
+.voice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.voice-controls p,.memory-note { font-size: 13px; color: #b3c3c8; line-height: 1.5; }
+.voice-settings { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 14px; padding-top: 14px; }
+.voice-controls .voice-privacy { margin: 12px 0; }
+.voice-actions button[aria-pressed=true] { border-color: #c9f76b; color: #c9f76b; }
+.memory-list article > div { min-width: 0; }
+.memory-list .memory-kind { color: #c9f76b; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.memory-list small { color: #b3c3c8; }
+.memory-summary { max-width: 800px; margin-bottom: 20px; line-height: 1.6; }
+.reply-tools { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.voice-provider,.voice-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 16px; align-items: end; margin: 18px 0; }
+.voice-preview { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.voice-preview label { flex: 1 1 230px; min-width: 0; }
+.companion-shell .voice-preview textarea { min-height: 64px; margin: 0; }
+.speed-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 18px; }
+.speed-presets button { background: transparent; border: 1px solid #4d555b; border-radius: 7px; padding: 8px 12px; color: inherit; cursor: pointer; }
+.speed-presets button[aria-pressed=true] { border-color: #c9f76b; color: #c9f76b; }
+@media(max-width:700px) { .voice-provider,.voice-choices { grid-template-columns: 1fr; align-items: stretch; } }

@@ -21,20 +21,22 @@ def needs_build(root=ROOT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, add_help=False)
-    parser.add_argument('--cpu', action='store_true', help='Use CPU if Apple GPU loading fails')
+    parser.add_argument('--cpu', action='store_true', help='Use CPU if GPU loading fails')
     args, server_args = parser.parse_known_args()
     if '--help' not in server_args and needs_build():
         node = shutil.which('node')
         if not node or not (ROOT / 'node_modules/esbuild').exists():
-            raise SystemExit('Install the UI dependencies first: python3 scripts/setup.py --ui-only')
+            cmd = 'python scripts/setup.py --ui-only' if sys.platform == 'win32' else 'python3 scripts/setup.py --ui-only'
+            raise SystemExit(f'Install the UI dependencies first: {cmd}')
         print('Building the updated interface…', flush=True)
         subprocess.run([node, 'scripts/build.mjs'], cwd=ROOT, check=True)
-    python = ROOT / '.venv/bin/python'
+    venv_python = ROOT / ('.venv/Scripts/python.exe' if sys.platform == 'win32' else '.venv/bin/python')
+    python = venv_python if venv_python.exists() else Path(sys.executable)
     env = os.environ.copy()
     if args.cpu:
         env['NEURON_DJ_DEVICE'] = 'cpu'
     try:
-        return subprocess.call([str(python) if python.exists() else sys.executable,
+        return subprocess.call([str(python),
             '-u', '-m', 'services.api', *server_args], cwd=ROOT, env=env)
     except KeyboardInterrupt:
         return 0
