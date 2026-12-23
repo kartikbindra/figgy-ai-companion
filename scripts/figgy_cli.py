@@ -18,6 +18,7 @@ from services.conversations.service import CompanionService
 from services.inference.jobs import JobError
 from services.inference.runtime import STATE_DIR
 from services.inference.work import GenerationOptions, prompt_text
+from services.comic import qwen
 from services.personality.compose import COMPANION_PERSONA, COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality, number
 from services.personality.private_labels import PrivateNameStream, hide_private_name
 from services.personality.profiles import PROFILES
@@ -42,10 +43,11 @@ Speech      /voices <kokoro|edge|system> [locale]  /voice <source> [id]
 Microphone  /languages  /language <locale>  /mic [seconds] (Windows)
             /draft [edited text]  /send  /discard
 
-The standalone Villain uses local Ollama. Other selections use Codex Luna.
+The Dark Comedian and the standalone Villain use local Ollama. Other selections use Codex Luna.
 Settings save automatically. Use // to start a chat message with a slash.'''
 CONTINUE = 'Continue your previous reply from exactly where it stopped. Do not repeat the existing text.'
 VILLAIN = 'homelander'
+COMEDIAN = 'dark_comedian'
 VOICE_DEFAULTS = {'kokoro': 'auto', 'edge': 'en-GB-RyanNeural', 'system': 'default'}
 PERSONA_NAMES = {COMPANION_PERSONA: 'Companion', **{key: profile.name for key, profile in PROFILES.items()}}
 
@@ -75,7 +77,13 @@ def uses_villain(settings):
     return settings.persona == VILLAIN
 
 
+def uses_comedian(settings):
+    return settings.fusion == ((COMEDIAN, 1.),) if settings.fusion else settings.persona == COMEDIAN
+
+
 def route_label(settings):
+    if uses_comedian(settings):
+        return f'{qwen.model_name()} via local Ollama (CPU)'
     return f'{VILLAIN_MODEL} via local Ollama (CPU)' if uses_villain(settings) else f'{MODEL} via Codex'
 
 
@@ -83,13 +91,16 @@ def is_local_turn(turn):
     return json.loads(turn['request']['provenance']).get('provider') == 'ollama'
 
 
-def generate_local(runtime, messages, settings, show):
+def generate_local(runtime, messages, settings, show, comedian=None):
     updates = SimpleQueue()
     cancel = Event()
     options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
 
     def generate():
         try:
+            if comedian:
+                updates.put(qwen.answer(runtime, *comedian, cancel, updates.put, tools=False, options=options)[2])
+                return
             updates.put(runtime.generate(messages, 0, settings.max_tokens, cancel, updates.put, options=options))
         except Exception as exc:
             updates.put(exc)
@@ -131,7 +142,9 @@ class FiggyCLI:
         self.store = Store(database)
         self.provider = CodexCompanion()
         self.villain = None
+        self.comedian = None
         self.draft = ''
+        self.urgent = None
         with self.store.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS cli_preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
             self.prefs = {row['key']: json.loads(row['value']) for row in db.execute('SELECT * FROM cli_preferences')}
@@ -179,6 +192,13 @@ class FiggyCLI:
         except URLError as exc:
             raise RuntimeError('Local Ollama is unavailable. Run ollama serve in a separate terminal and retry the Villain.') from exc
 
+    def check_comedian(self):
+        self.comedian = self.comedian or qwen.runtime()
+        try:
+            return self.comedian.check_model()
+        except URLError as exc:
+            raise RuntimeError('Local Ollama is unavailable. Run ollama serve in a separate terminal and retry the Dark Comedian.') from exc
+
     def cloud_memories(self, memories):
         # A local Villain exchange can also reach recall through a memory sourced from it.
         sources = {memory['source_turn'] for memory in memories if memory.get('source_turn')}
@@ -214,9 +234,16 @@ class FiggyCLI:
         text = prompt_text(text)
         conversation = self.store.conversation(self.conversation)
         settings = Personality.parse(conversation['settings'])
-        local = uses_villain(settings)
-        profile = self.check_villain() if local else None
-        runtime = self.villain if local else self.provider
+        comedian = uses_comedian(settings)
+        local = comedian or uses_villain(settings)
+        self.urgent = urgent = qwen.crisis_reply(text, self.urgent) if comedian else None
+        if urgent:
+            print('Figgy: ' + urgent)
+            return 0
+        if comedian:
+            settings = Personality.parse({**settings.document(), 'temperature': qwen.TEMPERATURE, 'max_tokens': qwen.MAX_TOKENS})
+        profile = self.check_comedian() if comedian else self.check_villain() if local else None
+        runtime = self.comedian if comedian else self.villain if local else self.provider
         turns = conversation['turns'] if local else [turn for turn in conversation['turns'] if not is_local_turn(turn)]
         latest = next((turn['request']['prompt'] for turn in reversed(turns) if turn['status'] == 'complete'), '')
         memories = self.store.recall(text, latest) if settings.memory else []
@@ -228,8 +255,12 @@ class FiggyCLI:
             variation = ('Be especially direct and predictable.' if settings.temperature < .35 else
                          'Allow more playful phrasing when it fits.' if settings.temperature >= .85 else 'Use natural conversational phrasing.')
             instruction += f' Keep the reply within roughly {settings.max_tokens} tokens. {variation}'
-        messages, mood, context = CompanionService(runtime, None, self.store).context(
-            text, settings, turns, memories, companion=True, system_suffix=instruction)
+        if comedian:
+            messages, context = qwen.build(runtime, text, turns, memories)
+            mood = 'neutral'
+        else:
+            messages, mood, context = CompanionService(runtime, None, self.store).context(
+                text, settings, turns, memories, companion=True, system_suffix=instruction)
         provenance = {'settings': settings.document(), 'context': context, 'mood': mood,
                       'persona_version': PROFILE_VERSION, 'persona_hash': COMPANION_PROFILE_HASH,
                       'model': profile['model'] if local else MODEL, 'provider': 'ollama' if local else 'codex',
@@ -257,7 +288,7 @@ class FiggyCLI:
         print('Figgy: ', end='', flush=True)
         try:
             if local:
-                raw_reply, metrics = generate_local(runtime, messages, settings, stream)
+                raw_reply, metrics = generate_local(runtime, messages, settings, stream, (text, turns, memories) if comedian else None)
             else:
                 with self.provider.connect() as connection:
                     raw_reply, metrics = connection.generate(messages, stream)
@@ -415,8 +446,8 @@ class FiggyCLI:
                 print(f'{route} · {chat["title"]} ({self.conversation[:8]})\n{self.store.path}')
                 print(f'Speech: {self.voice.engine} {self.voice.identifier} · {self.autospeak} · mic {self.language}')
             case 'check':
-                if uses_villain(self.settings()):
-                    profile = self.check_villain()
+                if uses_comedian(self.settings()) or uses_villain(self.settings()):
+                    profile = self.check_comedian() if uses_comedian(self.settings()) else self.check_villain()
                     print(f'Ollama is reachable and {profile["model"]} is installed.')
                 else:
                     with self.provider.connect():
@@ -443,8 +474,8 @@ class FiggyCLI:
         if command == 'continue':
             if not completed:
                 raise ValueError('There is no completed reply to continue.')
-            if is_local_turn(completed[-1]) and not uses_villain(self.settings()):
-                raise ValueError('Switch to the Villain to continue its last local reply.')
+            if is_local_turn(completed[-1]) and not (uses_villain(self.settings()) or uses_comedian(self.settings())):
+                raise ValueError('Switch back to the local personality to continue its last reply.')
             self.turn(CONTINUE)
             return
         index = int(number(int(args), 'Turn number', 1, len(turns))) if args else None

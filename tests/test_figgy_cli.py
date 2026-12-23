@@ -38,7 +38,7 @@ class FakeOllama:
     def count_tokens(self, messages):
         return CodexCompanion().count_tokens(messages)
 
-    def generate(self, messages, strength, max_tokens, cancel, show, *, options):
+    def generate(self, messages, strength, max_tokens, cancel, show, *, options, sampling=None):
         self.messages = messages
         show('From Qwen.')
         return GenerationResult(3, .1, 'end')
@@ -57,13 +57,27 @@ class FiggyCLITests(unittest.TestCase):
             self.assertIn('Avoid em dashes', app.villain.messages[0].content)
             self.assertIn('Testville', str(app.store.memories()))
 
-            app.change(persona='dark_comedian')
+            app.change(persona='existentialist')
             self.assertEqual(app.turn('What do you know about me?'), 0)
             self.assertNotIn('Testville', str(app.provider.messages))
             self.assertNotIn('From Qwen', str(app.provider.messages))
             turns = app.store.conversation(app.conversation)['turns']
             provenance = [json.loads(turn['request']['provenance']) for turn in turns]
             self.assertEqual([item['provider'] for item in provenance], ['ollama', 'codex'])
+
+    def test_the_default_comedian_uses_its_own_prompt_on_local_qwen(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output:
+            app = FiggyCLI(Path(folder) / 'test.sqlite3', silent=True)
+            app.provider, app.comedian = FakeCodex(), FakeOllama()
+            self.assertEqual(app.settings().persona, 'dark_comedian')
+            self.assertEqual(app.turn('I slept through seven alarms.'), 0)
+            self.assertIsNone(app.provider.messages)
+            self.assertIn('no sympathy', app.comedian.messages[0].content)
+            self.assertNotIn('Tools:', app.comedian.messages[0].content)
+            app.comedian.messages = None
+            self.assertEqual(app.turn("I don't want to live anymore"), 0)
+            self.assertIsNone(app.comedian.messages)
+            self.assertIn('14416', output.getvalue())
 
     def test_only_a_full_villain_selection_routes_to_qwen(self):
         self.assertTrue(uses_villain(Personality.parse({'fusion': {'homelander': 1}})))

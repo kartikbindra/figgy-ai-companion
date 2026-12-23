@@ -597,6 +597,9 @@ test('Heart previews the chosen pace and uses it for a full local Kokoro reply',
   const app = boot({ unified: true, voice: true, localVoice: true });
   try {
     await openCompanion(app);
+    const mode = app.document.querySelector('[aria-label="Personality"]');
+    mode.value = 'companion';
+    mode.dispatchEvent(new app.dom.window.Event('change', { bubbles: true }));
     const auto = app.document.querySelector('.voice-actions input[type=checkbox]');
     await until(() => !auto.disabled);
     const voice = app.document.querySelector('[aria-label="Reply voice"]');

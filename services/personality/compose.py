@@ -12,6 +12,7 @@ from services.inference.recipes import LEGACY_RECIPE, recipe
 
 
 COMPANION_PERSONA = 'companion'
+DEFAULT_PERSONA = 'dark_comedian'
 
 
 def number(value, name, low=0, high=1):
@@ -22,7 +23,7 @@ def number(value, name, low=0, high=1):
 
 @dataclass(frozen=True)
 class Personality:
-    persona: str = 'dark_comedian'
+    persona: str = DEFAULT_PERSONA
     fusion: tuple[tuple[str, float], ...] = ()
     intensity: float = .4
     mood: bool = True
@@ -37,7 +38,7 @@ class Personality:
     def parse(cls, value):
         if not isinstance(value, dict) or set(value) - set(cls.__dataclass_fields__):
             raise ValueError('Unsupported personality settings.')
-        persona = value.get('persona', 'dark_comedian')
+        persona = value.get('persona', DEFAULT_PERSONA)
         if not isinstance(persona, str) or (persona != COMPANION_PERSONA and persona not in PROFILES):
             raise ValueError('Choose an available persona.')
         weights = value.get('fusion', {})

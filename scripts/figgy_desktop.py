@@ -31,11 +31,13 @@ from fastapi.staticfiles import StaticFiles
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
 from scripts.figgy_phone import create_phone_app
 from scripts.figgy_voice import plain_text, voice_mode
+from services.comic import STYLE, qwen, trending
+from services.comic.runtime import ComicRuntime, choices as comic_choices, direct_reply
 from services.conversations.service import CompanionService
 from services.inference.jobs import JobError
 from services.inference.runtime import ROOT, STATE_DIR
 from services.inference.work import GenerationOptions, Message, prompt_text
-from services.personality.compose import COMPANION_PERSONA, COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
+from services.personality.compose import COMPANION_PERSONA, COMPANION_PROFILE_HASH, DEFAULT_PERSONA, PROFILE_VERSION, Personality
 from services.personality.private_labels import PrivateNameStream, hide_private_name
 from services.personality.profiles import PROFILES
 from services.providers import brave_search, journal, kokoro_speech, whisper_speech
@@ -45,6 +47,7 @@ from services.storage.store import Store
 
 
 DESKTOP = ROOT / 'apps' / 'figgy-desktop'
+PILOT_CHAT_MODEL = 'qwen3.5:2b-q4_K_M'
 PERSONAS = {COMPANION_PERSONA: 'Companion', **{key: profile.name.removeprefix('The ') for key, profile in PROFILES.items()}}
 CHOICES = {
     'persona': tuple(PERSONAS),
@@ -55,7 +58,8 @@ CHOICES = {
     'micMode': ('push to talk', 'hands free'),
 }
 DEFAULTS = {
-    'persona': COMPANION_PERSONA, 'color': 'coral', 'accessory': 'none', 'theme': 'system',
+    'comicModel': qwen.CHOICE,
+    'persona': DEFAULT_PERSONA, 'color': 'coral', 'accessory': 'none', 'theme': 'system',
     'expression': 'auto', 'micMode': 'push to talk', 'captions': True, 'motion': True,
     'speaker': True, 'transcript': False, 'memory': True, 'volume': 80, 'rate': 1.0,
 }
@@ -68,7 +72,9 @@ def validate_preferences(patch):
     for key, value in patch.items():
         if key not in DEFAULTS:
             raise ValueError(f'Unknown setting: {key}.')
-        if key in CHOICES:
+        if key == 'comicModel':
+            valid = isinstance(value, str) and value in comic_choices()
+        elif key in CHOICES:
             valid = value in CHOICES[key]
         elif isinstance(DEFAULTS[key], bool):
             valid = type(value) is bool
@@ -82,7 +88,7 @@ def validate_preferences(patch):
 
 
 def local_turn(turn):
-    return json.loads(turn['request']['provenance']).get('provider') == 'ollama'
+    return json.loads(turn['request']['provenance']).get('provider') in ('ollama', 'comic-local')
 
 
 async def recognize_windows(audio, commands):
@@ -167,12 +173,18 @@ class Desktop:
         self.codex = CodexCompanion()
         self.ollama = OllamaRuntime(model=os.environ.get('FIGGY_VILLAIN_MODEL', DEFAULT_MODEL),
                                     cpu_only=True, keep_alive=0)
+        self.qwen = OllamaRuntime(model=PILOT_CHAT_MODEL) if os.environ.get('FIGGY_LOCAL_CHAT') == '1' else None
         self.ollama.companion_context = int(os.environ.get('FIGGY_CONTEXT_TOKENS', '6144'))
         GenerationOptions(context_window=self.ollama.companion_context)
+        if self.qwen:
+            self.qwen.companion_context = self.ollama.companion_context
+        self.comedian = qwen.runtime()
         self.owned_ollama = None
+        self.comic = None
         self.job = None
         self.worker = None
         self.cancel = threading.Event()
+        self.closing = threading.Event()
         with self.store.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS desktop_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         self.preferences = {**DEFAULTS, **self.get('preferences', {})}
@@ -208,23 +220,38 @@ class Desktop:
 
     def bootstrap(self):
         with self.lock:
-            return {'preferences': dict(self.preferences), 'personas': PERSONAS,
+            return {'preferences': dict(self.preferences), 'personas': PERSONAS, 'comicModels': comic_choices(),
                     'turns': self.store.conversation(self.conversation)['turns'],
                     'voices': kokoro_speech.catalog()}
 
-    def submit(self, text):
+    def submit(self, text, tools=False):
         text = prompt_text(text)
+        if type(tools) is not bool:
+            raise ValueError('Choose whether this message can use tools.')
         with self.lock:
             if self.worker and self.worker.is_alive():
                 raise JobError(409, 'Figgy is still finishing the previous reply.')
             conversation = self.store.conversation(self.conversation)
+            persona = self.preferences['persona']
+            local_runtime = self.ollama if persona == 'homelander' else self.qwen
+            provider = 'ollama' if local_runtime else 'codex'
+            selected = self.preferences['comicModel'] if persona == 'dark_comedian' else 'default'
+            qwen3 = selected == qwen.CHOICE
+            if self.comic and self.comic.name != selected:
+                self.comic.close()
+                self.comic = None
+            if qwen3:
+                local_runtime, provider = self.comedian, 'ollama'
+            elif selected != 'default':
+                self.comic = self.comic or ComicRuntime(selected)
+                local_runtime, provider = self.comic, 'comic-local'
             settings = Personality.parse({
-                **conversation['settings'], 'persona': self.preferences['persona'],
+                **conversation['settings'], 'persona': persona,
                 'fusion': {}, 'memory': self.preferences['memory'],
-                'max_tokens': 512 if self.preferences['persona'] == 'homelander' else 1024,
+                'max_tokens': 512 if local_runtime else 1024,
+                **({'temperature': qwen.TEMPERATURE, 'max_tokens': qwen.MAX_TOKENS} if qwen3 else {}),
             })
             identifier = uuid.uuid4().hex
-            provider = 'ollama' if settings.persona == 'homelander' else 'codex'
             self.job = {
                 'id': identifier, 'status': 'running', 'persona': voice_mode(settings),
                 'request': {'kind': 'chat', 'prompt': text, 'conversation_id': self.conversation,
@@ -233,22 +260,22 @@ class Desktop:
             }
             self.cancel = threading.Event()
             self.store.bind(self.job, identifier, identifier)
-            self.worker = threading.Thread(target=self.generate, args=(conversation, settings, provider), daemon=True)
+            self.worker = threading.Thread(target=self.generate, args=(conversation, settings, local_runtime, tools), daemon=True)
             self.worker.start()
             return deepcopy(self.job)
 
-    def local_profile(self):
+    def local_profile(self, runtime):
         try:
-            return self.ollama.check_model()
+            return runtime.check_model()
         except URLError:
             executable = shutil.which('ollama')
             if not executable:
-                raise RuntimeError('Install Ollama to use the local Villain personality.') from None
+                raise RuntimeError('Install Ollama to use local Figgy chat.') from None
             with self.lock:
                 if self.cancel.is_set():
                     raise InterruptedError()
                 if not self.owned_ollama or self.owned_ollama.poll() is not None:
-                    env = {**os.environ, 'OLLAMA_HOST': self.ollama.host, 'OLLAMA_NOPRUNE': '1',
+                    env = {**os.environ, 'OLLAMA_HOST': runtime.host, 'OLLAMA_NOPRUNE': '1',
                            'OLLAMA_NO_CLOUD': '1'}
                     env.setdefault('LLAMA_ARG_REPACK', '0')
                     with self.store.path.with_name('ollama.log').open('wb') as log:
@@ -260,16 +287,32 @@ class Desktop:
                 if self.cancel.wait(.35):
                     raise InterruptedError()
                 try:
-                    return self.ollama.check_model()
+                    return runtime.check_model()
                 except URLError:
                     if self.owned_ollama.poll() is not None:
                         break
             raise RuntimeError('Figgy could not start the local Ollama server. Check Ollama and disk space.')
 
+    def warm(self):
+        """Load the default local model and read its fixed prompt before the first message."""
+        if self.preferences['persona'] != 'dark_comedian' or self.preferences['comicModel'] != qwen.CHOICE:
+            return
+        try:
+            self.local_profile(self.comedian)
+            turns = self.store.conversation(self.conversation)['turns']
+            messages, _ = qwen.build(self.comedian, 'Hello.', turns, (), tools=True)
+            options = GenerationOptions(qwen.TEMPERATURE, context_window=self.comedian.companion_context)
+            self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=qwen.TOOLS)
+        except (InterruptedError, OSError, RuntimeError, ValueError) as error:
+            LOGGER.warning('Figgy could not warm the local model: %s', error)
+
     def close(self):
+        self.closing.set()
         with self.lock:
             self.cancel.set()
             process = self.owned_ollama
+            if self.comic:
+                self.comic.close()
         if not process or process.poll() is not None:
             return
         try:
@@ -281,8 +324,9 @@ class Desktop:
         except (OSError, subprocess.TimeoutExpired):
             process.terminate()
 
-    def generate(self, conversation, settings, provider):
+    def generate(self, conversation, settings, local_runtime, tools=False):
         reply_filter = PrivateNameStream()
+        comedian = local_runtime is self.comedian
 
         def append(delta):
             with self.lock:
@@ -294,8 +338,9 @@ class Desktop:
 
         status, error, metrics = 'complete', None, {}
         try:
-            is_local = provider == 'ollama'
-            runtime = self.ollama if is_local else self.codex
+            is_local = local_runtime is not None
+            provider = json.loads(self.job['request']['provenance'])['provider']
+            runtime = local_runtime if is_local else self.codex
             turns = conversation['turns'] if is_local else [turn for turn in conversation['turns'] if not local_turn(turn)]
             text = self.job['request']['prompt']
             latest = next((turn['request']['prompt'] for turn in reversed(turns) if turn['status'] == 'complete'), '')
@@ -309,16 +354,29 @@ class Desktop:
                             f'SELECT id,snapshot FROM turns WHERE id IN ({slots})', tuple(sources))
                             if local_turn(json.loads(row['snapshot']))}
                     memories = [memory for memory in memories if memory.get('source_turn') not in local_sources]
-            suffix = ('Reply only as Figgy. Do not call tools. Use natural spoken phrasing and short sentences. '
+            suffix = ('Reply only as Figgy. Use natural spoken phrasing and short sentences. '
                       'Keep the reply within roughly 180 words unless the user asks for more detail. '
                       'For a clear productivity need, answer first and end with at most one short question offering a suitable tool. '
-                      'Desktop supports explicit timer, Pomodoro, reminder, search, and connected journal or Mindset Vault commands. '
+                      'Desktop supports timers, Pomodoro, reminders, web search, fact-checking, and connected journal or Mindset Vault. '
+                      'Spotify can find tracks or playlists and control an existing Spotify desktop session. '
+                      'Screen description requires selecting and reviewing a screenshot. Phone opens a dial panel for review. '
+                      'These tools run through the desktop command and confirmation flows. '
+                      'The desktop timer can count down and sound an alert when the app is open and its speaker is enabled. '
+                      'If a timer or Pomodoro request reaches chat, explain how to run it with a command such as '
+                      '"Figgy, set a timer for five minutes" or "Figgy, start a Pomodoro for 25 minutes." '
                       'Calendar edits are unavailable. Keep ordinary conversation free of tool offers. '
-                      'Offer help as a question and let the user issue the command before confirming any action. '
+                      'Offer help as a question and report actions as complete only when there is a tool result. '
                       'If they accept without a command, give them the command they can say.')
-            messages, mood, context = CompanionService(runtime, None, self.store).context(
-                text, settings, turns, memories, companion=True, system_suffix=suffix)
-            profile = self.local_profile() if is_local else {}
+            if provider == 'comic-local':
+                suffix = STYLE + '\n' + suffix
+            if comedian:
+                messages, context = qwen.build(runtime, text, turns, memories, tools=tools)
+                mood = 'neutral'
+            else:
+                messages, mood, context = CompanionService(runtime, None, self.store).context(
+                    text, settings, turns, memories, companion=True, system_suffix=suffix)
+            urgent = qwen.crisis_reply(text, turns[-1]['outputs'].get('reply', '') if turns else '') if comedian else None
+            profile = {} if urgent else runtime.check_model() if provider == 'comic-local' else (self.local_profile(runtime) if is_local else {})
             with self.lock:
                 self.job['request']['provenance'] = json.dumps({
                     'settings': settings.document(), 'provider': provider, 'context': context, 'mood': mood,
@@ -327,9 +385,21 @@ class Desktop:
                 })
             if self.cancel.is_set():
                 raise InterruptedError()
-            if is_local:
+            direct = ('crisis', urgent) if urgent else direct_reply(text) if provider == 'comic-local' else None
+            if direct:
+                reason, reply = direct
+                append(reply)
+                metrics = {'tokens': 0, 'seconds': 0, 'stop_reason': reason}
+            elif is_local:
                 options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
-                result = runtime.generate(messages, 0, settings.max_tokens, self.cancel, stream, options=options)
+                if comedian:
+                    _, calls, result, context = qwen.answer(runtime, text, turns, memories, self.cancel, stream,
+                                                            tools=tools, options=options)
+                    with self.lock:
+                        if calls and not self.cancel.is_set():
+                            self.job['tool'] = {key: calls[0][key] for key in ('name', 'arguments')}
+                else:
+                    result = runtime.generate(messages, 0, settings.max_tokens, self.cancel, stream, options=options)
                 append(reply_filter.finish())
                 metrics = asdict(result)
             else:
@@ -338,14 +408,18 @@ class Desktop:
                 with self.lock:
                     if not self.cancel.is_set():
                         self.job['outputs']['reply'] = hide_private_name(reply)
+            with self.lock:
+                if self.job.get('tool'):
+                    # The desktop validates and runs the request. Only its receipt can report success.
+                    self.job['outputs']['reply'] = 'Handing that to the ' + self.job['tool']['name'].replace('_', ' ') + ' tool.'
             if not self.job['outputs']['reply'].strip() and not self.cancel.is_set():
                 raise RuntimeError('Figgy returned an empty reply. Try again.')
         except InterruptedError:
             status = 'stopped'
         except URLError:
-            status, error = 'failed', 'Start Ollama and make sure the Villain model is installed.'
+            status, error = 'failed', 'Start Ollama and make sure the selected local model is installed.'
         except TimeoutError:
-            status, error = 'failed', 'The local Villain model timed out. Try closing memory-intensive apps and try again.'
+            status, error = 'failed', 'The reply timed out. Try closing memory-intensive apps and sending the message again.'
         except Exception as exc:
             status, error = 'failed', hide_private_name(str(exc)) or type(exc).__name__
         with self.lock:
@@ -380,6 +454,7 @@ def create_app(data_dir, origin, token, *, enable_link=False):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.link = link
+    app.state.desktop = desktop
     microphone = asyncio.Lock()
 
     @app.middleware('http')
@@ -434,7 +509,7 @@ def create_app(data_dir, origin, token, *, enable_link=False):
 
     @app.post('/api/chat')
     def chat(body: dict):
-        return desktop.submit(body.get('text'))
+        return desktop.submit(body.get('text'), body.get('tools', False))
 
     @app.get('/api/chat/{identifier}')
     def chat_snapshot(identifier: str):
@@ -594,6 +669,9 @@ def main():
         port = listener.getsockname()[1]
         origin = f'http://127.0.0.1:{port}'
         app = create_app(args.data_dir, origin, token, enable_link=bool(link_host))
+        if os.environ.get('FIGGY_WARM', '1') == '1':
+            threading.Thread(target=app.state.desktop.warm, daemon=True).start()
+        threading.Thread(target=trending.keep_fresh, args=(app.state.desktop.closing,), daemon=True).start()
         server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=port, log_level='warning',
                                                timeout_graceful_shutdown=4))
         link_server = link_thread = None

@@ -117,7 +117,7 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(self.turn(identifier, key='second-key-123').status_code, 409)
         settings = Personality.parse({'persona': 'existentialist'}).document()
         self.assertEqual(self.client.put(f'/api/v2/conversations/{identifier}/settings', json=settings).status_code, 200)
-        self.assertEqual(json.loads(first['request']['provenance'])['settings']['persona'], 'companion')
+        self.assertEqual(json.loads(first['request']['provenance'])['settings']['persona'], 'dark_comedian')
         second = self.turn(other, key='other-key-123').json()
         self.client.delete(f"/api/v2/jobs/{first['id']}")
         self.assertEqual(self.turn(identifier, key='third-key-123').status_code, 409)

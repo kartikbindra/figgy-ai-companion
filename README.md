@@ -35,15 +35,17 @@ November 10 loading fix: the Apple GPU now uses BF16. The previous FP16 default 
 
 For the terminal client, start the service first, then run `python3 scripts/chat.py`. Use `--conversation ID` to resume a session, `--persona existentialist` to select a prompt personality, or `--activation-recipe qwen-poet-v1 --strength .25` to apply a neuron preset.
 
-**Figgy CLI with GPT-6 Luna**
+**Figgy CLI**
 
-Run the standalone Companion CLI from the project folder in PowerShell. It uses your existing ChatGPT sign-in through the Codex CLI and needs no Figgy server or API key. If needed, run `codex login` first and choose **Sign in with ChatGPT**.
+Run the standalone Companion CLI from the project folder in PowerShell. It opens with Dark Comedian on the local `huihui_ai/qwen3-abliterated` checkpoint, so start `ollama serve` if needed. [Dark Comedian results and training plan](docs/DARK_COMEDIAN.md)
+
+Companion and the other personalities use GPT-6 Luna through your existing ChatGPT sign-in and the Codex CLI. They need no Figgy server or API key. If needed, run `codex login` first and choose **Sign in with ChatGPT**.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/figgy_cli.py
 ```
 
-- `/help` lists commands. Try `/personas`, `/persona dark_comedian`, `/blend dark_comedian=2 existentialist=1`, and `/new Weekend ideas`. [Character guide](docs/FIGGY_PERSONALITIES.md)
+- `/help` lists commands. Try `/personas`, `/persona companion`, `/blend dark_comedian=2 existentialist=1`, and `/new Weekend ideas`. [Character guide](docs/FIGGY_PERSONALITIES.md)
 - `/persona homelander` switches to the installed `huihui_ai/qwen3-abliterated` checkpoint through local Ollama. It uses CPU settings because the laptop's GPU runner crashed with this checkpoint. Start `ollama serve` if needed and use `/check` to verify the local connection. Mixed blends use Luna. Local Villain exchanges and memories sourced from them stay out of later Luna prompts.
 - `/preview` plays a sample. `/voices kokoro`, `/voices system`, and `/voices edge en-GB` list choices. Use `/voice kokoro auto` to follow the personality, `/voice edge en-GB-RyanNeural` for Ryan, or `/voice system Microsoft Hazel Desktop` for an installed Windows voice. Edge sends spoken text to Microsoft. [Kokoro setup](docs/VOICE_LATENCY.md)
 - `/autospeak stream` plays complete phrases as the model replies. `/autospeak full` reads the finished reply, `/autospeak off` disables automatic speech, and `/read` replays a reply. Playback turns em dashes into audible punctuation pauses. Ctrl+C stops the active operation.

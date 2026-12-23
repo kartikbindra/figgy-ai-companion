@@ -12,7 +12,9 @@ from fastapi.testclient import TestClient
 
 from scripts.figgy_desktop import Desktop, create_app
 from scripts.figgy_phone import create_phone_app
+from services.inference.runtime import GenerationResult
 from services.providers.codex_companion import CodexCompanion
+from services.providers.ollama import OllamaRuntime
 
 
 ORIGIN = 'http://127.0.0.1:8798'
@@ -62,7 +64,7 @@ def test_desktop_mocks_provider_without_losing_reply_personality(tmp_path):
 
     with patch.object(CodexCompanion, 'connect', return_value=nullcontext(Connection())):
         client = TestClient(create_app(tmp_path, ORIGIN, ''), base_url=ORIGIN)
-        client.post('/api/preferences', json={'persona': 'dark_comedian', 'memory': False})
+        client.post('/api/preferences', json={'persona': 'dark_comedian', 'comicModel': 'default', 'memory': False})
         job = client.post('/api/chat', json={'text': 'Hello'}).json()
         client.post('/api/preferences', json={'persona': 'companion'})
         for _ in range(50):
@@ -75,6 +77,41 @@ def test_desktop_mocks_provider_without_losing_reply_personality(tmp_path):
         assert job['outputs']['reply'] == 'Hello.'
         assert client.get('/api/bootstrap').json()['turns'][0]['persona'] == 'dark_comedian'
         assert client.post('/api/conversation', json={}).json()['turns'] == []
+
+
+def test_desktop_local_pilot_uses_qwen_2b_with_the_selected_personality(tmp_path, monkeypatch):
+    monkeypatch.setenv('FIGGY_LOCAL_CHAT', '1')
+
+    def inspect_model(self):
+        assert self.model == 'qwen3.5:2b-q4_K_M'
+        return {'model': self.model, 'digest': 'pilot-fixture'}
+
+    def generate(self, messages, _strength, _max_tokens, _cancel, on_text, *, options):
+        assert self.model == 'qwen3.5:2b-q4_K_M'
+        assert 'Existentialist' in messages[0].content
+        assert messages[-1].content == 'Hello'
+        on_text('Hello from local Figgy.')
+        return GenerationResult(5, .1, 'end')
+
+    with (patch.object(OllamaRuntime, 'check_model', inspect_model),
+          patch.object(OllamaRuntime, 'generate', generate),
+          patch.object(CodexCompanion, 'connect') as codex,
+          TestClient(create_app(tmp_path, ORIGIN, ''), base_url=ORIGIN) as client):
+        client.post('/api/preferences', json={'persona': 'existentialist'})
+        job = client.post('/api/chat', json={'text': 'Hello'}).json()
+        for _ in range(50):
+            job = client.get('/api/chat/' + job['id']).json()
+            if job['status'] != 'running':
+                break
+            time.sleep(.01)
+        assert job['status'] == 'complete', job['error']
+        assert job['persona'] == 'existentialist'
+        assert job['outputs']['reply'] == 'Hello from local Figgy.'
+        provenance = json.loads(job['request']['provenance'])
+        assert provenance['provider'] == 'ollama'
+        assert provenance['model'] == 'qwen3.5:2b-q4_K_M'
+        assert provenance['model_revision'] == 'pilot-fixture'
+        codex.assert_not_called()
 
 
 def test_brave_search_and_fact_check_return_filtered_numbered_sources(tmp_path, monkeypatch):

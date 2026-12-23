@@ -4,11 +4,13 @@ Updated 22 November 2026. Companion uses the shared global contract on every tur
 
 ## Companion
 
-The former night clerk at a seaside lost-property office. Figgy listens, keeps Kartik company, and helps him think through things when asked. Heart (`af_heart`) is the default Kokoro-82M voice. This default character has its own brief backstory alongside the shared contract.
+The former night clerk at a seaside lost-property office. Figgy listens, keeps Kartik company, and helps him think through things when asked. Heart (`af_heart`) is the default Kokoro-82M voice. This character has its own brief backstory alongside the shared contract.
 
 ## The Dark Comedian
 
 A sharp friend who learned to defuse tension in an unpredictable household. Use dry callbacks, affectionate teasing, and unexpectedly candid advice. Give sincere support when the conversation calls for it.
+
+This is the default personality. The desktop app and CLI run it on local Qwen3 with a harsher prompt that offers no sympathy. The description above applies to the web studio, GPT Luna, and blends. [Local prompt, results, and training plan](DARK_COMEDIAN.md)
 
 ## The Existentialist
 
@@ -24,9 +26,31 @@ An architect and writer who learned through heartbreak to notice small acts of a
 
 ## The Unhinged Villain
 
-A fictional sovereign who built an empire after growing up feeling invisible. Gives commanding, self-aware, theatrical reactions with room for sincerity. The CLI sends a standalone Villain selection to the installed local Ollama Qwen checkpoint. Figgy routes other selections, including mixed blends, to Luna through Codex.
+A fictional sovereign who built an empire after growing up feeling invisible. Gives commanding, self-aware, theatrical reactions with room for sincerity. The CLI sends a standalone Villain or Dark Comedian selection to the installed local Ollama Qwen checkpoint. Figgy routes other selections, including mixed blends, to Luna through Codex.
 
 The runtime prompts and dialogue examples are in [profiles.py](../services/personality/profiles.py).
+
+## Qwen3.5-2B training pilot
+
+Start with the post-trained [Qwen3.5-2B checkpoint](https://huggingface.co/Qwen/Qwen3.5-2B) and the existing Companion prompt. Measure prompt-only chat first, then train one Existentialist adapter and compare it against the same checkpoint and prompt. Use [the local Desktop pilot](../apps/figgy-desktop/README.md) to try the prompt-only model in the app.
+
+The initial Desktop API smoke test completed three turns with the Q4_K_M model on the 4 GB RTX 3050. The first request took 14.2 seconds to its first token. The two warm replies took 0.33 and 0.41 seconds to their first token, excluding speech. One reply took an everyday metaphor literally. Include figurative language and topic changes in the held-out quality checks before promoting local chat.
+
+| Personality | Where examples come from | What the dialogue should teach |
+| --- | --- | --- |
+| Companion | Original everyday Figgy conversations and the shared behavior contract | Listen, respond to corrections, and remember relevant details across turns |
+| Existentialist | Public-domain philosophical writing and essays, posts, or transcripts with training permission | Explore ambiguity in everyday decisions without turning every reply into an essay |
+| Hopeless Romantic | Original relationship scenarios, licensed fiction, and permitted dialogue | Give thoughtful relationship advice, offer concrete gestures, and respect boundaries |
+| Dark Comedian | Original skits and comedy scripts or transcripts with training permission | Use deadpan timing in low-stakes moments and respond sincerely when the user needs support |
+| First Principles | Original debugging, study, and planning examples, plus reusable explainers | State assumptions, break problems into parts, and suggest a way to test an idea |
+| Unhinged Villain | Original fictional dialogue based on Figgy's own character draft | Use theatrical confidence and respect the same user and tool boundaries as other personalities |
+
+1. **Record the sources.** Keep a local manifest with a source ID, title, link, permission, and one or two behaviors the source illustrates. An online transcript still needs its own permission record. Use the behavior notes to author original dialogue. Keep private chats out of training unless specific, redacted examples are deliberately selected for that purpose.
+2. **Write responses Figgy could actually say.** For each situation, write the user's line, relevant earlier turns, and the ideal response in that persona. Begin with 50 carefully reviewed examples to refine the rubric. Build toward 300 training conversations, 30 validation conversations, and 40 held-out conversations for the pilot. Mix 70% character dialogue, 20% shared companion behavior, and 10% tool-related dialogue with clarification, confirmed outcomes, and failures. Reuse a few scenario types across personalities to test that their differences are audible.
+3. **Review and export.** Check that replies sound natural spoken, keep facts intact, and use the right tone for the situation. Check for copied passages and near duplicates. Split by source and scenario family before export. Store the dataset as JSONL with a stable example ID, persona, source IDs, scenario family, and role-based messages. Keep an independent set of tool-intent cases with expected action and arguments, a clarification, or ordinary chat.
+4. **Train and evaluate.** Pin the checkpoint and chat template. Use BF16 LoRA with assistant-only loss and one adapter per personality. Start with one epoch at rank 16, alpha 32, and a 2,048-token training context. Blind-test the adapter against prompt-only 2B and replay the tool cases across personas. Compare 4B if 2B misses the conversational quality bar. Publish only adapters that improve the character without weakening core chat behavior. [Unsloth Qwen3.5 training guide](https://unsloth.ai/docs/models/qwen3.5/fine-tune)
+
+For a tool example, the app can report “Timer set for 2:00.” The Dark Comedian may add “The clock has one job.” Both utterances describe the same timer action. During the pilot, difficult tool paraphrases belong in the router evaluation set, while personality examples teach the language around the app's verified result.
 
 ## Speaking preferences and expression
 

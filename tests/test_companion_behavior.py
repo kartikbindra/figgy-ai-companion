@@ -80,7 +80,7 @@ class CompanionBehaviorTests(unittest.TestCase):
         messages, _, report = service.context('Who are we?', settings, companion=True)
         self.assertTrue(messages[0].content.startswith(COMPANION_IDENTITY))
         self.assertIn('You are talking to Kartik, your creator', messages[0].content)
-        self.assertIn('Companion is your default mode', messages[0].content)
+        self.assertIn('You are always Figgy', messages[0].content)
         self.assertIn('Memory is off for this chat', messages[0].content)
         self.assertEqual(report['memory_ids'], [])
         self.assertEqual(report['retained_turns'], 0)

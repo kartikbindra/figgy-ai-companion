@@ -117,7 +117,8 @@ class OllamaRuntime:
         # Ollama has no tokenizer endpoint here. Reserve generously and label the estimate.
         return sum(len(m.content.encode('utf-8')) + 32 for m in messages) + 32
 
-    def generate(self, messages, strength, max_tokens, cancel, on_text, recipe_id=None, *, options=None):
+    def generate(self, messages, strength, max_tokens, cancel, on_text, recipe_id=None, *, options=None,
+                 tools=None, on_tool=None, sampling=None):
         if strength:
             raise ValueError('Ollama does not support this activation recipe.')
         if cancel.is_set():
@@ -144,6 +145,9 @@ class OllamaRuntime:
         payload = {'model': self.profile['model'], 'messages': payload_messages, 'stream': True,
                    'think': False, 'keep_alive': self.keep_alive if companion else 0,
                    'options': decoding}
+        if tools:
+            payload['tools'] = tools
+        decoding.update(sampling or {})
         count, reason, complete = 0, 'end', False
         emitted = False
         recovery = None
@@ -181,6 +185,10 @@ class OllamaRuntime:
                                     first_token_seconds = round(time.monotonic() - started, 3)
                                 emitted = True
                                 on_text(text)
+                            for call in chunk.get('message', {}).get('tool_calls') or ():
+                                if on_tool:
+                                    emitted = True
+                                    on_tool(call.get('function') or {})
                             if chunk.get('done'):
                                 timing = chunk
                                 complete = True
