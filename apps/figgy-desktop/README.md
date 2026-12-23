@@ -19,7 +19,7 @@ After installing once, double-click **Start-Figgy.cmd** to launch. If the Python
 .\.venv\Scripts\python.exe -m services.providers.whisper_speech
 ```
 
-The app uses **Codex CLI with a ChatGPT sign-in** for Companion, Dark Comedian, Existentialist, First Principles, and Hopeless Romantic. The Villain uses the installed local Ollama model `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, or `FIGGY_VILLAIN_MODEL` before launch only when an installation uses a custom path or model. The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
+The app uses **Codex CLI with a ChatGPT sign-in** for Companion, Existentialist, First Principles, and Hopeless Romantic. Dark Comedian, the default, and the Villain use the installed local Ollama model `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, `FIGGY_COMIC_MODEL`, or `FIGGY_VILLAIN_MODEL` before launch only when an installation uses a custom path or model. When Dark Comedian is selected, its model starts loading at launch so the first reply is quicker. Set `FIGGY_WARM=0` to turn that off. [Dark Comedian results and training plan](../../docs/DARK_COMEDIAN.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
 
 ## Talk and customize
 
@@ -27,14 +27,28 @@ Click **Talk to Figgy** and speak after **Listening** appears. The input meter s
 
 The six selected Kokoro voices synthesize locally. For the Codex personalities, Figgy sends conversation text to the signed-in Codex service. Electron captures the microphone and transcribes each utterance in memory with Whisper Small English, using Windows Speech as a fallback. Desktop chat and preferences live in the **Figgy Desktop** app-data folder.
 
+### Try the local Qwen3.5-2B pilot
+
+With Ollama running, pull the pilot model and launch Figgy from the repository root in PowerShell.
+
+```powershell
+ollama pull qwen3.5:2b-q4_K_M
+$env:FIGGY_LOCAL_CHAT = '1'
+npm start --prefix apps/figgy-desktop
+```
+
+The pilot uses the existing personality prompts on Qwen3.5-2B. To return to the usual launch, start Figgy with `FIGGY_LOCAL_CHAT` unset. [Personality data and training pipeline](../../docs/FIGGY_PERSONALITIES.md#qwen35-2b-training-pilot)
+
 ## Tools
 
-Say “Figgy” before each voice command. You can also type tool commands into the message box.
+Say “Figgy” before tool commands in hands-free mode. Push-to-talk also accepts direct timer, reminder, search, screen, and Spotify requests without the name. You can type requests such as “Could you set a timer?” and then answer “For two minutes.” The active personality provides the acknowledgement after Figgy runs the action or when the tool needs your input.
+
+Dark Comedian also understands indirect requests such as “eggs are boiling, shout when seven minutes are up” or “this room needs some Arijit Singh.” The local model suggests a tool, and the desktop checks and runs it. Times always come from your own words. Journal saves, calls, and screenshots still wait for you in their panels.
 
 | Tool | Example | What happens |
 | --- | --- | --- |
 | Timer | “Set a timer for five minutes” or “Start a Pomodoro” | The timer supports pause, resume, cancel, and status. A Pomodoro alternates 25-minute focus sessions and 5-minute breaks, with a 15-minute break after the fourth focus session. Press **Resume** to start each new phase. |
-| Reminders | “Remind me to stretch in 20 minutes” or “List reminders” | Named reminders run alongside the timer while the desktop window is open. Add “and repeat” for a repeating reminder. Use the listed ID to cancel it or select its **Cancel** button. |
+| Reminders | “Remind me to stretch in 20 minutes” or “List reminders” | Named reminders run alongside the timer while the desktop window is open. You can also give a time of day, as in “Remind me to call home at 6 pm.” Figgy asks for the time if you leave it out. Add “and repeat” for a repeating reminder. Use the listed ID to cancel it or select its **Cancel** button. |
 | Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in the launch environment. [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
 | Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. |
 | Screen description | “What’s on my screen?” | Choose a display and review one screenshot. Select **Describe screenshot** to send that image to the signed-in Codex service. |

@@ -4,6 +4,41 @@ const PLAYBACK_LABELS = {play:'Play',pause:'Pause',next:'Next track',previous:'P
 const PLAYBACK_STATUS = {play:'Spotify playback requested.',pause:'Spotify pause requested.',
   next:'Spotify skip requested.',previous:'Spotify previous track requested.'};
 
+const TOOL_REPLIES = {
+  dark_comedian:{
+    timer:'The clock has one job.',reminder:'One less thing to entrust to human memory.',
+    search:'Time for receipts.',journal:'Even the rough drafts count.',
+    music:'Silence had a good run.',screen:'Let’s see what the pixels have to say.',call:'Your cue.',
+  },
+  existentialist:{
+    timer:'Give this bit of time a purpose.',reminder:'A small commitment to your future self.',
+    search:'Let’s see what we can actually know.',journal:'Making a record can help us notice what matters.',
+    music:'Sometimes a song fits where words don’t.',screen:'Let’s start with what we can see.',call:'The next step is yours.',
+  },
+  first_principles:{
+    timer:'One task for this block.',reminder:'That takes one detail out of working memory.',
+    search:'Check what each source actually supports.',journal:'A record gives you something concrete to revisit.',
+    music:'Use the player controls to adjust playback.',screen:'Start with what is visible.',call:'Check the number before dialing.',
+  },
+  ted_mosby:{
+    timer:'A little time just for this.',reminder:'A small favor for your future self.',
+    search:'Let’s follow the clues.',journal:'The small details are worth keeping.',
+    music:'This could use a soundtrack.',screen:'Let’s take a look together.',call:'Take it at your own pace.',
+  },
+  homelander:{
+    timer:'Make the time count.',reminder:'Keep it on your radar.',
+    search:'Let’s get to the facts.',journal:'The details matter.',
+    music:'Set the tone.',screen:'Show me what we’re working with.',call:'You decide when to dial.',
+  },
+};
+
+export function toolReply(persona, {type,action}, message) {
+  if ((type==='timer'||type==='reminder')&&action!=='start'&&action!=='pomodoro') return message;
+  const tool=({musicControl:'music',journalStatus:'journal'})[type]??type;
+  const line=TOOL_REPLIES[persona]?.[tool];
+  return line ? message+' '+line : message;
+}
+
 export function spotifySearchUrl(query) {
   return query ? 'https://open.spotify.com/search/'+encodeURIComponent(query) : 'https://open.spotify.com/';
 }
@@ -98,7 +133,7 @@ export function createTools(dialog,{request,openDialog}) {
     return active.signal;
   }
 
-  async function search({query,factCheck}) {
+  async function search({query,factCheck},report) {
     const signal=begin(factCheck?'Fact check':'Web search');
     line(content,query);
     const status=line(content,'Searching…');
@@ -114,12 +149,18 @@ export function createTools(dialog,{request,openDialog}) {
         if (result.snippet) line(article,result.snippet);
         content.append(article);
       }
+      if (assessment&&results.length) report('The fact-check results and sources are ready.');
+      else if (results.length) report('I found '+results.length+(results.length===1?' source.':' sources.'));
+      else report(status.textContent,false);
     } catch(error) {
-      if (!signal.aborted) status.textContent=error.message;
+      if (!signal.aborted) {
+        status.textContent=error.message;
+        report(error.message,false);
+      }
     }
   }
 
-  async function journal(command) {
+  async function journal(command,report) {
     const checking=command.type==='journalStatus';
     if (journalSaving) return;
     const progress=command.kind==='progress';
@@ -128,6 +169,16 @@ export function createTools(dialog,{request,openDialog}) {
       const example=progress?'Save progress to my journal. Finished my practice set.':
         'Save a thought to my Mindset Vault. Small breaks helped me focus.';
       line(content,`Include what you want to save. For example, ${example}`);
+      return;
+    }
+    if (command.review) {
+      line(content,command.content);
+      const confirm=button(content,'Save this entry',()=>{
+        confirm.disabled=true;
+        void journal({...command,review:false},report);
+      });
+      confirm.focus();
+      report('Review the text before saving it to '+(progress?'your journal.':'your Mindset Vault.'));
       return;
     }
     const status=line(content,checking?'Checking journal connection…':'Saving…');
@@ -140,18 +191,23 @@ export function createTools(dialog,{request,openDialog}) {
         'Journal connected. Add a write token to save entries and thoughts.') :
         (progress?`Saved to your journal for ${result.date}.`:
           `Saved to your ${result.year} Mindset Vault.`);
+      report(status.textContent,!checking||result.canWrite);
     } catch(error) {
-      if (!signal.aborted) status.textContent=error.message;
+      if (!signal.aborted) {
+        status.textContent=error.message;
+        report(error.message,false);
+      }
     } finally {
       if (!checking) journalSaving=false;
     }
-    if (!signal.aborted) return status.textContent;
   }
 
-  function screen() {
+  function screen(report) {
     const signal=begin('What’s on my screen?');
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      line(content,'Screen sharing is unavailable on this device.');
+      const unavailable='Screen sharing is unavailable on this device.';
+      line(content,unavailable);
+      report(unavailable,false);
       return;
     }
     const status=line(content,'Choose a display to capture one screenshot.');
@@ -175,6 +231,7 @@ export function createTools(dialog,{request,openDialog}) {
             preview.remove();
             send.remove();
             status.textContent=description;
+            report(description,false);
           } catch(error) {
             if (signal.aborted) return;
             status.textContent=error.message;
@@ -189,9 +246,10 @@ export function createTools(dialog,{request,openDialog}) {
         choose.disabled=false;
       }
     });
+    report('Choose a display, then review the screenshot before sending it.');
   }
 
-  async function spotify({query,action}) {
+  async function spotify({query,action},report) {
     const signal=begin('Spotify');
     if (query) {
       line(content,query);
@@ -208,9 +266,15 @@ export function createTools(dialog,{request,openDialog}) {
       status.textContent='Contacting Spotify…';
       try {
         await request('/api/tools/spotify',{action:name},signal);
-        if (!signal.aborted) status.textContent=PLAYBACK_STATUS[name];
+        if (!signal.aborted) {
+          status.textContent=PLAYBACK_STATUS[name];
+          report(status.textContent);
+        }
       } catch(error) {
-        if (!signal.aborted) status.textContent=error.message;
+        if (!signal.aborted) {
+          status.textContent=error.message;
+          report(error.message,false);
+        }
       } finally {
         for (const element of buttons) element.disabled=false;
       }
@@ -219,19 +283,21 @@ export function createTools(dialog,{request,openDialog}) {
       buttons.push(button(controls,label,()=>void control(name)));
     }
     if (action) await control(action);
+    else if (query) report('The Spotify search link is ready.');
   }
 
-  return function runTool(command) {
+  return function runTool(command,report=()=>{}) {
     switch(command.type) {
       case 'journal':
-      case 'journalStatus': return journal(command);
-      case 'search': return search(command);
-      case 'screen': return screen();
+      case 'journalStatus': return journal(command,report);
+      case 'search': return search(command,report);
+      case 'screen': return screen(report);
       case 'music':
-      case 'musicControl': return spotify(command);
+      case 'musicControl': return spotify(command,report);
       case 'call':
         begin('Phone call');
         dialer(content,command.target,{openNumber:window.figgyDesktop?.openNumber});
+        report('Review the number in the call panel before dialing.');
     }
   };
 }

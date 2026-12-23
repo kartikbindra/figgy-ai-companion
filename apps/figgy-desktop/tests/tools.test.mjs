@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { parseCommand } from '../renderer/commands.js';
-import { createReminders, createTimer } from '../renderer/timer.js';
+import { createReminders, createTimer, formatTime } from '../renderer/timer.js';
 import { createTools } from '../renderer/tools.js';
 
 const markup = readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
@@ -84,6 +84,25 @@ test('checks the journal and shows the receipt only after a successful save',asy
     {kind:'thought',content:'Small breaks helped.'}]);
 });
 
+test('reviews the exact text of an inferred journal entry and dispatches one save',async t=>{
+  const calls=[], replies=[];
+  const {dialog,run}=toolWindow(t,async(path,body)=>{
+    calls.push([path,body]);
+    return {json:async()=>({date:'2026-12-10'})};
+  });
+  const report=(message)=>replies.push(message);
+  await run(parseCommand('Could you save this to my journal: Practiced café vocabulary.'),report);
+  assert.match(dialog.textContent,/Practiced café vocabulary/);
+  assert.equal(calls.length,0);
+  const confirm=dialog.querySelector('.tool-content button');
+  assert.equal(confirm.textContent,'Save this entry');
+  confirm.click();
+  confirm.click();
+  await tick();
+  assert.deepEqual(calls,[['/api/tools/journal',{kind:'progress',content:'Practiced café vocabulary.'}]]);
+  assert.deepEqual(replies,['Review the text before saving it to your journal.','Saved to your journal for 2026-12-10.']);
+});
+
 test('preserves timer time while paused and runs all four Pomodoro sessions',()=>{
   let time=0;
   const timer=createTimer(()=>time);
@@ -137,6 +156,15 @@ test('names, repeats, lists, and cancels reminders independently of a timer',()=
   assert.equal(timer.snapshot().remaining,3);
   assert.equal(reminders.apply(parseCommand('Figgy, cancel reminder one')), 'Reminder 1 cancelled.');
   assert.equal(reminders.snapshot().length,0);
+});
+
+test('says the time of day for reminders an hour or more away',()=>{
+  const noon=new Date(2026,11,23,12,0,0).getTime();
+  const reminders=createReminders(()=>noon);
+  assert.equal(reminders.apply({action:'start',message:'gym',seconds:6*3600}),'Reminder 1 set for 6:00 PM.');
+  assert.equal(reminders.apply({action:'start',message:'tea',seconds:20*60}),'Reminder 2 set for 20:00.');
+  assert.equal(formatTime(3599),'59:59');
+  assert.equal(formatTime(64_858),'18:00:58');
 });
 
 test('shows search sources and a fact check with numbered citations',async t=>{

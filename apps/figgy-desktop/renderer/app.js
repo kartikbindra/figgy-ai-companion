@@ -1,7 +1,7 @@
-import { COLORS, grammarCommands, parseCommand } from './commands.js';
+import { COLORS, allowSpoken, commandFromTool, grammarCommands, hasWakeWord, parseCommand, parseReminderFollowUp, parseTimerFollowUp } from './commands.js';
 import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
 import { createReminders, createTimer, formatTime } from './timer.js';
-import { createTools } from './tools.js';
+import { createTools, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
 
 const markdown=new MarkdownIt({html:false,breaks:true}).disable('image');
@@ -21,14 +21,17 @@ const dialogs=[elements.settings,elements.commands,elements.tools];
 const timer=createTimer();
 const reminders=createReminders();
 const runTool=createTools(elements.tools,{request,openDialog});
-let timerWake, reminderWake;
+const timerAnnouncements=[];
+const timerChimeSeconds=.6;
+let timerWake, reminderWake, timerAnnouncementWake;
 const fields=[...elements.settings.querySelectorAll('[name]')];
 const terminal=new Set(['complete','failed','stopped','interrupted']);
-const hometown={persona:'companion',color:'coral',accessory:'none',theme:'system',expression:'auto',
+const hometown={persona:'dark_comedian',comicModel:'qwen3',color:'coral',accessory:'none',theme:'system',expression:'auto',
   micMode:'push to talk',captions:true,motion:true,speaker:true,transcript:false,memory:true,volume:80,rate:1};
 const personas={};
 let prefs={...hometown}, voices={}, turns=[], mascot;
 let ready=false, mic, busy=false, active, stopRequested=false, chatTask;
+let question;
 let audio, gain, meter, samples, source, playback, playPhase;
 let micWorklet;
 let lastReply, caption={text:'Hey, I’m Figgy.',kind:'note'}, notice='', settingQueue=Promise.resolve();
@@ -88,9 +91,10 @@ function renderCaption() {
 
 function render() {
   document.documentElement.dataset.theme=prefs.theme;
-  const persona=personas[prefs.persona]||'Companion';
+  const persona=personas[prefs.persona]||'Dark Comedian';
   elements.persona.textContent=persona;
   elements.persona.title=persona;
+  $('#comic-choice').hidden=prefs.persona!=='dark_comedian';
   const voice=voices[prefs.persona];
   elements.voice.textContent=voice ? (voice.name+' · Kokoro-82M'+(voice.available?'':' · setup required')) : 'Local Kokoro-82M';
   const openingTranscript=elements.transcript.hidden&&prefs.transcript;
@@ -191,6 +195,18 @@ function stopPlayback() {
   playPhase=undefined;
 }
 
+function clearTimerAnnouncements() {
+  clearTimeout(timerAnnouncementWake);
+  timerAnnouncementWake=undefined;
+  timerAnnouncements.length=0;
+}
+
+function speakTimerAnnouncement() {
+  if(timerAnnouncementWake!==undefined||busy||playback||!prefs.speaker) return;
+  const message=timerAnnouncements.shift();
+  if(message) void speak(message);
+}
+
 async function speak(text,persona=prefs.persona,handheld=false,replyId=newActivity()) {
   if(!prefs.speaker||!text.trim()) {
     if(activity===replyId) activity=undefined;
@@ -234,7 +250,10 @@ async function speak(text,persona=prefs.persona,handheld=false,replyId=newActivi
   } catch(error) {
     if(!controller.signal.aborted) fault(error);
   } finally {
-    if(playback===controller){playback=undefined;playPhase=undefined;activity=undefined;render();}
+    if(playback===controller){
+      playback=undefined;playPhase=undefined;activity=undefined;render();
+      speakTimerAnnouncement();
+    }
   }
 }
 
@@ -242,7 +261,7 @@ function configure(patch) {
   const update=settingQueue.then(async ()=>{
     const previousMode=prefs.micMode;
     prefs=await (await request('/api/preferences',patch)).json();
-    if(!prefs.speaker) stopPlayback();
+    if(!prefs.speaker) {clearTimerAnnouncements();stopPlayback();}
     if(gain) gain.gain.setTargetAtTime(prefs.volume/100,audio.currentTime,.015);
     if(mic&&previousMode!==prefs.micMode){
       closeMic();
@@ -255,7 +274,9 @@ function configure(patch) {
 }
 
 async function stopAll(fromLink=false) {
+  question=undefined;
   const stopped=activity||observedActivity;
+  clearTimerAnnouncements();
   stopPlayback();
   activity=undefined;
   observedActivity=undefined;
@@ -268,7 +289,7 @@ async function stopAll(fromLink=false) {
   await Promise.all([cancellation,deviceStop]);
 }
 
-async function chat(text,handheld=false) {
+async function chat(text,handheld=false,tools=false) {
   if(!text||busy||observedActivity) return;
   stopPlayback();
   const replyId=newActivity();
@@ -278,9 +299,10 @@ async function chat(text,handheld=false) {
   setCaption(text,'prompt');
   notice='';
   render();
+  let requested;
   try {
     await settingQueue;
-    active=await (await request('/api/chat',{text})).json();
+    active=await (await request('/api/chat',{text,tools})).json();
     turns.push(active);
     if(stopRequested) await request('/api/chat/'+active.id+'/stop',{});
     renderTranscript();
@@ -300,7 +322,8 @@ async function chat(text,handheld=false) {
       setCaption(lastReply.text,'reply');
     }
     if(active.error) fault(active.error);
-    const reply=active.status==='complete'&&!stopRequested?lastReply:undefined;
+    if(active.status==='complete'&&!stopRequested) requested=active.tool;
+    const reply=active.status==='complete'&&!stopRequested&&!requested?lastReply:undefined;
     active=undefined;
     busy=false;
     if(reply) void speak(reply.text,reply.persona,handheld,replyId);
@@ -310,7 +333,10 @@ async function chat(text,handheld=false) {
     busy=false;
     activity=undefined;
     fault(error);
+  } finally {
+    speakTimerAnnouncement();
   }
+  return requested;
 }
 
 async function receiveHandheld(recording) {
@@ -319,7 +345,7 @@ async function receiveHandheld(recording) {
   try {
     const response=await request('/api/microphone',{audio:recording,commands:grammarCommands()});
     const {text}=await response.json();
-    if(text?.trim()) void handleInput(text.trim(),true,false,true).catch(fault);
+    if(text?.trim()) void handleInput(text.trim(),{spoken:true,handheld:true,pushToTalk:true}).catch(fault);
     else fault('Figgy couldn’t hear clear speech from the handheld.');
   } catch(error) {
     fault(error);
@@ -369,19 +395,29 @@ function openDialog(dialog) {
   if(!dialog.open) dialog.showModal();
 }
 
-function ringTimer() {
+function ringTimer(finished=false) {
   if (!audio||audio.state!=='running'||!prefs.speaker) return;
   const tone=audio.createOscillator();
   const envelope=audio.createGain();
   const start=audio.currentTime;
-  tone.frequency.setValueAtTime(660,start);
-  tone.frequency.setValueAtTime(880,start+.18);
-  envelope.gain.setValueAtTime(.15,start);
-  envelope.gain.exponentialRampToValueAtTime(.001,start+.45);
+  if(finished) {
+    for(const [index,pitch] of [523.25,783.99,1046.5].entries()) {
+      const note=start+index*.19;
+      tone.frequency.setValueAtTime(pitch,note);
+      envelope.gain.setValueAtTime(.001,note);
+      envelope.gain.linearRampToValueAtTime(.24,note+.016);
+      envelope.gain.exponentialRampToValueAtTime(.001,note+.185);
+    }
+  } else {
+    tone.frequency.setValueAtTime(660,start);
+    tone.frequency.setValueAtTime(880,start+.18);
+    envelope.gain.setValueAtTime(.15,start);
+    envelope.gain.exponentialRampToValueAtTime(.001,start+.45);
+  }
   tone.connect(envelope).connect(gain);
   tone.onended=()=>{tone.disconnect();envelope.disconnect();};
   tone.start(start);
-  tone.stop(start+.45);
+  tone.stop(start+(finished?timerChimeSeconds:.45));
 }
 
 function renderTimer() {
@@ -389,7 +425,16 @@ function renderTimer() {
   const finished=timer.advance();
   if (finished) {
     elements.timer.textContent=finished;
-    ringTimer();
+    if(!busy&&!playback) {setCaption(finished);render();}
+    if(prefs.speaker) {
+      ringTimer(true);
+      timerAnnouncements.push(finished);
+      clearTimeout(timerAnnouncementWake);
+      timerAnnouncementWake=setTimeout(()=>{
+        timerAnnouncementWake=undefined;
+        speakTimerAnnouncement();
+      },timerChimeSeconds*1000);
+    }
   }
   const current=timer.snapshot();
   elements.timerControls.hidden=!current;
@@ -403,9 +448,12 @@ function renderTimer() {
 
 function applyTimer(action,seconds) {
   renderTimer();
-  elements.timer.textContent=timer.apply(action,seconds);
+  const message=timer.apply(action,seconds);
+  elements.timer.textContent=message;
+  setCaption(message);
   renderTimer();
-  return elements.timer.textContent;
+  render();
+  return message;
 }
 
 function renderReminders() {
@@ -456,7 +504,7 @@ async function newChat() {
   render();
 }
 
-const patchLabels={persona:'Personality',color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
+const patchLabels={persona:'Personality',comicModel:'Dark Comedian model',color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
   theme:'Theme',expression:'Expression',captions:'Captions',speaker:'Speaker',transcript:'Transcript',
   memory:'Memory',motion:'Motion',volume:'Volume',rate:'Speaking pace'};
 function confirmPatch(patch) {
@@ -467,7 +515,7 @@ function confirmPatch(patch) {
   render();
 }
 
-async function act(command,spoken) {
+async function act(command,spoken,report) {
   notice='';
   switch(command.type) {
     case 'stop': await stopAll();return;
@@ -487,26 +535,26 @@ async function act(command,spoken) {
     case 'turnLeft': mascot?.turn(-24);return;
     case 'turnRight': mascot?.turn(24);return;
     case 'faceForward': mascot?.turn(0);return;
-    case 'timer': return applyTimer(command.action,command.seconds);
-    case 'reminder': return applyReminder(command);
+    case 'timer': report(applyTimer(command.action,command.seconds));return;
+    case 'reminder': report(applyReminder(command));return;
+    case 'timerDuration':
+      question={kind:'timer',expires:Date.now()+90_000};
+      report('How long should I set the timer for?');
+      return;
+    case 'reminderTime':
+      question={kind:'reminder',message:command.message,expires:Date.now()+90_000};
+      report('When should I remind you to '+command.message+'?');
+      return;
     case 'invalidTimer': throw new Error('Set a timer from 1 second to 24 hours.');
-    case 'invalidReminder': throw new Error('Use a reminder ID or a duration from 1 second to 24 hours.');
+    case 'invalidReminder': throw new Error('Use a reminder ID, or a time within the next 24 hours.');
     case 'journalWakeWord': setCaption('Start journal or Mindset Vault voice commands with Figgy.');render();return;
     case 'journal':
-    case 'journalStatus': {
-      const message=await runTool(command);
-      if (message) {
-        setCaption(message);
-        if (spoken&&!busy&&!playback&&prefs.speaker) void speak(message);
-      }
-      render();
-      return message;
-    }
+    case 'journalStatus':
     case 'search':
     case 'music':
     case 'musicControl':
     case 'screen':
-    case 'call': await runTool(command);render();return;
+    case 'call': await runTool(command,report);return;
     case 'invalidNumber': throw new Error('Use a volume from 0 to 100 percent or a speaking pace from 75 to 250 percent.');
     case 'quieter':
     case 'louder':
@@ -521,20 +569,44 @@ async function act(command,spoken) {
   }
 }
 
-async function handleInput(text,spoken=false,duringPlayback=false,handheld=false) {
-  const command=parseCommand(text,{recognized:spoken});
+async function handleInput(text,{spoken=false,duringPlayback=false,handheld=false,pushToTalk=false}={}) {
+  const lastTurn=turns.at(-1);
+  let command=parseCommand(text,{recognized:spoken,pushToTalk,previous:lastTurn?.status==='complete'?lastTurn:undefined});
   if(spoken&&(duringPlayback||playPhase==='audio')){
     const canInterrupt=command?.type==='stop'||command?.type==='micOff'||command?.patch?.speaker===false;
     if(!canInterrupt) return;
   }
-  if(command){
-    const result=await act(command,spoken&&!handheld);
+  const addressed=!spoken||pushToTalk||hasWakeWord(text);
+  if(!command&&addressed&&question&&Date.now()<question.expires)
+    command=question.kind==='timer'?parseTimerFollowUp(text):parseReminderFollowUp(text,question.message);
+  if(addressed||command) question=undefined;
+  async function run(command) {
+    const persona=prefs.persona;
+    const report=(message,withStyle=true)=>{
+      const reply=withStyle?toolReply(persona,command,message):message;
+      lastReply={text:reply,persona};
+      setCaption(reply);
+      render();
+      if(spoken&&!busy&&!playback&&prefs.speaker) void speak(reply,persona,handheld);
+    };
+    const result=await act(command,spoken&&!handheld,report);
     if(handheld&&result) void speak(result,prefs.persona,true);
-    return;
   }
+  if(command) {await run(command);return;}
   if(!busy){
-    chatTask=chat(text.replace(/^(?:hey )?(?:figgy|figgie|figi)[, ]+\s*/i,'').trim(),handheld);
-    await chatTask;
+    const message=text.replace(/^(?:hey )?(?:figgy|figgie|figi)[, ]+\s*/i,'').trim();
+    chatTask=chat(message,handheld,addressed);
+    const requested=await chatTask;
+    if(!requested) return;
+    command=commandFromTool(requested,message);
+    if(command&&spoken&&!hasWakeWord(text)) command=allowSpoken(command);
+    if(command) await run(command);
+    else {
+      const unclear='I could not tell exactly what to do. Say it again with the details.';
+      setCaption(unclear);
+      render();
+      if(spoken&&prefs.speaker) void speak(unclear,prefs.persona,handheld);
+    }
   }
 }
 
@@ -658,8 +730,9 @@ async function transcribe(session,recording,duringPlayback) {
       accepted=true;
       if(session.single) stopCapture(session);
       const input=text.trim();
-      if(parseCommand(input,{recognized:true})?.patch?.micMode) await handleInput(input,true,duringPlayback);
-      else void handleInput(input,true,duringPlayback).catch(fault);
+      const options={spoken:true,duringPlayback,pushToTalk:session.single};
+      if(parseCommand(input,{recognized:true})?.patch?.micMode) await handleInput(input,options);
+      else void handleInput(input,options).catch(fault);
     } else if(session.single) {
       fault('Still listening. Speak a little closer to the microphone, then pause.');
     }
@@ -715,7 +788,7 @@ for(const field of fields){
     $('[data-for="'+field.name+'"]').textContent=field.name==='volume'?value+'%':value.toFixed(2)+'×';
   });
 }
-window.addEventListener('pagehide',()=>{clearInterval(linkTimer);closeMic();stopPlayback();});
+window.addEventListener('pagehide',()=>{clearInterval(linkTimer);clearTimerAnnouncements();closeMic();stopPlayback();});
 
 async function boot() {
   const data=await (await request('/api/bootstrap')).json();
@@ -725,6 +798,9 @@ async function boot() {
   turns=data.turns;
   const personaField=elements.settings.querySelector('[name="persona"]');
   for(const [id,name] of Object.entries(personas)) personaField.add(new Option(name,id));
+  const comicField=elements.settings.querySelector('[name="comicModel"]');
+  for(const [id,name] of Object.entries(data.comicModels||{default:'Usual provider'})) comicField.add(new Option(name,id));
+  if(prefs.comicModel && !data.comicModels?.[prefs.comicModel]) comicField.add(new Option('Unavailable · '+prefs.comicModel,prefs.comicModel));
   const previous=[...turns].reverse().find(turn=>turn.status==='complete'&&turn.outputs.reply);
   if(previous){
     const recorded=JSON.parse(previous.request.provenance).settings.persona;

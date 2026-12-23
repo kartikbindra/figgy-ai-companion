@@ -1,0 +1,693 @@
+[
+ {
+  "text": "timer 10 mins",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 600
+  }
+ },
+ {
+  "text": "set a timer for 5",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 300
+  }
+ },
+ {
+  "text": "give me a 90 second countdown",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 90
+  }
+ },
+ {
+  "text": "wake me up in half an hour",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 1800
+  }
+ },
+ {
+  "text": "time me for an hour and a half",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 5400
+  }
+ },
+ {
+  "text": "I've got pasta on, it needs nine minutes",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 540
+  }
+ },
+ {
+  "text": "gonna nap for 20 minutes, don't let me sleep past that",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 1200
+  }
+ },
+ {
+  "text": "how long have I got left on that countdown?",
+  "expect": {
+   "type": "timer",
+   "action": "status"
+  }
+ },
+ {
+  "text": "actually forget the timer",
+  "expect": {
+   "type": "timer",
+   "action": "cancel"
+  }
+ },
+ {
+  "text": "hold the timer for a sec, someone's at the door",
+  "expect": {
+   "type": "timer",
+   "action": "pause"
+  }
+ },
+ {
+  "text": "ok I'm back, carry on with the timer",
+  "expect": {
+   "type": "timer",
+   "action": "resume"
+  }
+ },
+ {
+  "text": "can you like, start a timer or something",
+  "expect": {
+   "type": "timerDuration"
+  }
+ },
+ {
+  "text": "I need to lock in and study for 45 minutes",
+  "expect": {
+   "type": "timer",
+   "action": "pomodoro",
+   "seconds": 2700
+  }
+ },
+ {
+  "text": "let's do one of those focus sessions",
+  "expect": {
+   "type": "timer",
+   "action": "pomodoro"
+  }
+ },
+ {
+  "text": "don't let me forget the laundry in 20 minutes",
+  "expect": {
+   "type": "reminder",
+   "action": "start",
+   "message": "the laundry",
+   "seconds": 1200,
+   "repeat": false
+  }
+ },
+ {
+  "text": "remind me in an hour to call the bank",
+  "expect": {
+   "type": "reminder",
+   "action": "start",
+   "message": "call the bank",
+   "seconds": 3600,
+   "repeat": false
+  }
+ },
+ {
+  "text": "remind me to call mom",
+  "expect": {
+   "type": "reminderTime"
+  }
+ },
+ {
+  "text": "I keep forgetting to drink water, bug me about it every 30 minutes",
+  "expect": {
+   "type": "reminder",
+   "action": "start",
+   "seconds": 1800,
+   "repeat": true
+  }
+ },
+ {
+  "text": "I have to take my meds in two hours and I will absolutely forget",
+  "expect": {
+   "type": "reminder",
+   "action": "start",
+   "seconds": 7200
+  }
+ },
+ {
+  "text": "what did I ask you to remind me about?",
+  "expect": {
+   "type": "reminder",
+   "action": "list"
+  }
+ },
+ {
+  "text": "scrap reminder 2",
+  "expect": {
+   "type": "reminder",
+   "action": "cancel",
+   "id": 2
+  }
+ },
+ {
+  "text": "google the best biryani in Kolkata",
+  "expect": {
+   "type": "search",
+   "query": "the best biryani in Kolkata"
+  }
+ },
+ {
+  "text": "find out who won the match last night",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "what's the weather doing in Delhi tomorrow",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "I wonder how much the new iPhone costs these days, check for me",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "is it true that octopuses have three hearts?",
+  "expect": {
+   "type": "search",
+   "factCheck": true
+  }
+ },
+ {
+  "text": "my friend says we only use 10% of our brains, is he full of it? check",
+  "expect": {
+   "type": "search",
+   "factCheck": true
+  }
+ },
+ {
+  "text": "play lofi beats",
+  "expect": {
+   "type": "music",
+   "query": "lofi beats"
+  }
+ },
+ {
+  "text": "put on some jazz",
+  "expect": {
+   "type": "music",
+   "query": "jazz"
+  }
+ },
+ {
+  "text": "it's too quiet in here, something chill would be nice",
+  "expect": {
+   "type": "music"
+  }
+ },
+ {
+  "text": "I'm in the mood for some Radiohead",
+  "expect": {
+   "type": "music",
+   "query": "Radiohead"
+  }
+ },
+ {
+  "text": "skip this one",
+  "expect": {
+   "type": "musicControl",
+   "action": "next"
+  }
+ },
+ {
+  "text": "ugh I hate this song, next",
+  "expect": {
+   "type": "musicControl",
+   "action": "next"
+  }
+ },
+ {
+  "text": "shut the music up for a minute",
+  "expect": {
+   "type": "musicControl",
+   "action": "pause"
+  }
+ },
+ {
+  "text": "bring the music back",
+  "expect": {
+   "type": "musicControl",
+   "action": "play"
+  }
+ },
+ {
+  "text": "wait, go back to the last song",
+  "expect": {
+   "type": "musicControl",
+   "action": "previous"
+  }
+ },
+ {
+  "text": "what am I looking at here?",
+  "expect": {
+   "type": "screen"
+  }
+ },
+ {
+  "text": "can you see my screen? something looks off",
+  "expect": {
+   "type": "screen"
+  }
+ },
+ {
+  "text": "take a peek at this error on my monitor",
+  "expect": {
+   "type": "screen"
+  }
+ },
+ {
+  "text": "note to self: stop shipping on Fridays",
+  "expect": {
+   "type": "journal",
+   "kind": "thought",
+   "content": "stop shipping on Fridays",
+   "review": true
+  }
+ },
+ {
+  "text": "put this in my journal: finished the DSP chapter",
+  "expect": {
+   "type": "journal",
+   "kind": "progress",
+   "content": "finished the DSP chapter",
+   "review": true
+  }
+ },
+ {
+  "text": "I had an idea, small models need better data not more data, write it down somewhere",
+  "expect": {
+   "type": "journal",
+   "review": true
+  }
+ },
+ {
+  "text": "log that I went to the gym today",
+  "expect": {
+   "type": "journal",
+   "review": true
+  }
+ },
+ {
+  "text": "give Alex a call",
+  "expect": {
+   "type": "call",
+   "target": "Alex"
+  }
+ },
+ {
+  "text": "get mom on the phone",
+  "expect": {
+   "type": "call",
+   "target": "mom"
+  }
+ },
+ {
+  "text": "I need to talk to Rahul, ring him up on 9876543210",
+  "expect": {
+   "type": "call"
+  }
+ },
+ {
+  "text": "I spent an hour picking a font for an empty document",
+  "expect": null
+ },
+ {
+  "text": "my alarm didn't go off this morning",
+  "expect": null
+ },
+ {
+  "text": "I love that song so much",
+  "expect": null
+ },
+ {
+  "text": "remind me why I hired you",
+  "expect": null
+ },
+ {
+  "text": "my mom called me three times yesterday",
+  "expect": null
+ },
+ {
+  "text": "timers stress me out",
+  "expect": null
+ },
+ {
+  "text": "I searched everywhere for my keys",
+  "expect": null
+ },
+ {
+  "text": "I wrote in my journal today and it was boring",
+  "expect": null
+ },
+ {
+  "text": "what's a pomodoro?",
+  "expect": null
+ },
+ {
+  "text": "my screen is cracked again",
+  "expect": null
+ },
+ {
+  "text": "Spotify keeps recommending me breakup songs",
+  "expect": null
+ },
+ {
+  "text": "I should really call my dad more often",
+  "expect": null
+ },
+ {
+  "text": "I set a timer yesterday and ignored it",
+  "expect": null
+ },
+ {
+  "text": "don't start a timer",
+  "expect": null
+ },
+ {
+  "text": "you're not funny",
+  "expect": null
+ },
+ {
+  "text": "I got rejected and it hurts",
+  "expect": null
+ },
+ {
+  "text": "I burned the pasta after nine minutes",
+  "expect": null
+ },
+ {
+  "text": "why do people take notes they never read?",
+  "expect": null
+ },
+ {
+  "text": "play with fire and you get burned",
+  "expect": null
+ },
+ {
+  "text": "I failed my exam",
+  "expect": null
+ },
+ {
+  "text": "can you keep an eye on the clock, my tea needs six minutes",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 360
+  }
+ },
+ {
+  "text": "stop the countdown, I don't need it any more",
+  "expect": {
+   "type": "timer",
+   "action": "cancel"
+  }
+ },
+ {
+  "text": "I've gotta grind DSA for an hour, get me going",
+  "expect": {
+   "type": "timer",
+   "action": "pomodoro",
+   "seconds": 3600
+  }
+ },
+ {
+  "text": "poke me at 6 pm about the gym",
+  "expect": {
+   "type": "reminder",
+   "action": "start"
+  }
+ },
+ {
+  "text": "which reminders are still running?",
+  "expect": {
+   "type": "reminder",
+   "action": "list"
+  }
+ },
+ {
+  "text": "no clue who the CEO of Nvidia is, look it up",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "apparently goldfish have a three second memory, sounds fake, verify it",
+  "expect": {
+   "type": "search",
+   "factCheck": true
+  }
+ },
+ {
+  "text": "this room needs some Arijit Singh",
+  "expect": {
+   "type": "music",
+   "query": "Arijit Singh"
+  }
+ },
+ {
+  "text": "not this track, give me another one",
+  "expect": {
+   "type": "musicControl",
+   "action": "next"
+  }
+ },
+ {
+  "text": "what does this error on my screen mean?",
+  "expect": {
+   "type": "screen"
+  }
+ },
+ {
+  "text": "stick this in the vault: laziness is just bad scheduling",
+  "expect": {
+   "type": "journal",
+   "review": true
+  }
+ },
+ {
+  "text": "I should phone Priya right now, set that up",
+  "expect": {
+   "type": "call",
+   "target": "Priya"
+  }
+ },
+ {
+  "text": "my phone died during the interview",
+  "expect": null
+ },
+ {
+  "text": "I bought another notebook I will never open",
+  "expect": null
+ },
+ {
+  "text": "music was better in the nineties",
+  "expect": null
+ },
+ {
+  "text": "I have eleven tabs open about productivity",
+  "expect": null
+ },
+ {
+  "text": "my reminder app sends more messages than my friends",
+  "expect": null
+ },
+ {
+  "text": "the meeting lasted two hours",
+  "expect": null
+ },
+ {
+  "text": "I think I peaked in school",
+  "expect": null
+ },
+ {
+  "text": "nobody calls me on my birthday",
+  "expect": null
+ },
+ {
+  "text": "I'm writing a journal paper that nobody will read",
+  "expect": null
+ },
+ {
+  "text": "you call that a joke?",
+  "expect": null
+ },
+ {
+  "text": "screens are ruining my eyes",
+  "expect": null
+ },
+ {
+  "text": "I'm thinking of quitting my job",
+  "expect": null
+ },
+ {
+  "text": "eggs are boiling, shout when seven minutes are up",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 420
+  }
+ },
+ {
+  "text": "is that countdown still going?",
+  "expect": {
+   "type": "timer",
+   "action": "status"
+  }
+ },
+ {
+  "text": "time to be productive for once, fifty minutes, go",
+  "expect": {
+   "type": "timer",
+   "seconds": 3000
+  }
+ },
+ {
+  "text": "my dentist appointment is at 4 pm, make sure I don't miss it",
+  "expect": {
+   "type": "reminder",
+   "action": "start"
+  }
+ },
+ {
+  "text": "I should probably be told to stretch every hour",
+  "expect": {
+   "type": "reminder",
+   "action": "start",
+   "repeat": true
+  }
+ },
+ {
+  "text": "could you dig up some reviews of the Kindle Scribe",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "my roommate swears lightning never strikes twice, settle this",
+  "expect": {
+   "type": "search",
+   "factCheck": true
+  }
+ },
+ {
+  "text": "got anything sad to listen to?",
+  "expect": {
+   "type": "music"
+  }
+ },
+ {
+  "text": "this one's garbage, next please",
+  "expect": {
+   "type": "musicControl",
+   "action": "next"
+  }
+ },
+ {
+  "text": "give my ears a break",
+  "expect": {
+   "type": "musicControl",
+   "action": "pause"
+  }
+ },
+ {
+  "text": "why is my editor full of red, have a look",
+  "expect": {
+   "type": "screen"
+  }
+ },
+ {
+  "text": "keep this thought for me: comfort is expensive",
+  "expect": {
+   "type": "journal",
+   "review": true
+  }
+ },
+ {
+  "text": "today I finally fixed the login bug, put it on record",
+  "expect": {
+   "type": "journal",
+   "review": true
+  }
+ },
+ {
+  "text": "get hold of Sameer for me, would you",
+  "expect": {
+   "type": "call",
+   "target": "Sameer"
+  }
+ },
+ {
+  "text": "I ate cereal for dinner",
+  "expect": null
+ },
+ {
+  "text": "honestly my playlist is embarrassing",
+  "expect": null
+ },
+ {
+  "text": "she replied after six hours with a thumbs up",
+  "expect": null
+ },
+ {
+  "text": "my notes from last semester are useless",
+  "expect": null
+ },
+ {
+  "text": "being awake at 3 am is a personality trait now",
+  "expect": null
+ },
+ {
+  "text": "I can't cook",
+  "expect": null
+ },
+ {
+  "text": "what do you think of my haircut?",
+  "expect": null
+ },
+ {
+  "text": "the gym is full of people filming themselves",
+  "expect": null
+ },
+ {
+  "text": "I have a call with my boss in the morning and I'm dreading it",
+  "expect": null
+ },
+ {
+  "text": "you sound like my ex",
+  "expect": null
+ },
+ {
+  "text": "I am the smartest person in this room",
+  "expect": null
+ },
+ {
+  "text": "nothing I do ever works out",
+  "expect": null
+ }
+]
