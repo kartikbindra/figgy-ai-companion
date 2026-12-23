@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Figgy wiring guide</title>
+<meta name="claude:search" content="Animated step-by-step wiring guide for a standard ESP32 DevKit (30 or 38 pins) with a push button, RGB LED, INMP441 microphone, MAX98357A amplifier and speaker. Step through each connection, watch wires draw onto the circuit diagram, then follow the Arduino IDE upload and test commands. A breadboard hookup tutorial with a pinout diagram.">
+<style>
+:root{
+  --bg:#f6f5f2;--card:#fff;--ink:#1c2024;--muted:#60646c;--line:#dedcd6;--part:#efede8;--board:#16433a;--boardink:#f2f7f5;--accent:#5b5bd6;--warn:#fff4d6;--warnink:#6b4c00;
+  --gnd:#5f6b7c;--v33:#e5484d;--v5:#f76b15;--btn:#c99700;--r:#e5484d;--g:#2b9a66;--b:#2f7de1;--sck:#8e4ec6;--ws:#d6409f;--sd:#0f9d8a;--bclk:#a15c2a;--lrc:#0e7c9e;--din:#6e56cf;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#131416;--card:#1c1e21;--ink:#eceef0;--muted:#a3a8b0;--line:#33363b;--part:#282b30;--board:#1d5347;--warn:#3a2f10;--warnink:#f5d98b;
+  --gnd:#9aa6b8;--btn:#f0c000;--g:#3dbf84;--b:#5b9df5;--sck:#b07ae0;--ws:#ee6cbc;--sd:#22c5ae;--bclk:#d9894f;--lrc:#35abd0;--din:#9d8cf0;--accent:#8b8bf0;
+}}
+:root[data-theme="dark"]{
+  --bg:#131416;--card:#1c1e21;--ink:#eceef0;--muted:#a3a8b0;--line:#33363b;--part:#282b30;--board:#1d5347;--warn:#3a2f10;--warnink:#f5d98b;
+  --gnd:#9aa6b8;--btn:#f0c000;--g:#3dbf84;--b:#5b9df5;--sck:#b07ae0;--ws:#ee6cbc;--sd:#22c5ae;--bclk:#d9894f;--lrc:#35abd0;--din:#9d8cf0;--accent:#8b8bf0;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+.wrap{max-width:1300px;margin:0 auto}
+h1{font-size:22px;margin:0}
+.sub{color:var(--muted);margin:2px 0 10px}
+.variant{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.variant button{font-size:13px;padding:4px 10px}
+.variant button[aria-pressed="true"],.chip[aria-current="step"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip{font-size:13px;padding:4px 10px;border-radius:99px}
+.chip.done{color:var(--muted)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.scroll{overflow-x:auto}
+svg.circuit{display:block;width:100%;min-width:640px;height:auto;max-height:calc(100vh - 250px);font-family:system-ui,"Segoe UI",sans-serif}
+@media (max-width:900px){svg.circuit{max-height:none;min-width:0;cursor:zoom-in}svg.circuit.zoomed{min-width:800px;cursor:zoom-out}}
+.hint{display:none;color:var(--muted);font-size:13px;text-align:center;margin:6px 0 0}
+@media (max-width:900px){.hint{display:block}}
+.controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.controls .primary{background:var(--accent);border-color:var(--accent);color:#fff;min-width:96px}
+.part{transition:opacity .35s}
+.wire{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+h2{font-size:18px;margin:0 0 4px}
+.lead{margin:0 0 10px;color:var(--muted)}
+ol.links{list-style:none;margin:0;padding:0}
+ol.links button{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:6px;padding:7px 9px}
+.num{width:22px;height:22px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.tip{background:var(--warn);color:var(--warnink);border-radius:10px;padding:9px 11px;margin-top:10px;font-size:14px}
+.card ul{padding-left:18px;margin:6px 0}
+.card li{margin-bottom:4px}
+.check{display:flex;gap:9px;align-items:flex-start;margin-bottom:8px}
+.check input{margin-top:5px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--part);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+.inset{display:block;width:100%;max-width:300px;margin:10px auto 0}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Figgy handheld wiring</h1>
+  <p class="sub">Standard ESP32 DevKit (ESP32-D0WD) · button, RGB LED, microphone, amplifier, speaker. Use ← → to move between steps.</p>
+  <div class="variant" role="group" aria-label="Board size">
+    <span>Pins down each side of your board:</span>
+    <button data-board="30">15 (30-pin board)</button>
+    <button data-board="38">19 (38-pin board)</button>
+  </div>
+  <nav class="chips" id="chips" aria-label="Steps"></nav>
+  <main>
+    <section class="panel">
+      <div class="scroll"><svg class="circuit" id="svg" role="img" aria-label="Circuit diagram of the Figgy handheld"></svg></div>
+      <p class="hint">Tap the diagram to zoom.</p>
+      <div class="controls">
+        <button id="prev">← Back</button>
+        <button id="play" class="primary">▶ Play all</button>
+        <button id="replay">↻ Replay step</button>
+        <button id="next">Next →</button>
+      </div>
+    </section>
+    <aside class="panel card" id="card" aria-live="polite"></aside>
+  </main>
+  <details class="panel">
+    <summary>Every connection in one table</summary>
+    <div class="scroll"><table id="table"></table></div>
+  </details>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- The two common board layouts, pins listed from the antenna down ---------- */
+const BOARDS = {
+  30: {left:["EN","VP","VN","34","35","32","33","25","26","27","14","12","13","GND","VIN"],
+       right:["23","22","TX0","RX0","21","19","18","5","17","16","4","2","15","GND","3V3"]},
+  38: {left:["3V3","EN","VP","VN","34","35","32","33","25","26","27","14","12","GND","13","D2","D3","CMD","5V"],
+       right:["GND","23","22","TX","RX","21","GND","19","18","5","17","16","4","0","2","15","D1","D0","CLK"]},
+};
+const LX = 420, RX = 590;               // x of the two pin headers
+const pinY = row => 90 + 32 * row;
+let board = 30;
+let WIRES = [];
+
+// The name your board prints next to a pin.
+function pinName(key){
+  if (board === 38) return key;
+  if (key === "5V") return "VIN";
+  if (/^\d+$/.test(key)) return {16:"RX2",17:"TX2"}[key] || "D" + key;
+  return key;
+}
+const fill = s => s.replace(/\{(\w+)\}/g, (_, key) => pinName(key));
+
+/* ---------- Every wire, drawn from its first point to its last ---------- */
+function buildWires(){
+  const b = BOARDS[board];
+  const five = board === 30 ? "VIN" : "5V";
+  const L = key => [LX, pinY(b.left.indexOf(key))];
+  const R = key => [RX, pinY(b.right.indexOf(key))];
+  const bend = (a, lane, end) => a[1] === end[1] ? [a, end] : [a, [lane, a[1]], [lane, end[1]], end];
+  const under = pinY(b.left.length - 1) + 75;
+  const v33 = board === 30
+    ? {pts:[R("3V3"), [610, R("3V3")[1]], [610, under], [62, under], [62,180], [185,180]], badge:[250, under]}
+    : {pts:[L("3V3"), [62,90], [62,180], [185,180]], badge:[250,90]};
+  const esp = key => "ESP32 " + pinName(key);
+  return [
+    {step:1,c:"gnd",from:"ESP32 GND (left side)",to:"Left ground rail",pin:["L","GND"],pts:[L("GND"), [30, L("GND")[1]]],badge:[235, L("GND")[1]]},
+    {step:1,c:"gnd",from:"ESP32 GND (right side)",to:"Right ground rail",pin:["R","GND"],pts:[R("GND"), [870, R("GND")[1]]],badge:[725, R("GND")[1]]},
+    {step:2,c:"btn",from:esp("4"),to:"Button leg",pin:["R","4"],pts:bend(R("4"), 660, [760,410]),badge:[715,410]},
+    {step:2,c:"gnd",from:"Opposite (diagonal) button leg",to:"Right ground rail",pts:[[810,380],[870,380]],badge:[840,380]},
+    {step:3,c:"r",from:esp("21"),to:"220 Ω → LED red leg",pin:["R","21"],pts:bend(R("21"), 610, [755,218]),badge:[655,218]},
+    {step:3,c:"g",from:esp("19"),to:"220 Ω → LED green leg",pin:["R","19"],pts:bend(R("19"), 626, [755,250]),badge:[655,250]},
+    {step:3,c:"b",from:esp("18"),to:"220 Ω → LED blue leg",pin:["R","18"],pts:bend(R("18"), 642, [755,282]),badge:[655,282]},
+    {step:3,c:"gnd",from:"LED common (longest leg)",to:"Right ground rail",pts:[[825,250],[870,250]],badge:[848,250]},
+    {step:4,c:"v33",from:esp("3V3"),to:"Mic VDD (never 5 V)",pin:[board === 30 ? "R" : "L","3V3"],...v33},
+    {step:4,c:"gnd",from:"Mic GND",to:"Left ground rail",pts:[[185,232],[30,232]],badge:[110,232]},
+    {step:4,c:"gnd",from:"Mic L/R",to:"Left ground rail (selects left channel)",pts:[[185,282],[30,282]],badge:[110,282]},
+    {step:5,c:"sck",from:esp("32"),to:"Mic SCK",pin:["L","32"],pts:bend(L("32"), 386, [305,250]),badge:[345,250]},
+    {step:5,c:"ws",from:esp("33"),to:"Mic WS",pin:["L","33"],pts:bend(L("33"), 372, [305,282]),badge:[345,282]},
+    {step:5,c:"sd",from:esp("35"),to:"Mic SD",pin:["L","35"],pts:bend(L("35"), 400, [305,218]),badge:[345,218]},
+    {step:5,c:"gnd",from:"Mic SD",to:"100 kΩ resistor → Mic GND (skip if the mic board has one)",pts:[[185,232],[200,250],[240,250],[262,207],[290,207],[305,218]],badge:[221,250],dash:true},
+    {step:6,c:"v5",from:esp("5V"),to:"Amp VIN",pin:["L",five],pts:bend(L(five), 340, [305,468]),badge:[322,468]},
+    {step:6,c:"gnd",from:"Amp GND",to:"Left ground rail",pts:[[185,468],[30,468]],badge:[110,468]},
+    {step:7,c:"lrc",from:esp("25"),to:"Amp LRC",pin:["L","25"],pts:bend(L("25"), 372, [305,362]),badge:[322,362]},
+    {step:7,c:"bclk",from:esp("26"),to:"Amp BCLK",pin:["L","26"],pts:bend(L("26"), 386, [305,394]),badge:[322,394]},
+    {step:7,c:"din",from:esp("27"),to:"Amp DIN",pin:["L","27"],pts:bend(L("27"), 400, [305,426]),badge:[322,426]},
+    {step:8,c:"v33",from:"Amp SPK+",to:"Speaker wire 1",pts:[[185,362],[147,362]],badge:[166,362]},
+    {step:8,c:"gnd",from:"Amp SPK−",to:"Speaker wire 2 (not to ground)",pts:[[185,406],[147,406]],badge:[166,406]},
+  ];
+}
+
+/* ---------- Small pictures that show how to hold a part ---------- */
+const T = (x,y,s,extra="") => `<text x="${x}" y="${y}" style="fill:var(--ink)" font-size="13" ${extra}>${s}</text>`;
+const insetButton = `<svg class="inset" viewBox="0 0 300 120" role="img" aria-label="Use two diagonally opposite button legs">
+  <rect x="115" y="25" width="70" height="70" rx="8" style="fill:var(--part);stroke:var(--muted)"/><circle cx="150" cy="60" r="18" style="fill:var(--muted)"/>
+  <path d="M115 35H85M185 85H215" style="stroke:var(--btn)" stroke-width="5"/><path d="M185 35H215M115 85H85" style="stroke:var(--muted)" stroke-width="3"/>
+  ${T(78,39,"use",'text-anchor="end"')}${T(222,89,"use")}${T(150,115,"Diagonal legs, straddling the centre gap",'text-anchor="middle"')}</svg>`;
+const insetLed = `<svg class="inset" viewBox="0 0 300 150" role="img" aria-label="LED legs in order: red, common, green, blue">
+  <path d="M110 60V40a40 30 0 0 1 80 0v20z" style="fill:var(--part);stroke:var(--muted)"/>
+  <path d="M120 60V100" style="stroke:var(--r)" stroke-width="4"/><path d="M140 60V122" style="stroke:var(--gnd)" stroke-width="4"/>
+  <path d="M160 60V106" style="stroke:var(--g)" stroke-width="4"/><path d="M180 60V100" style="stroke:var(--b)" stroke-width="4"/>
+  ${T(120,118,"R",'text-anchor="middle"')}${T(140,142,"long = common",'text-anchor="middle"')}${T(160,122,"G",'text-anchor="middle"')}${T(180,118,"B",'text-anchor="middle"')}</svg>`;
+const band = (x,c) => `<rect x="${x}" y="20" width="9" height="34" fill="${c}"/>`;
+const resistor = (colors,label) => `<svg class="inset" viewBox="0 0 300 80" role="img" aria-label="${label}">
+  <path d="M40 37H260" style="stroke:var(--muted)" stroke-width="4"/><rect x="90" y="20" width="120" height="34" rx="12" fill="#d8c3a0"/>
+  ${band(110,colors[0])}${band(130,colors[1])}${band(150,colors[2])}${band(182,"#c9a227")}${T(150,74,label,'text-anchor="middle"')}</svg>`;
+
+/* ---------- Steps. {32} and friends become the pin names printed on your board ---------- */
+const ALL = ["esp","button","led","mic","amp","speaker","rails"];
+const STEPS = [
+  {name:"Parts",title:"Lay out the parts",parts:ALL,
+   body:`<ul><li>Standard ESP32 DevKit board (ESP32-D0WD chip, usually on a WROOM-32 module) and a USB <b>data</b> cable</li><li>2 breadboards, or female-to-male jumper wires</li><li>About 25 jumper wires</li><li>Momentary push button</li><li>RGB LED, common cathode</li><li>3 × 220 Ω resistors</li><li>INMP441 I²S microphone board</li><li>MAX98357A I²S amplifier board</li><li>8 Ω speaker, 2 W or more</li><li>1 × 100 kΩ resistor (only if the mic board has none)</li><li>Soldering iron for the module pins; a multimeter helps</li></ul>
+   <div class="tip">Count the pins down one side of your board and pick that size above the diagram, so the pin positions match.</div>`},
+  {name:"Grounds",title:"Seat the board and wire the grounds",parts:["esp","rails"],
+   lead:"USB stays unplugged until you finish the checks in step 9. Use black wire for ground.",
+   tip:"This board is wide: on one breadboard it covers nearly every hole on one side. Straddle two breadboards, or leave the board off and use female-to-male jumpers. Go by the labels printed on your board."},
+  {name:"Button",title:"Wire the button",parts:["esp","button","rails"],lead:"Pin {4} to one leg, ground to the diagonal leg. No resistor needed: the sketch turns on the ESP32's internal pull-up.",inset:insetButton},
+  {name:"RGB LED",title:"Wire the RGB LED",parts:["esp","led","rails"],lead:"Each colour gets its own 220 Ω resistor. The longest leg goes to ground.",
+   inset:insetLed+resistor(["#c62828","#c62828","#6d4c41"],"220 Ω: red, red, brown"),
+   tip:"Leg order varies between LEDs. The test command shows red, then green, then blue, so a swap is easy to spot."},
+  {name:"Mic power",title:"Power the microphone",parts:["esp","mic","rails"],lead:"Solder the header pins first: loose pins cause silent, random failures.",
+   tip:"The INMP441 is a 3.3 V part. 5 V on VDD can destroy it."},
+  {name:"Mic data",title:"Connect the microphone signals",parts:["esp","mic"],lead:"Three signal wires, plus a pull-down resistor on SD if your mic board lacks one.",
+   inset:resistor(["#6d4c41","#111111","#fbc02d"],"100 kΩ: brown, black, yellow"),
+   tip:"Pin {35} can only be an input. That suits the mic's data output, so keep SD there."},
+  {name:"Amp power",title:"Power the amplifier",parts:["esp","amp","rails"],lead:"VIN takes the 5 V that comes from USB, on the board pin marked {5V}.",
+   tip:"Use {5V}, not 3V3: the amplifier draws more than the mic and is louder on 5 V."},
+  {name:"Amp data",title:"Connect the amplifier signals",parts:["esp","amp"],lead:"Leave the GAIN and SD pins on the amplifier empty.",
+   tip:"Watch the order: LRC goes to {25} and BCLK to {26}."},
+  {name:"Speaker",title:"Attach the speaker",parts:["amp","speaker"],lead:"The two speaker wires go only to SPK+ and SPK−.",
+   tip:"Both outputs actively drive the speaker. Touching either one to ground can damage the amplifier."},
+  {name:"Power check",title:"Check before you plug in",parts:ALL,
+   checks:["USB is still unplugged","No wire joins {5V} or 3V3 to ground (a multimeter should not stay beeping)","Mic VDD is on 3V3, not {5V}","Each LED colour has its own resistor","Speaker wires touch only SPK+ and SPK−","Module header pins are soldered","Nothing is wired to {2}, {5}, {12} or {15}, which affect start-up"],
+   tip:"After plugging in, if anything gets hot or the power light stays off, unplug at once and recheck the power wires."},
+  {name:"Upload & test",title:"Upload the sketch and test",parts:ALL,
+   body:`<ul><li>Open <code>firmware/arduino/figgy_bringup/figgy_bringup.ino</code> in Arduino IDE</li><li>Tools → Board: <code>ESP32 Dev Module</code>; leave the other settings as they are</li><li>Pick the board's port, then Upload. If it sits at "Connecting...", hold BOOT until it starts writing</li><li>Serial Monitor at <code>115200</code>: type <code>test</code>, then <code>echo</code></li></ul>
+   <details><summary>If something does not work</summary><ul>
+   <li><b>No port in the list:</b> try another USB cable (some only charge), or install the CP210x or CH340 driver, whichever your board uses.</li>
+   <li><b>Unreadable text:</b> set the Serial Monitor to 115200.</li>
+   <li><b>Colours swapped:</b> swap the LED wires on {21}, {19}, {18}.</li>
+   <li><b>LED lit when it should be off:</b> it is common anode. Move the long leg to 3V3 and set <code>LED_COMMON_ANODE</code> to <code>true</code>.</li>
+   <li><b>No beeps:</b> measure {5V} to ground (about 4.5–5 V on USB), check {25}, {26}, {27}, then try connecting amp SD to 3V3.</li>
+   <li><b>Mic FAIL:</b> recheck VDD, GND and L/R, then {32}, {33}, {35}.</li>
+   <li><b>Button FAIL:</b> use the other diagonal pair of legs.</li></ul></details>`},
+];
+
+/* ---------- Draw the diagram ---------- */
+const txt = (x,y,s,o={}) => `<text x="${x}" y="${y}" text-anchor="${o.a||"middle"}" font-size="${o.s||13}" font-weight="${o.w||400}" style="fill:${o.f||"var(--ink)"}">${s}</text>`;
+const dot = (x,y,f="var(--ink)",r=4) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:${f}"/>`;
+const box = (x,y,w,h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" style="fill:var(--part);stroke:var(--muted)" stroke-width="1.5"/>`;
+
+function boardSvg(){
+  const b = BOARDS[board], last = pinY(b.left.length - 1);
+  const used = new Set(WIRES.filter(w => w.pin).map(w => w.pin[0] + w.pin[1]));
+  let s = `<rect x="${LX}" y="45" width="${RX-LX}" height="${last - 5}" rx="12" style="fill:var(--board)"/>`;
+  s += `<rect x="465" y="58" width="80" height="78" rx="4" fill="#b8bcc2"/>` + txt(505,96,"ESP32",{s:17,w:700,f:"#1c2024"}) + txt(505,116,"D0WD",{s:12,f:"#1c2024"});
+  const chip = (x,w,h) => `<rect x="${x}" y="${last+12}" width="${w}" height="${h}" rx="4" fill="#b8bcc2"/>`;
+  s += chip(482,46,28) + txt(505,last+6,"USB",{s:11,f:"var(--boardink)"});
+  s += chip(446,20,16) + txt(456,last+40,"EN",{s:10,f:"var(--boardink)"}) + chip(544,20,16) + txt(554,last+40,"BOOT",{s:10,f:"var(--boardink)"});
+  [["L",b.left,LX,LX+11,"start"],["R",b.right,RX,RX-11,"end"]].forEach(([side,pins,x,tx,a]) => {
+    pins.forEach((key,row) => {
+      const on = used.has(side + key) && pins.indexOf(key) === row;
+      s += dot(x,pinY(row),on ? "#f5c542" : "#8d949c",on ? 5 : 4) + txt(tx,pinY(row)+5,pinName(key),{a,s:14,w:on?700:400,f:on?"#fff":"#9fb8b0"});
+    });
+  });
+  return s;
+}
+function railSvg(){
+  const rail = (x,y1,y2) => `<path d="M${x} ${y1}V${y2}" style="stroke:var(--gnd)" stroke-width="12" stroke-linecap="round" opacity=".45"/>`;
+  return rail(30,215,515) + rail(870,80,515)
+    + `<g transform="translate(15 370) rotate(-90)">${txt(0,0,"GND rail  −",{w:700,s:12})}</g>`
+    + `<g transform="translate(888 320) rotate(-90)">${txt(0,0,"GND rail  −",{w:700,s:12})}</g>`;
+}
+function buttonSvg(){
+  return box(760,370,50,50) + `<circle cx="785" cy="395" r="13" style="fill:var(--muted)"/>`
+    + dot(760,410) + dot(810,380) + dot(760,380,"var(--muted)",3) + dot(810,410,"var(--muted)",3) + txt(785,362,"button",{w:700});
+}
+function ledSvg(){
+  return `<path d="M765 232L755 218M760 250H755M765 268L755 282M820 250H825" style="stroke:var(--muted)" stroke-width="3" fill="none"/>`
+    + `<circle cx="790" cy="250" r="30" style="fill:var(--part);stroke:var(--muted)" stroke-width="1.5"/>`
+    + txt(790,255,"RGB",{w:700}) + dot(755,218,"var(--r)",5) + dot(755,250,"var(--g)",5) + dot(755,282,"var(--b)",5) + dot(825,250,"var(--gnd)",5)
+    + txt(790,308,"long leg = common",{s:11,f:"var(--muted)"});
+}
+function ledResistorSvg(){
+  return [218,250,282].map(y => `<rect x="670" y="${y-9}" width="70" height="18" rx="7" fill="#d8c3a0"/>`
+    + [["#c62828",682],["#c62828",693],["#6d4c41",704],["#c9a227",724]].map(([c,x]) => `<rect x="${x}" y="${y-9}" width="6" height="18" fill="${c}"/>`).join("")).join("")
+    + txt(705,202,"220 Ω each",{s:12,f:"var(--muted)"});
+}
+function moduleSvg(x,y,w,h,left,right){
+  return box(x,y,w,h)
+    + left.map(([n,py]) => dot(x,py) + txt(x+9,py+5,n,{a:"start",w:700})).join("")
+    + right.map(([n,py]) => dot(x+w,py) + txt(x+w-9,py+5,n,{a:"end",w:700})).join("");
+}
+const micSvg = () => moduleSvg(185,150,120,160,[["VDD",180],["GND",232],["L/R",282]],[["SD",218],["SCK",250],["WS",282]])
+  + txt(245,171,"INMP441",{s:12,w:700}) + `<circle cx="245" cy="196" r="10" style="fill:none;stroke:var(--muted)" stroke-width="3"/>`;
+const ampSvg = () => moduleSvg(185,340,120,150,[["SPK+",362],["SPK−",406],["GND",468]],[["LRC",362],["BCLK",394],["DIN",426],["VIN",468]])
+  + txt(245,445,"MAX98357A",{s:12,w:700}) + txt(245,458,"GAIN, SD: empty",{s:10,f:"var(--muted)"});
+const speakerSvg = () => `<circle cx="115" cy="384" r="36" style="fill:var(--part);stroke:var(--muted)" stroke-width="2"/><circle cx="115" cy="384" r="13" style="fill:var(--muted)"/>`
+  + dot(147,362) + dot(147,406) + txt(115,340,"8 Ω speaker",{s:12,w:700});
+
+const route = pts => "M" + pts.map(p => p.join(" ")).join("L");
+function draw(){
+  WIRES = buildWires();
+  let wires = "", badges = "", ends = "";
+  WIRES.forEach((w,i) => {
+    wires += `<path id="w${i}" class="wire" d="${route(w.pts)}" style="stroke:var(--${w.c})"/>`;
+    ends += `<g id="e${i}">` + [w.pts[0], w.pts.at(-1)].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="9" fill="none" style="stroke:var(--${w.c})" stroke-width="2.5"/>`).join("") + `</g>`;
+    badges += `<g id="n${i}"></g>`;
+  });
+  $("svg").setAttribute("viewBox", `0 30 900 ${board === 30 ? 620 : 700}`);
+  $("svg").innerHTML =
+      `<g class="part" id="p-rails">${railSvg()}</g><g class="part" id="p-esp">${boardSvg()}</g>`
+    + `<g class="part" id="p-mic">${micSvg()}</g>`
+    + wires
+    + `<g class="part" id="p-button">${buttonSvg()}</g><g class="part" id="p-led">${ledSvg()}${ledResistorSvg()}</g>`
+    + `<g class="part" id="p-amp">${ampSvg()}</g><g class="part" id="p-speaker">${speakerSvg()}</g>`
+    + ends + badges + `<circle id="pulse" r="7" fill="#fff" stroke="#111" stroke-width="2" opacity="0"/>`;
+  $("table").innerHTML = "<tr><th>Step</th><th>From</th><th>To</th></tr>"
+    + WIRES.map(w => `<tr><td>${w.step}. ${STEPS[w.step].name}</td><td>${w.from}</td><td>${w.to}</td></tr>`).join("");
+  document.querySelectorAll("[data-board]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.board === board));
+}
+
+/* ---------- Show one step ---------- */
+let step = 0, playing = false, frame = 0, timer = 0;
+let ticks = [];
+
+const numberIn = i => WIRES.filter((w,k) => w.step === WIRES[i].step && k <= i).length;
+const current = () => WIRES.map((w,i) => i).filter(i => WIRES[i].step === step);
+const showAll = () => step >= 9;
+
+function paintWire(i, progress){
+  const w = WIRES[i], el = $("w"+i), len = el.getTotalLength();
+  if (w.dash) {
+    el.style.strokeDasharray = "8 7";
+    el.style.opacity = progress > 0 ? progress : 0;
+    return;
+  }
+  el.style.strokeDasharray = len;
+  el.style.strokeDashoffset = len * (1 - progress);
+  el.style.opacity = progress > 0 ? 1 : 0;
+}
+
+function animate(list){
+  cancelAnimationFrame(frame);
+  const DRAW = 850, start = performance.now();
+  const tick = now => {
+    const t = Math.max(0, now - start); // a frame's timestamp can precede start
+    list.forEach((i,k) => paintWire(i, still ? 1 : Math.max(0, Math.min(1, (t - k*DRAW) / DRAW))));
+    list.forEach((i,k) => $("n"+i).style.opacity = still || t >= k*DRAW ? 1 : 0);
+    const pulse = $("pulse");
+    if (!still && list.length) {
+      // while drawing, the dot leads the wire; afterwards it keeps tracing each one in turn
+      const k = Math.floor(t / DRAW) % list.length, el = $("w"+list[k]);
+      const p = el.getPointAtLength(el.getTotalLength() * ((t % DRAW) / DRAW));
+      pulse.setAttribute("cx", p.x); pulse.setAttribute("cy", p.y); pulse.setAttribute("opacity", 1);
+      frame = requestAnimationFrame(tick);
+    } else pulse.setAttribute("opacity", 0);
+  };
+  tick(start);
+}
+
+function card(){
+  const s = STEPS[step], mine = current();
+  let html = `<h2>${step ? step + ". " : ""}${s.title}</h2>`;
+  if (s.lead) html += `<p class="lead">${s.lead}</p>`;
+  if (mine.length) html += `<ol class="links">` + mine.map(i => {
+    const w = WIRES[i];
+    return `<li><button data-wire="${i}" title="Show this wire again"><span class="num" style="background:var(--${w.c})">${numberIn(i)}</span><span><b>${w.from}</b> → ${w.to}</span></button></li>`;
+  }).join("") + `</ol>`;
+  if (s.body) html += s.body;
+  if (s.checks) html += s.checks.map((c,i) => `<label class="check"><input type="checkbox" data-check="${i}" ${ticks[i] ? "checked" : ""}><span>${c}</span></label>`).join("");
+  if (s.inset) html += s.inset;
+  if (s.tip) html += `<div class="tip">${s.tip}</div>`;
+  $("card").innerHTML = fill(html);
+}
+
+function show(n){
+  clearTimeout(timer);
+  step = Math.max(0, Math.min(STEPS.length - 1, n));
+  const s = STEPS[step];
+  const reached = new Set(STEPS.slice(1, step + 1).flatMap(x => x.parts));
+  ALL.forEach(p => {
+    $("p-"+p).style.opacity = s.parts.includes(p) ? 1 : reached.has(p) ? .7 : .22;
+  });
+  WIRES.forEach((w,i) => {
+    const mine = w.step === step, past = w.step < step;
+    if (!mine) {
+      paintWire(i, past ? 1 : 0);
+      if (past) $("w"+i).style.opacity = showAll() ? 1 : .35;
+    }
+    $("e"+i).style.display = mine ? "" : "none";
+    const [x,y] = w.badge;
+    $("n"+i).innerHTML = mine ? dot(x,y,`var(--${w.c})`,11) + txt(x,y+4.5,numberIn(i),{s:12,w:700,f:"#fff"}) : "";
+  });
+  animate(current());
+  card();
+  [...$("chips").children].forEach((c,i) => {
+    c.classList.toggle("done", i < step);
+    if (i === step) c.setAttribute("aria-current","step"); else c.removeAttribute("aria-current");
+  });
+  $("prev").disabled = step === 0;
+  $("next").disabled = step === STEPS.length - 1;
+  remember();
+  if (playing) {
+    if (step === STEPS.length - 1) setPlaying(false);
+    else timer = setTimeout(() => show(step + 1), 3500 + current().length * 1400);
+  }
+}
+function remember(){
+  try { localStorage.setItem("figgy-wiring", JSON.stringify({step, board})); } catch {}
+}
+function setPlaying(on){
+  playing = on;
+  $("play").textContent = on ? "❚❚ Pause" : "▶ Play all";
+  if (!on) clearTimeout(timer);
+}
+const go = n => { setPlaying(false); show(n); };
+
+/* ---------- Start ---------- */
+STEPS.forEach((s,i) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = (i ? i + ". " : "") + s.name; b.onclick = () => go(i);
+  $("chips").append(b);
+});
+document.querySelectorAll("[data-board]").forEach(b => b.onclick = () => {
+  board = +b.dataset.board;
+  draw();
+  go(step);
+});
+$("svg").onclick = () => $("svg").classList.toggle("zoomed");
+$("prev").onclick = () => go(step - 1);
+$("next").onclick = () => go(step + 1);
+$("replay").onclick = () => go(step);
+$("play").onclick = () => {
+  if (playing) return setPlaying(false);
+  setPlaying(true);
+  show(step === STEPS.length - 1 ? 0 : step);
+};
+$("card").addEventListener("click", e => {
+  const b = e.target.closest("[data-wire]");
+  if (!b) return;
+  setPlaying(false);
+  const picked = +b.dataset.wire;
+  current().forEach(i => { paintWire(i, 1); $("n"+i).style.opacity = 1; });
+  animate([picked]);
+});
+$("card").addEventListener("change", e => {
+  if (e.target.dataset.check !== undefined) ticks[+e.target.dataset.check] = e.target.checked;
+});
+addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") go(step + 1);
+  if (e.key === "ArrowLeft") go(step - 1);
+});
+
+function start(saved){
+  let last = {};
+  try { last = JSON.parse(localStorage.getItem("figgy-wiring")) || {}; } catch {}
+  const state = {...last, ...saved};
+  ticks = state.ticks || [];
+  if (BOARDS[state.board]) board = state.board;
+  const hash = /^#step-(\d+)$/.exec(location.hash);
+  draw();
+  show(hash ? +hash[1] : state.step || 0);
+}
+window.claude?.hot?.snapshot(() => ({step, board, ticks}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
