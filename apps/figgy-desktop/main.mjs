@@ -1,0 +1,144 @@
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const repository = fileURLToPath(new URL('../../',import.meta.url));
+const venv = join(repository, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
+const python = process.env.FIGGY_PYTHON || (existsSync(venv) ? venv : process.platform === 'win32' ? 'python' : 'python3');
+app.setName('Figgy');
+const customDataPath = app.commandLine.getSwitchValue('user-data-dir');
+app.setPath('userData', customDataPath ? resolve(customDataPath) : join(app.getPath('appData'), 'Figgy Desktop'));
+let server;
+let window;
+let closing = false;
+
+async function startServer() {
+  const token = randomBytes(32).toString('hex');
+  server = spawn(python,['-u','-m','scripts.figgy_desktop','--owned','--data-dir',app.getPath('userData')],{
+    cwd:repository, windowsHide:true, stdio:['pipe','pipe','pipe'],
+    env:{...process.env,FIGGY_DESKTOP_TOKEN:token},
+  });
+  let logs = '';
+  server.stderr.setEncoding('utf8');
+  server.stderr.on('data',data => { logs = (logs+data).slice(-3200); });
+  server.stdin.on('error',() => {});
+  const output = createInterface({input:server.stdout});
+  const origin = await new Promise((resolve,reject) => {
+    const timeout = setTimeout(() => reject(new Error('The local server did not start within 40 seconds.')),40000);
+    server.once('error',error => {clearTimeout(timeout);reject(error);});
+    server.once('exit',code => {
+      clearTimeout(timeout);
+      reject(new Error(logs.trim() || ('The local server stopped with code '+code+'.')));
+    });
+    output.on('line',line => {
+      if (!/^FIGGY_URL=http:\/\/127\.0\.0\.1:[0-9]+$/.test(line)) return;
+      clearTimeout(timeout);
+      resolve(line.slice('FIGGY_URL='.length));
+    });
+  });
+  for (let attempt=0; attempt<70; attempt++) {
+    try {
+      const response = await fetch(origin+'/health',{headers:{'X-Figgy-Token':token},signal:AbortSignal.timeout(700)});
+      if (response.ok && (await response.json()).app==='figgy-desktop') return {origin,token};
+    } catch { /* The bound port is announced just before Uvicorn starts accepting requests. */ }
+    if (server.exitCode !== null) throw new Error(logs.trim() || 'The local server stopped.');
+    await delay(150);
+  }
+  throw new Error('Figgy could not connect to its local server.');
+}
+
+async function createWindow() {
+  const {origin,token} = await startServer();
+  const isolatedSession = session.fromPartition('figgy-desktop');
+  isolatedSession.webRequest.onBeforeSendHeaders({urls:[origin+'/*']},(details,respond) => {
+    respond({requestHeaders:{...details.requestHeaders,'X-Figgy-Token':token}});
+  });
+  const isFiggyFrame = (contents, isMainFrame, url) => contents === window?.webContents && isMainFrame &&
+    URL.canParse(url) && new URL(url).origin === origin;
+  isolatedSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
+    isFiggyFrame(contents, details.isMainFrame, requestingOrigin) &&
+    (permission === 'display-capture'||(permission === 'media' && details.mediaType === 'audio')));
+  isolatedSession.setPermissionRequestHandler((contents, permission, respond, details) => {
+    respond(isFiggyFrame(contents, details.isMainFrame, details.requestingUrl) &&
+      (permission === 'display-capture'||(permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio')));
+  });
+  isolatedSession.setDisplayMediaRequestHandler(async (request, respond) => {
+    const owner = window;
+    if (!owner||request.frame!==owner.webContents.mainFrame||!URL.canParse(request.securityOrigin)||
+        new URL(request.securityOrigin).origin!==origin||
+        !request.userGesture||!request.videoRequested||request.audioRequested) return respond(null);
+    let selected;
+    try {
+      const displays = await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:0,height:0}});
+      if (displays.length && !owner.isDestroyed()) {
+        const {response} = await dialog.showMessageBox(owner, {
+          type:'question', title:'Choose a display', message:'Which display should Figgy capture?',
+          buttons:[...displays.map(source=>source.name),'Cancel'], cancelId:displays.length,
+          defaultId:displays.length, noLink:true,
+        });
+        selected = displays[response];
+      }
+    } catch (error) {
+      console.error('Figgy could not select a display:', error.message);
+    }
+    if (!owner.isDestroyed()) respond(selected ? {video:selected} : null);
+  });
+  ipcMain.handle('figgy:open-link', (event,value) => {
+    const frame = event.senderFrame;
+    if (!isFiggyFrame(event.sender, frame===window?.webContents.mainFrame, frame?.url)||
+        typeof value!=='string'||value.length>4096||!URL.canParse(value)) throw new Error('Invalid link.');
+    const url = new URL(value);
+    if (!['https:','http:'].includes(url.protocol)||url.username||url.password) throw new Error('Invalid link.');
+    return shell.openExternal(url.href);
+  });
+  ipcMain.handle('figgy:open-number', (event,number) => {
+    const frame = event.senderFrame;
+    if (!isFiggyFrame(event.sender, frame===window?.webContents.mainFrame, frame?.url)||
+        typeof number!=='string'||!/^\+?[0-9]{3,15}$/.test(number)) throw new Error('Invalid phone number.');
+    return shell.openExternal('tel:'+number);
+  });
+  window = new BrowserWindow({
+    title:'Figgy', width:1060,height:790,minWidth:390,minHeight:550,
+    show:false,backgroundColor:'#f5f2ed',autoHideMenuBar:true,
+    webPreferences:{session:isolatedSession,contextIsolation:true,sandbox:true,nodeIntegration:false,
+      preload:fileURLToPath(new URL('./preload.cjs',import.meta.url))},
+  });
+  window.removeMenu();
+  window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+  window.webContents.on('will-navigate',(event,url) => {
+    if (new URL(url).origin!==origin) event.preventDefault();
+  });
+  window.once('ready-to-show',()=>window.show());
+  window.on('closed',()=>{window=undefined;});
+  server.once('exit',() => {
+    if (!closing) {
+      dialog.showErrorBox('Figgy server stopped','Close Figgy and launch it again.');
+      app.quit();
+    }
+  });
+  await window.loadURL(origin);
+  console.log('Figgy opened at '+origin);
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance',()=>{ if (window?.isMinimized()) window.restore();window?.focus(); });
+  app.whenReady().then(createWindow).catch(error=>{
+    dialog.showErrorBox('Figgy could not start',error.message);
+    app.quit();
+  });
+  app.on('window-all-closed',()=>app.quit());
+  app.on('before-quit',event=>{
+    if (closing || !server || server.exitCode!==null || !server.pid) return;
+    event.preventDefault();
+    closing=true;
+    const fallback=setTimeout(()=>{server.kill();app.exit(0);},5500);
+    server.once('exit',()=>{clearTimeout(fallback);app.exit(0);});
+    server.stdin.end();
+  });
+}

@@ -1,34 +1,17 @@
-# Virtual environment
 .venv/
-venv/
-ENV/
+.cache/
+.artifacts/
+.neuron-dj/
+node_modules/
+apps/web/dist/
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+.DS_Store
+.env
+*.log
+.pytest_cache/
 
-# Database & Runtime
+figgy.db
 *.db
 *.sqlite
 *.sqlite3
-figgy.db
-
-# Environment variables
-.env
-.env.local
-
-# Testing, Coverage & Caches
-.pytest_cache/
-.coverage
-htmlcov/
-*.log
-
-# Audio artifacts
-*.wav
-*.mp3
-
-# Editor / OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db

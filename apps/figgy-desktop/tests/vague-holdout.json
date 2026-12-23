@@ -1,0 +1,154 @@
+[
+ {
+  "text": "the rice needs another twelve minutes, watch it for me",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 720
+  }
+ },
+ {
+  "text": "kill that timer",
+  "expect": {
+   "type": "timer",
+   "action": "cancel"
+  }
+ },
+ {
+  "text": "quick power nap, twenty five minutes",
+  "expect": {
+   "type": "timer",
+   "action": "start",
+   "seconds": 1500
+  }
+ },
+ {
+  "text": "help me concentrate for half an hour",
+  "expect": {
+   "type": "timer",
+   "action": "pomodoro",
+   "seconds": 1800
+  }
+ },
+ {
+  "text": "I need to send the invoice in forty minutes, don't let that slip",
+  "expect": {
+   "type": "reminder",
+   "action": "start",
+   "seconds": 2400
+  }
+ },
+ {
+  "text": "anything I'm supposed to remember today?",
+  "expect": {
+   "type": "reminder",
+   "action": "list"
+  }
+ },
+ {
+  "text": "when does the next Marvel movie come out",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "dig around online for cheap flights to Goa",
+  "expect": {
+   "type": "search"
+  }
+ },
+ {
+  "text": "someone told me bananas are berries, real or nonsense?",
+  "expect": {
+   "type": "search",
+   "factCheck": true
+  }
+ },
+ {
+  "text": "throw on something for a rainy evening",
+  "expect": {
+   "type": "music"
+  }
+ },
+ {
+  "text": "enough with the music",
+  "expect": {
+   "type": "musicControl",
+   "action": "pause"
+  }
+ },
+ {
+  "text": "run that last track back",
+  "expect": {
+   "type": "musicControl",
+   "action": "previous"
+  }
+ },
+ {
+  "text": "tell me what this window is saying",
+  "expect": {
+   "type": "screen"
+  }
+ },
+ {
+  "text": "jot this somewhere: ask better questions",
+  "expect": {
+   "type": "journal",
+   "review": true
+  }
+ },
+ {
+  "text": "I want to speak to my sister, get her on the line",
+  "expect": {
+   "type": "call"
+  }
+ },
+ {
+  "text": "I tried meditating and fell asleep",
+  "expect": null
+ },
+ {
+  "text": "my coffee went cold again",
+  "expect": null
+ },
+ {
+  "text": "the wifi here is slower than my career",
+  "expect": null
+ },
+ {
+  "text": "I have three exams next week",
+  "expect": null
+ },
+ {
+  "text": "that movie was a waste of time",
+  "expect": null
+ },
+ {
+  "text": "I'm basically a morning person now",
+  "expect": null
+ },
+ {
+  "text": "my playlist has the same five songs",
+  "expect": null
+ },
+ {
+  "text": "people who set ten alarms are psychopaths",
+  "expect": null
+ },
+ {
+  "text": "I told my professor the dog ate my laptop",
+  "expect": null
+ },
+ {
+  "text": "rate my life choices",
+  "expect": null
+ },
+ {
+  "text": "I'm better than you at everything",
+  "expect": null
+ },
+ {
+  "text": "my crush left me on read",
+  "expect": null
+ }
+]

@@ -1,0 +1,2041 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f5f1">
+<meta name="description" content="Explore two eyes-only directions for Figgy across apps and physical devices.">
+<title>Figgy · Identity Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f6f5f1;
+    --ink: #171824;
+    --muted: #5b5b68;
+    --line: #dedde3;
+    --white: #fff;
+    --blue: #3625c4;
+    --lavender: #eeebff;
+    --mono: "Space Mono", ui-monospace, monospace;
+    --serif: "Instrument Serif", Georgia, serif;
+    font: 16px/1.5 "DM Sans", system-ui, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--paper); }
+  button, select, input { font: inherit; }
+  button { cursor: pointer; color: inherit; }
+  button:disabled { cursor: default; opacity: .6; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+    outline: 3px solid #5a42ef; outline-offset: 3px;
+  }
+  h1, h2, h3, p, figure { margin: 0; }
+  svg { display: block; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .icon { width: 19px; height: 19px; flex: none; }
+  .wrap { width: min(100% - 96px, 1376px); margin-inline: auto; }
+  .topbar { border-bottom: 1px solid var(--line); }
+  .topbar .wrap { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-symbol { background: var(--ink); color: #fff; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; }
+  .brand-symbol svg { width: 25px; height: 25px; }
+  .wordmark { font-weight: 700; font-size: 1.8rem; letter-spacing: -.09em; line-height: 1; padding-bottom: 4px; }
+  .brand-label { border-left: 1px solid var(--line); margin-left: 7px; padding-left: 13px; color: var(--muted); }
+  .eyebrow { font: 700 .75rem/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+  .top-action, .action, .segment button, .chip, .screen-nav button, .app-action {
+    border: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    font-weight: 700; min-height: 42px; border-radius: 10px; font-size: .875rem; transition: background .18s, color .18s, border-color .18s;
+  }
+  .top-action { background: var(--ink); color: #fff; padding: 0 15px; }
+  .top-action:hover { background: var(--blue); }
+  .intro { display: flex; justify-content: space-between; gap: 28px; align-items: end; padding: 35px 0 27px; }
+  .intro h1 { font-size: clamp(3.15rem, 6.2vw, 6.35rem); font-weight: 700; line-height: .96; letter-spacing: -.085em; }
+  .intro h1 em { font-family: var(--serif); font-weight: 400; color: var(--blue); letter-spacing: -.035em; }
+  .intro p { color: var(--muted); max-width: 33ch; padding-bottom: 4px; }
+  .concept-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+  .featured-concepts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .featured-concepts .concept-button { display: grid; grid-template-columns: minmax(95px, .65fr) minmax(0, 1fr); align-items: center; gap: 13px; }
+  .featured-concepts .concept-picture { height: 82px; }
+  .featured-concepts .concept-picture .figgy-svg { width: 79px; height: 79px; margin: 0; }
+  .concept-choice { display: grid; justify-items: start; gap: 1px; padding: 6px 6px 6px 0; }
+  .concept-choice strong { padding: 0; font-size: 1.22rem; letter-spacing: -.04em; }
+  .concept-choice small { color: var(--muted); font-size: .875rem; }
+  .concept-archive { margin: -15px 0 24px; }
+  .concept-archive summary { width: fit-content; padding-block: 8px; cursor: pointer; color: var(--muted); font-weight: 700; font-size: .875rem; }
+  .concept-archive summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+  .concept-archive .concept-grid { margin: 4px 0 0; }
+  .concept-button { border: 1px solid var(--line); padding: 4px; background: var(--white); border-radius: 15px; text-align: left; min-width: 0; transition: box-shadow .18s, border-color .18s, transform .18s; }
+  .concept-button:hover { border-color: #9185e9; transform: translateY(-2px); }
+  .concept-button[aria-pressed="true"] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .concept-picture { height: 78px; position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 10px; color: var(--scene-ink); background: radial-gradient(ellipse at 50% 60%, var(--scene-glow), transparent 70%), var(--scene); }
+  .concept-picture::before { content: ""; position: absolute; width: 86px; aspect-ratio: 1; border: 1px solid currentColor; opacity: .20; border-radius: 50%; }
+  .concept-picture .figgy-svg { width: 83px; max-height: 87px; position: relative; margin-top: -4px; }
+  .concept-button strong { display: block; font-size: .9rem; padding: 6px 7px 4px; }
+  .workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(305px, 345px); align-items: start; gap: 16px; }
+  .presentation, .inspector, .concept-notes, .compare-panel { background: var(--white); border: 1px solid var(--line); border-radius: 21px; min-width: 0; }
+  .presentation { overflow: hidden; container-type: inline-size; }
+  .preview-bar { min-height: 62px; padding: 9px 12px 9px 18px; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 7px 12px; }
+  .preview-label { color: var(--muted); }
+  .segment { background: #f0eff3; padding: 3px; border-radius: 11px; display: flex; flex-wrap: wrap; gap: 2px; }
+  .segment button { background: transparent; color: #4c4a58; padding: 0 10px; min-height: 36px; border-radius: 8px; }
+  .segment button:hover { color: var(--blue); background: #e9e5fa; }
+  .segment button[aria-pressed="true"] { background: var(--white); color: var(--blue); box-shadow: 0 1px 4px #21154d19; }
+  .scene {
+    min-height: 391px; position: relative; isolation: isolate; color: var(--scene-ink); background: var(--scene);
+    background-image: radial-gradient(ellipse at 69% 52%, var(--scene-glow), transparent 67%);
+    overflow: hidden;
+  }
+  .scene::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .23; background: radial-gradient(circle, currentColor .7px, transparent .8px) 0 0 / 19px 19px; mask-image: linear-gradient(110deg, transparent 0, #000 59%); pointer-events: none; }
+  .character-scene { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 1.48fr); align-items: center; padding: 32px 21px 20px 34px; }
+  .direction { z-index: 2; align-self: end; padding-bottom: 44px; }
+  .direction h2 { font-size: clamp(2.1rem, 10cqw, 7rem); line-height: .92; letter-spacing: -.085em; margin: 7px 0 13px; }
+  .character-scene[data-long-title] .direction h2 { font-size: clamp(1.8rem, 8.3cqw, 6rem); }
+  .direction p { max-width: 22ch; line-height: 1.42; font-weight: 500; }
+  .direction .eyebrow { letter-spacing: .14em; }
+  .scene-status { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; padding: 6px 10px; background: #0c071b3b; color: #fff; font-size: .875rem; font-weight: 700; }
+  .scene-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c9ff9f; box-shadow: 0 0 9px #b0ff8c66; }
+  .scene-caption { position: absolute; z-index: 3; bottom: 15px; left: 16px; }
+  .scene-hint { position: absolute; z-index: 2; right: 16px; bottom: 15px; color: var(--scene-ink); font-size: .813rem; font-weight: 700; pointer-events: none; }
+  .artwork { position: relative; min-height: 330px; display: grid; place-items: center; }
+  .orbit-guides { position: absolute; width: min(91%, 368px); aspect-ratio: 1; color: var(--scene-ink); opacity: .5; pointer-events: none; }
+  .bit-scene::before { opacity: .17; background-image: linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px); background-size: 22px 22px; }
+  .bit-scene .orbit-guides { opacity: .37; }
+  .loop-scene::before { opacity: .21; background: repeating-radial-gradient(circle at 71% 49%, transparent 0 43px, #fff 44px, transparent 45px 66px); }
+  .loop-scene .orbit-guides { opacity: .34; }
+  .bit-art [data-open-eyes] { filter: drop-shadow(0 0 .45px var(--eye-glow)); }
+  .bit-art .figgy-eye-blink { transform: translate(var(--gx, 0px), var(--gy, 0px)); transition: none; }
+  .bit-art .figgy-eye-blink.blinking { transform: translate(var(--gx, 0px), var(--gy, 0px)); }
+  .bit-art [data-closed-eyes], .bit-art .blinking [data-open-eyes] { visibility: hidden; }
+  .bit-art .blinking [data-closed-eyes] { visibility: visible; }
+  .loop-art .open-eyes { transform-box: fill-box; transform-origin: center; }
+  .loop-art.state-speaking .open-eyes { animation: eye-beat .58s ease-in-out infinite alternate; }
+  @keyframes eye-beat { to { transform: scaleY(.68); } }
+  .bit-art.state-speaking [data-open-eyes] { animation: pixel-beat .65s steps(2, jump-none) infinite alternate; }
+  @keyframes pixel-beat { to { transform: translateY(-1px); } }
+  .is-still .loop-art .open-eyes { animation: none; }
+  .is-still .bit-art.state-speaking [data-open-eyes] { animation: none; }
+  .character-target { background: transparent; border: 0; padding: 0; border-radius: 32%; display: grid; place-items: center; isolation: isolate; position: relative; width: min(100%, 390px); }
+  .character-target::after { content: ""; position: absolute; z-index: -1; bottom: 8%; left: 19%; right: 19%; height: 9%; background: #0f072e; filter: blur(13px); opacity: .51; border-radius: 50%; }
+  .character-target:focus-visible { outline-color: #fff; }
+  .character-target .figgy-svg { width: 100%; height: auto; overflow: visible; transition: scale .2s ease; }
+  .character-target:hover .figgy-svg { scale: 1.035; }
+  .character-target:active .figgy-svg { scale: .97; }
+  .figgy-body-anim, .figgy-eye-blink, .figgy-mouth-speak, .spin-slow { transform-box: fill-box; transform-origin: center; }
+  .character-target .figgy-body-anim, .device .figgy-body-anim, .app-face .figgy-body-anim { animation: breathe 4.5s ease-in-out infinite; }
+  .state-listening .figgy-body-anim { animation: listen 1.8s ease-in-out infinite; }
+  .state-thinking .figgy-body-anim { animation: consider 2.5s ease-in-out infinite; }
+  .state-speaking .figgy-body-anim { animation: talk .68s ease-in-out infinite; }
+  .character-target .state-listening .figgy-body-anim, .device .state-listening .figgy-body-anim, .app-face .state-listening .figgy-body-anim { animation-name: listen; animation-duration: 1.8s; }
+  .character-target .state-thinking .figgy-body-anim, .device .state-thinking .figgy-body-anim, .app-face .state-thinking .figgy-body-anim { animation-name: consider; animation-duration: 2.5s; }
+  .character-target .state-speaking .figgy-body-anim, .device .state-speaking .figgy-body-anim, .app-face .state-speaking .figgy-body-anim { animation-name: talk; animation-duration: .68s; }
+  .figgy-eye-blink { transform: translate(var(--gx, 0px), var(--gy, 0px)) scale(var(--expression-scale, 1)); transition: transform .11s ease; }
+  .figgy-eye-blink.blinking { transform: translate(var(--gx, 0px), var(--gy, 0px)) scaleY(.08); }
+  .figgy-mouth-speak { animation: mouth .36s ease-in-out infinite alternate; }
+  .spin-slow { animation: spin 3.4s linear infinite; }
+  @keyframes breathe { 50% { transform: translateY(-1.8%); } }
+  @keyframes listen { 50% { transform: rotate(-3deg) scale(1.045); } }
+  @keyframes consider { 50% { transform: rotate(5deg) translateY(-2%); } }
+  @keyframes talk { 50% { transform: translateY(-3%) scale(1.018, .975); } }
+  @keyframes mouth { to { transform: scale(.88, .46); } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  .figgy-svg { max-width: 100%; max-height: 100%; overflow: visible; }
+  .stage-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 10px 13px; }
+  .action { border: 1px solid var(--line); background: #fff; padding: 0 13px; }
+  .action:hover { border-color: #b8acee; background: var(--lavender); color: var(--blue); }
+  .action.primary { color: var(--white); background: var(--blue); border-color: var(--blue); }
+  .action.primary:hover { background: #281a98; }
+  .action-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .inspector { padding: 17px; }
+  .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+  .inspector h2 { font-size: 1.32rem; letter-spacing: -.045em; }
+  .icon-button { width: 42px; min-height: 42px; display: grid; place-items: center; background: white; border: 1px solid var(--line); border-radius: 10px; }
+  .icon-button:hover { background: var(--lavender); color: var(--blue); }
+  .inspector-tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 15px; }
+  .inspector-tabs button { padding: 0 6px; min-height: 38px; }
+  .emotion-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .emotion-tile { min-height: 56px; width: 100%; color: var(--ink); background: #f9f8fb; border: 1px solid #e8e6ee; border-radius: 10px; padding: 4px 2px; font-size: .813rem; font-weight: 600; line-height: 1.1; display: grid; justify-items: center; align-content: center; gap: 4px; overflow-wrap: anywhere; }
+  .emotion-tile .icon { width: 25px; height: 21px; }
+  .emotion-tile:hover, .emotion-tile[aria-pressed="true"], .chip:hover, .chip[aria-pressed="true"], .persona-option[aria-pressed="true"], .persona-option:hover { background: var(--lavender); border-color: #c5baf8; color: #3521b1; }
+  .field-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-weight: 700; font-size: .875rem; }
+  .field-title output { color: var(--blue); font: 700 .8rem var(--mono); }
+  .range-field, .touch-field { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+  input[type="range"] { width: 100%; min-height: 24px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { flex: 1 1 auto; min-height: 38px; border: 1px solid var(--line); background: #f9f8fb; padding-inline: 8px; }
+  .gaze-field { margin-bottom: 13px; }
+  .gaze-field .field-title { margin-bottom: 5px; }
+  .persona-stack { display: grid; gap: 6px; }
+  .persona-option { border: 1px solid #e8e6ee; background: #f9f8fb; border-radius: 10px; text-align: left; padding: 8px 10px; display: grid; grid-template-columns: 29px minmax(0,1fr); gap: 10px; align-items: center; }
+  .persona-option strong, .persona-option small { display: block; }
+  .persona-option small, .field-help { color: var(--muted); font-size: .813rem; }
+  .persona-color { width: 28px; height: 28px; border-radius: 9px; background: var(--persona); box-shadow: inset 0 0 0 1px #0002; }
+  .wardrobe-form { display: grid; gap: 10px; }
+  .wardrobe-form label { display: grid; gap: 5px; font-size: .875rem; font-weight: 700; }
+  select { min-width: 0; width: 100%; min-height: 42px; border: 1px solid var(--line); border-radius: 9px; padding: 6px 32px 6px 10px; color: var(--ink); appearance: none; background: #faf9fc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%235b5b68' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 8px center; }
+  .concept-notes { margin: 16px 0 30px; padding: 20px 23px; display: grid; gap: 22px; grid-template-columns: 1.45fr repeat(3, 1fr); }
+  .concept-notes h2 { margin: 3px 0 6px; font-size: 1.45rem; letter-spacing: -.04em; }
+  .concept-notes h3 { margin-bottom: 5px; }
+  .concept-notes p { color: var(--muted); font-size: .9rem; }
+  .note-col { border-left: 1px solid var(--line); padding-left: 18px; }
+  .footer { border-top: 1px solid var(--line); padding: 15px 0 25px; color: var(--muted); font-size: .875rem; }
+  .compare-panel { padding: 18px; margin-bottom: 18px; }
+  .compare-head { margin-bottom: 15px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 20px; align-items: center; }
+  .compare-head h2 { font-size: 2rem; letter-spacing: -.065em; }
+  .compare-head h2:focus { outline: none; }
+  .compare-head p { color: var(--muted); }
+  .comparison-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .comparison-controls select { width: auto; }
+  .compare-grid, .expression-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare-card, .expression-card { border: 1px solid var(--line); border-radius: 14px; background: white; padding: 6px; text-align: left; min-width: 0; }
+  .compare-card { display: flex; flex-direction: column; }
+  .compare-card .concept-picture { width: 100%; }
+  .compare-card:hover, .expression-card:hover, .expression-card[aria-pressed="true"] { border-color: var(--blue); background: #f6f3ff; }
+  .compare-card .concept-picture, .expression-card .concept-picture { height: 156px; }
+  .compare-card .figgy-svg, .expression-card .figgy-svg { width: 144px; height: 144px; max-height: 100%; }
+  .compare-card .concept-picture { height: clamp(132px, 20vw, 255px); }
+  .compare-card .figgy-svg { width: clamp(118px, 18vw, 225px); height: auto; }
+  .compare-copy, .expression-card strong { padding: 8px; display: block; }
+  .compare-copy strong { display: block; font-size: 1.18rem; }
+  .compare-copy span { display: block; color: var(--muted); font-size: .875rem; }
+  .expression-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .expression-card .concept-picture { height: 112px; }
+  .expression-card .figgy-svg { width: 104px; height: 104px; }
+  .hardware-scene { display: grid; grid-template-columns: minmax(175px, .8fr) minmax(0, 1.4fr); gap: 14px; align-items: center; padding: 25px 19px 25px 28px; }
+  .hardware-scene .direction { align-self: center; padding: 0; }
+  .hardware-scene h2 { font-size: clamp(2.3rem, 4.4vw, 4.1rem); }
+  .hardware-scene .direction p { max-width: 27ch; }
+  .device-area { display: grid; place-items: center; min-height: 310px; position: relative; }
+  .device-shadow { position: absolute; bottom: 3%; left: 10%; right: 10%; height: 22%; background: #080314; border-radius: 50%; opacity: .36; filter: blur(19px); }
+  .device {
+    --shell: #eab194;
+    --shell-shadow: #a05f4e;
+    position: relative; display: grid; justify-items: center; align-content: center; gap: 11px;
+    width: min(100%, 250px); min-height: 234px; margin: 8px 0 15px; border-radius: 45% 48% 36% 36% / 49% 49% 33% 33%;
+    background: radial-gradient(ellipse at 35% 12%, #fff7, transparent 45%), linear-gradient(145deg, var(--shell), var(--shell-shadow));
+    box-shadow: inset 2px 3px 3px #fff7, inset -9px -16px 24px #23060943, 7px 11px 0 #1809204d, 18px 32px 42px #10082070;
+  }
+  .device--oblique { --shell: #bcc8cd; --shell-shadow: #37424a; min-height: 180px; border-radius: 43px 35px 30px 39px; transform: skewX(-7deg) rotate(-4deg); }
+  .device--figlet { --shell: #91ad6b; --shell-shadow: #394933; width: min(100%, 173px); min-height: 276px; border-radius: 35px; }
+  .device--aura { --shell: #6c6ab1; --shell-shadow: #211947; border-radius: 50%; aspect-ratio: 1; }
+  .device--nocturne { --shell: #d7aa69; --shell-shadow: #824328; width: min(100%, 186px); min-height: 266px; border-radius: 48% 48% 15px 15px / 32% 32% 15px 15px; }
+  .device--vectra { --shell: #c9d8de; --shell-shadow: #57606d; min-height: 155px; border-radius: 56px 56px 27px 27px; transform: rotate(-5deg); }
+  .device--bit { --shell: #68796c; --shell-shadow: #253631; min-height: 218px; width: min(100%, 225px); border-radius: 30px; }
+  .device--loop { --shell: #f2c2b0; --shell-shadow: #a25867; min-height: 218px; width: min(100%, 225px); border-radius: 54% 47% 48% 49%; }
+  .device-screen { display: grid; place-items: center; width: 76%; aspect-ratio: 1.58; border-radius: 35px; background: radial-gradient(ellipse at 30% 0%, #263042, #080910 70%); border: 2px solid #ffffff32; box-shadow: 0 3px 9px #0008, inset 0 0 12px #000; position: relative; overflow: hidden; }
+  button.device-screen:hover { border-color: #e6d9ff; }
+  .device--mochi .device-screen { border-radius: 44% 44% 39% 39% / 45% 45% 46% 46%; }
+  .device--figlet .device-screen { border-radius: 13px; background: #1a2613; aspect-ratio: 1; }
+  .device--aura .device-screen { width: 91%; aspect-ratio: 1; border-radius: 50%; }
+  .device--nocturne .device-screen { aspect-ratio: .89; border-radius: 46% 46% 12px 12px / 34% 34% 12px 12px; }
+  .device--vectra .device-screen { width: 85%; aspect-ratio: 2.2; }
+  .device--bit .device-screen { width: 67%; aspect-ratio: 1; border-radius: 13px; border-color: #a2ba7a54; background: radial-gradient(ellipse, #172921, #0a1413 80%); }
+  .device--loop .device-screen { width: 68%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(ellipse at 28% 10%, #4a2841, #180e26 78%); }
+  .device-screen .figgy-svg { width: auto; height: 92%; position: absolute; }
+  .device-screen canvas { width: min(72%, 110px); height: 95%; object-fit: contain; image-rendering: pixelated; position: absolute; }
+  .device-light { width: 6px; height: 6px; border-radius: 50%; background: #c7ffaf; box-shadow: 0 0 8px #b6feab; }
+  .device-light.off { background: #696268; box-shadow: none; }
+  .device--aura .device-light { position: absolute; bottom: 10px; }
+  .device-control { width: 36px; height: 16px; border-radius: 11px; border: 1px solid #fff7; background: linear-gradient(145deg, #fff6, #0005); }
+  .device-control:hover { background-color: #fff5; }
+  .device--aura .device-control { position: absolute; right: .5%; bottom: 19%; width: 20px; height: 10px; transform: rotate(-55deg); }
+  .device--figlet .device-control { width: 38px; height: 32px; border-radius: 7px; background: #293623; color: white; }
+  .device--figlet .device-control::before { content: "+"; }
+  .device-screen:focus-visible, .device-control:focus-visible { outline-color: #fff; }
+  .app-scene { padding: 20px; display: grid; place-items: center; }
+  .app-shell { width: 100%; min-width: 0; --app-ink: #242131; --app-panel: #fffdfd; --app-key: #4932a0; --app-tint: #fff0e7; background: var(--app-panel); color: var(--app-ink); border: 1px solid #fff8; border-radius: 17px; overflow: hidden; box-shadow: 0 17px 45px #0e08294f; }
+  .app-shell--mobile { width: min(100%, 350px); border: 5px solid #171526; border-radius: 26px; }
+  .app-shell[data-theme="oblique"] { --app-panel: #edf1f2; --app-ink: #192a30; --app-key: #175665; --app-tint: #d7e8ea; border-radius: 10px; }
+  .app-shell[data-theme="figlet"] { --app-panel: #e8f0d3; --app-ink: #213020; --app-key: #2a591d; --app-tint: #c2d799; font-family: var(--mono); border-radius: 8px; }
+  .app-shell[data-theme="aura"] { --app-panel: #ecebff; --app-ink: #252344; --app-key: #3625ae; --app-tint: #d1cdf9; }
+  .app-shell[data-theme="nocturne"] { --app-panel: #fff5e3; --app-ink: #362022; --app-key: #7d2841; --app-tint: #efdbc0; }
+  .app-shell[data-theme="vectra"] { --app-panel: #dfeef1; --app-ink: #133140; --app-key: #004f68; --app-tint: #badcdf; border-radius: 8px; }
+  .app-shell[data-theme="bit"] { --app-panel: #e9eee7; --app-ink: #122720; --app-key: #264e30; --app-tint: #d7e4ce; font-family: var(--mono); border-radius: 10px; }
+  .app-shell[data-theme="loop"] { --app-panel: #fff7f0; --app-ink: #452a46; --app-key: #8e3657; --app-tint: #f8ddda; }
+  .app-shell[data-theme="loop"] .app-face { border-radius: 32px; }
+  .app-top { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid #50466b33; }
+  .app-top strong { font-size: 1.12rem; letter-spacing: -.055em; }
+  .app-top span { font-size: .813rem; text-align: right; }
+  .app-layout { display: grid; grid-template-columns: minmax(112px, .58fr) minmax(0, 2.4fr); min-height: 300px; }
+  .screen-nav { padding: 7px; display: flex; flex-direction: column; gap: 3px; background: var(--app-tint); }
+  .screen-nav button { justify-content: start; background: transparent; min-height: 36px; padding: 0 7px; border-radius: 6px; }
+  .screen-nav button:hover, .screen-nav button[aria-pressed="true"] { background: var(--app-panel); color: var(--app-key); }
+  .screen-nav .icon { width: 16px; height: 16px; }
+  .app-content { min-width: 0; padding: 10px; }
+  .app-conversation { display: grid; gap: 10px; grid-template-columns: minmax(115px, .95fr) minmax(0, 1fr); }
+  .app-face { background: radial-gradient(ellipse, var(--scene-glow), transparent), var(--scene); display: grid; place-items: center; color: var(--scene-ink); position: relative; min-height: 205px; border-radius: 11px; isolation: isolate; overflow: hidden; }
+  .app-face::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background-image: radial-gradient(circle, #fff8 .6px, transparent .8px); background-size: 12px 12px; opacity: .32; z-index: -1; }
+  .app-face .figgy-svg { width: min(100%, 194px); height: auto; }
+  .app-face .scene-status { position: absolute; bottom: 7px; left: 7px; padding: 3px 7px; font-size: .75rem; }
+  .app-thread { display: grid; gap: 7px; align-content: start; min-width: 0; }
+  .dialogue { display: grid; align-content: start; gap: 5px; min-height: 86px; max-height: 198px; overflow: auto; padding: 2px; }
+  .bubble { padding: 7px 9px; border-radius: 10px; background: var(--app-tint); font-size: .875rem; line-height: 1.35; max-width: 100%; overflow-wrap: anywhere; }
+  .bubble.user { justify-self: end; border: 1px solid #3f355439; background: none; }
+  .message-form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .message-form input, .memory-form input { min-width: 0; flex: 1 1 120px; min-height: 38px; background: var(--app-panel); color: var(--app-ink); border: 1px solid #3f35545c; border-radius: 8px; padding: 5px 8px; font-size: .875rem; }
+  .app-action { color: var(--app-ink); border: 1px solid #3f355439; background: var(--app-tint); min-height: 38px; padding: 0 9px; }
+  .app-action:hover { box-shadow: inset 0 0 0 1px var(--app-key); }
+  .app-action.primary { color: #fff; background: var(--app-key); border-color: transparent; }
+  .app-shell--mobile .app-layout { display: flex; flex-direction: column; }
+  .app-shell--mobile .screen-nav { order: 2; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
+  .app-shell--mobile .screen-nav button { flex: 1; justify-content: center; padding: 5px 3px; flex-direction: column; gap: 3px; font-size: .75rem; }
+  .app-shell--mobile .app-conversation, .app-shell[data-theme="aura"] .app-conversation { grid-template-columns: 1fr; }
+  .app-shell--mobile .app-face { min-height: 147px; }
+  .app-shell--mobile .app-face .figgy-svg { width: 146px; }
+  .app-shell[data-theme="aura"] .app-face { min-height: 152px; border-radius: 22px; }
+  .app-shell[data-theme="aura"] .app-face .figgy-svg { width: 160px; }
+  .app-shell--desktop[data-theme="oblique"] .app-face { order: 2; border-radius: 8px; }
+  .app-shell[data-theme="vectra"] .app-face, .app-shell[data-theme="figlet"] .app-face { border-radius: 4px; }
+  .app-shell[data-theme="figlet"] .bubble { border-radius: 3px; }
+  .app-shell[data-theme="nocturne"] .app-face { border: 3px double #bf9559; border-radius: 70px 70px 6px 6px; }
+  .app-shell[data-theme="nocturne"] .app-top strong, .app-shell[data-theme="nocturne"] .app-detail h3 { font-family: var(--serif); font-size: 1.6rem; }
+  .app-shell[data-theme="mochi"] .app-face { border-radius: 27px; }
+  .app-shell[data-theme="figlet"] .app-layout { display: flex; flex-direction: column; }
+  .app-shell[data-theme="figlet"] .screen-nav { flex-direction: row; flex-wrap: wrap; }
+  .app-shell[data-theme="figlet"] .screen-nav button { border: 1px solid #27472936; }
+  .app-shell[data-theme="figlet"] .app-face { border: 4px double #aacb7e; }
+  .app-shell[data-theme="figlet"] .bubble { background: transparent; border: 0; border-left: 2px solid #51834b; justify-self: start; }
+  .app-shell[data-theme="figlet"] .bubble.user { border-left-color: #81954c; }
+  .app-shell[data-theme="figlet"] .bubble span, .app-shell[data-theme="nocturne"] .bubble span { position: static; clip-path: none; display: block; width: auto; height: auto; font-weight: 700; }
+  .app-shell[data-theme="nocturne"] .bubble { background: transparent; border: 0; border-bottom: 1px solid #7d28413b; border-radius: 0; justify-self: stretch; }
+  .app-shell[data-theme="nocturne"] .bubble span { color: var(--app-key); }
+  .app-shell[data-theme="aura"] .app-face::before { background: radial-gradient(ellipse at 50% 66%, #de88ff6b, transparent 68%); opacity: 1; }
+  .app-shell--mobile[data-theme="aura"] .app-face { border-radius: 12px; }
+  .app-shell[data-theme="vectra"] .app-face { min-height: 155px; }
+  .app-shell[data-theme="vectra"] .app-face .figgy-svg { width: min(100%, 151px); }
+  .app-telemetry { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 6px 9px; background: var(--app-tint); font: .75rem/1.5 var(--mono); border-left: 3px solid var(--app-key); }
+  .app-telemetry svg { width: 54px; height: 17px; color: var(--app-key); }
+  .app-fader { display: flex; align-items: center; gap: 7px; font-size: .813rem; padding: 4px 8px; border: 1px solid #17566539; border-radius: 5px; }
+  .app-fader input { min-width: 60px; accent-color: var(--app-key); }
+  .app-detail { display: grid; gap: 8px; font-size: .875rem; }
+  .app-detail h3 { font-size: 1.125rem; letter-spacing: -.02em; }
+  .detail-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 7px; padding: 6px 8px; background: var(--app-tint); border-radius: 8px; overflow-wrap: anywhere; }
+  .detail-row label { display: flex; align-items: center; gap: 7px; min-height: 35px; }
+  .detail-row input { accent-color: var(--app-key); }
+  .memory-form { display: flex; gap: 5px; flex-wrap: wrap; }
+  .detail-list { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+  .history-button { text-align: left; justify-content: space-between; width: 100%; }
+  .is-still .figgy-body-anim, .is-still .spin-slow, .is-still .figgy-mouth-speak { animation: none !important; }
+  @media (max-width: 1110px) {
+    .wrap { width: calc(100% - 52px); }
+    .workbench { grid-template-columns: minmax(0, 1fr) 309px; gap: 11px; }
+    .label-optional { display: none; }
+    .preview-bar { padding-left: 10px; }
+    .character-scene { grid-template-columns: minmax(145px, 1fr) minmax(0, 1.6fr); padding-left: 22px; }
+    .concept-notes { gap: 11px; }
+    .note-col { padding-left: 12px; }
+  }
+  @media (max-width: 850px) {
+    .wrap { width: calc(100% - 36px); }
+    .intro { align-items: start; }
+    .intro p { max-width: 26ch; }
+    .workbench { display: flex; flex-direction: column; gap: 11px; }
+    .workbench > * { width: 100%; }
+    .label-optional { display: block; }
+    .inspector { max-width: none; }
+    .emotion-grid { grid-template-columns: repeat(5, 1fr); }
+    .concept-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .note-col { border: 0; padding: 0; }
+  }
+  @media (max-width: 550px) and (min-height: 730px) {
+    .workbench:has(.character-scene) .presentation { position: sticky; top: 6px; z-index: 5; box-shadow: 0 4px 13px #2a1a4520; }
+    .inspector button, .inspector input, .inspector select { scroll-margin-top: 470px; }
+  }
+  @media (max-width: 550px) {
+    .wrap { width: calc(100% - 24px); }
+    .topbar .wrap { min-height: 61px; }
+    .brand { gap: 7px; }
+    .brand-label { margin-left: 4px; padding-left: 8px; font-size: .625rem; }
+    .top-action { padding: 0 9px; min-height: 40px; }
+    .top-action .icon { display: none; }
+    .intro { display: block; padding: 24px 0 17px; }
+    .intro h1 { font-size: clamp(2.62rem, 10vw, 4.1rem); }
+    .intro p { margin-top: 9px; padding: 0; max-width: 38ch; font-size: .94rem; }
+    .concept-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 13px; }
+    .featured-concepts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .featured-concepts .concept-button { grid-template-columns: 1fr; gap: 0; }
+    .featured-concepts .concept-picture { height: 59px; }
+    .featured-concepts .concept-picture .figgy-svg { width: 55px; height: 55px; }
+    .concept-choice { padding: 3px 5px 4px; }
+    .concept-choice strong { font-size: 1rem; }
+    .concept-choice small { font-size: .75rem; }
+    .concept-picture { height: 49px; }
+    .concept-picture .figgy-svg { width: 58px; height: 58px; max-height: none; }
+    .concept-picture::before { width: 60px; }
+    .concept-button strong { padding: 4px 6px 2px; font-size: .82rem; }
+    .preview-bar { justify-content: center; }
+    .preview-label, .segment .icon { display: none; }
+    .preview-bar .segment { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); }
+    .preview-bar .segment button { padding: 0 5px; min-height: 39px; }
+    .scene { min-height: 265px; }
+    .character-scene { min-height: 265px; grid-template-columns: minmax(116px, 1fr) minmax(0, 1.45fr); padding: 12px 6px 49px 13px; }
+    .character-scene .direction { align-self: center; padding-bottom: 0; }
+    .direction h2 { font-size: clamp(2.25rem, 9vw, 3.25rem); margin: 4px 0 8px; }
+    .direction p { font-size: .82rem; }
+    .direction .eyebrow { font-size: .63rem; }
+    .artwork { min-height: 173px; }
+    .scene-caption { bottom: 10px; left: 10px; }
+    .scene-hint { bottom: 14px; right: 10px; }
+    .stage-footer { padding: 8px; gap: 5px; }
+    .stage-footer .action { min-height: 43px; padding: 0 9px; }
+    .inspector { padding: 12px; }
+    .emotion-grid { grid-template-columns: repeat(3, 1fr); }
+    .emotion-tile { font-size: .875rem; min-height: 56px; }
+    .chip { min-height: 43px; }
+    .concept-notes { padding: 15px; margin-bottom: 17px; }
+    .concept-notes > div:first-child { grid-column: 1 / -1; }
+    .compare-panel { padding: 10px; }
+    .compare-grid, .expression-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .compare-card .concept-picture { height: 100px; }
+    .compare-card .figgy-svg { width: 101px; height: 101px; }
+    .compare-copy, .expression-card strong { padding: 6px 3px 3px; }
+    .hardware-scene { grid-template-columns: 1fr; padding: 17px 12px; }
+    .hardware-scene .direction p { max-width: 37ch; }
+    .device-area { min-height: 250px; }
+    .device { scale: .9; }
+    .app-scene { padding: 8px; }
+    .app-shell--desktop .app-layout { grid-template-columns: minmax(77px, .65fr) minmax(0, 2fr); }
+    .app-shell--desktop .app-conversation { grid-template-columns: 1fr; }
+    .app-shell--desktop .app-face { min-height: 126px; }
+    .app-shell--desktop .app-face .figgy-svg { width: min(100%, 132px); }
+    .app-shell--desktop .app-content { padding: 6px; }
+    .screen-nav button { font-size: .75rem; gap: 4px; }
+    .screen-nav button .icon { width: 13px; height: 13px; }
+    .app-shell--desktop .message-form input { flex-basis: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand">
+        <span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 8c3.3 0 5.1 4.5 7 6.4 2.1 2.1 3.3 4 3.3 6.5C26.3 25 22 27 16 27S5.7 25 5.7 20.9c0-2.5 1.2-4.4 3.3-6.5C10.9 12.5 12.7 8 16 8Z" fill="#eeeaff"/><path d="M16 8q1-4 5-4" stroke="#eeeaff" stroke-width="2" stroke-linecap="round"/><path d="M12 19v1.1m8-1.1v1.1" stroke="#171824" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+        <span class="wordmark">figgy.</span><span class="brand-label eyebrow">Identity Lab</span>
+      </div>
+      <button class="top-action" type="button" data-action="compare" aria-pressed="false"></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title">A face made of <em>eyes.</em></h1>
+      <p>Two directions for Figgy, from a stepped pixel face to a soft, rounded character. Move its gaze or tap to see a reaction.</p>
+    </section>
+    <nav class="concept-grid featured-concepts" id="concepts" aria-label="Eyes-only Figgy concepts"></nav>
+    <section class="compare-panel" id="gallery" aria-labelledby="gallery-title" hidden></section>
+    <div class="workbench" id="workbench">
+      <section class="presentation" aria-label="Figgy preview">
+        <div class="preview-bar">
+          <span class="preview-label eyebrow label-optional">Live preview</span>
+          <div class="segment" id="view-controls" role="group" aria-label="Preview format"></div>
+        </div>
+        <div id="preview"></div>
+        <div class="stage-footer" id="preview-actions"></div>
+      </section>
+      <aside class="inspector" aria-labelledby="inspector-title">
+        <div class="inspector-head">
+          <h2 id="inspector-title">Character controls</h2>
+          <button class="icon-button" type="button" data-action="reset" title="Reset character" aria-label="Reset character"></button>
+        </div>
+        <div class="segment inspector-tabs" id="inspector-tabs" role="group" aria-label="Character controls"></div>
+        <div class="gaze-field" id="gaze-field" hidden>
+          <p class="field-title">Gaze</p>
+          <div class="chip-row" id="gaze" role="group" aria-label="Gaze direction"></div>
+        </div>
+        <section id="expression-panel" aria-label="Expression controls">
+          <div class="emotion-grid" id="emotions" role="group" aria-label="Expressions"></div>
+          <div class="range-field">
+            <label class="field-title" for="intensity">Intensity <output id="intensity-value" for="intensity"></output></label>
+            <input id="intensity" type="range" min="0" max="100" step="1" value="65">
+          </div>
+        </section>
+        <section id="personality-panel" aria-label="Personality controls" hidden>
+          <div class="persona-stack" id="personas" role="group" aria-label="Personalities"></div>
+        </section>
+        <section id="wardrobe-panel" aria-label="Wardrobe controls" hidden>
+          <div class="wardrobe-form" id="wardrobe"></div>
+        </section>
+        <div class="touch-field">
+          <p class="field-title">Interaction</p>
+          <div class="chip-row" id="states" role="group" aria-label="Interaction state"></div>
+        </div>
+      </aside>
+    </div>
+    <section class="concept-notes" id="concept-notes" aria-labelledby="notes-title"></section>
+    <details class="concept-archive"><summary>Earlier concepts</summary><nav class="concept-grid" id="archive-concepts" aria-label="Earlier Figgy concepts"></nav></details>
+  </main>
+  <footer class="footer"><div class="wrap">Figgy Identity Lab · Character, app, and hardware design prototypes</div></footer>
+  <div class="sr-only" id="announcement" role="status"></div>
+  <script>
+
+    const PERSONAS = [
+      {
+        id: "comedian",
+        name: "The Dark Comedian",
+        trait: "Dry wit & relaxed candor",
+        accent: "#f59e0b",
+        headwear: "beanie",
+        eyewear: "none",
+        flair: "espresso",
+        emotion: "sarcastic",
+        prompt: "Roast me gently: I spent an hour choosing a productivity app.",
+        reply: "Very productive of you to interview the stationery. What did you pick?",
+        thought: "Observing everyday absurdity…"
+      },
+      {
+        id: "existentialist",
+        name: "The Existentialist",
+        trait: "Thoughtful & curious",
+        accent: "#a78bfa",
+        headwear: "beret",
+        eyewear: "glasses",
+        flair: "scarf",
+        emotion: "curious",
+        prompt: "I got the promotion I wanted. Why do I feel so flat?",
+        reply: "What were you hoping would feel different once you got it?",
+        thought: "Weighing motives & quiet contradictions…"
+      },
+      {
+        id: "thinker",
+        name: "First-Principles Thinker",
+        trait: "Clear, practical, direct",
+        accent: "#22d3ee",
+        headwear: "antenna",
+        eyewear: "halfrim",
+        flair: "orbit",
+        emotion: "confused",
+        prompt: "Help me get started coding instead of watching tutorials.",
+        reply: "Pick one tiny thing to build without a tutorial open. Look things up when you hit a specific problem.",
+        thought: "Isolating the real constraint…"
+      },
+      {
+        id: "romantic",
+        name: "The Hopeless Romantic",
+        trait: "Warm, attentive, hopeful",
+        accent: "#f472b6",
+        headwear: "halo",
+        eyewear: "none",
+        flair: "sparkles",
+        emotion: "affectionate",
+        prompt: "My friend remembered how I take my coffee.",
+        reply: "That's a lovely thing to notice. It feels good when someone pays attention.",
+        thought: "Holding onto the small details…"
+      },
+      {
+        id: "villain",
+        name: "The Unhinged Villain",
+        trait: "Grandiose & theatrical",
+        accent: "#ef4444",
+        headwear: "crown",
+        eyewear: "monocle",
+        flair: "bowtie",
+        emotion: "mischievous",
+        prompt: "Give me a dramatic reaction to my printer jamming again.",
+        reply: "It has mistaken my patience for a renewable resource.",
+        thought: "Plotting proportionate retribution…"
+      }
+    ];
+
+    const STATES = [
+      { id: "idle", label: "Idle" },
+      { id: "listening", label: "Listening" },
+      { id: "thinking", label: "Thinking" },
+      { id: "speaking", label: "Speaking" }
+    ];
+
+    const EMOTIONS = [
+      { id: "happy", label: "Happy" },
+      { id: "excited", label: "Excited" },
+      { id: "curious", label: "Curious" },
+      { id: "confused", label: "Confused" },
+      { id: "sarcastic", label: "Sarcastic" },
+      { id: "mischievous", label: "Mischievous" },
+      { id: "angry", label: "Frustrated" },
+      { id: "empathetic", label: "Empathetic" },
+      { id: "sad", label: "Sad" },
+      { id: "sleepy", label: "Sleepy" },
+      { id: "surprised", label: "Surprised" },
+      { id: "affectionate", label: "Affectionate" },
+      { id: "bored", label: "Bored" },
+      { id: "amused", label: "Amused" },
+      { id: "absurd", label: "Absurd" }
+    ];
+
+    const TRANSFORMS = [
+      { id: "subtle", label: "Subtle" },
+      { id: "balanced", label: "Balanced" },
+      { id: "full", label: "Full Flair" }
+    ];
+
+    const HEADWEAR = [
+      { id: "none", label: "None" },
+      { id: "beanie", label: "Beanie" },
+      { id: "beret", label: "Beret" },
+      { id: "antenna", label: "Antenna" },
+      { id: "halo", label: "Heart Halo" },
+      { id: "crown", label: "Crown" },
+      { id: "horns", label: "Jester Horns" }
+    ];
+
+    const EYEWEAR = [
+      { id: "none", label: "None" },
+      { id: "glasses", label: "Round" },
+      { id: "halfrim", label: "Half-Rim" },
+      { id: "monocle", label: "Monocle" },
+      { id: "shades", label: "Visor" },
+      { id: "patch", label: "Eyepatch" }
+    ];
+
+    const FLAIR = [
+      { id: "none", label: "None" },
+      { id: "espresso", label: "Espresso" },
+      { id: "scarf", label: "Scarf" },
+      { id: "bowtie", label: "Bowtie" },
+      { id: "sparkles", label: "Sparkles" },
+      { id: "orbit", label: "Orbit" }
+    ];
+
+    const state = {};
+
+    function renderAccessoryVector(cfg, opts = {}) {
+      const { accent, headwear, eyewear, flair, transform } = cfg;
+      const { yOffset = 0, ink = "#f8fafc", dark = "#111318", eyeY = 60 } = opts;
+      if (transform === "subtle") {
+        // Subtle mode only renders a minimal signature badge/aura
+        return flair !== "none"
+          ? `<circle cx="96" cy="30" r="4" fill="${accent}" opacity="0.9"/><circle cx="96" cy="30" r="8" fill="none" stroke="${accent}" stroke-width="1.2" opacity="0.4"/>`
+          : "";
+      }
+
+      let hw = "";
+      if (headwear === "beanie") {
+        hw = `<g transform="translate(0,${yOffset})">
+          <path d="M36 35 C38 17, 82 17, 84 35 Z" fill="${accent}"/>
+          <rect x="34" y="31" width="52" height="8" rx="4" fill="${ink}" opacity="0.92"/>
+          <circle cx="60" cy="17" r="4.5" fill="${ink}"/>
+        </g>`;
+      } else if (headwear === "beret") {
+        hw = `<g transform="translate(0,${yOffset})">
+          <ellipse cx="57" cy="28" rx="28" ry="9.5" transform="rotate(-11 57 28)" fill="${accent}"/>
+          <path d="M55 19 L58 14" stroke="${accent}" stroke-width="2.6" stroke-linecap="round"/>
+        </g>`;
+      } else if (headwear === "antenna") {
+        hw = `<g transform="translate(0,${yOffset})">
+          <line x1="60" y1="32" x2="60" y2="14" stroke="${ink}" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="60" cy="12" r="5" fill="${accent}"/>
+          <circle cx="60" cy="12" r="9" fill="none" stroke="${accent}" stroke-width="1" opacity="0.5"/>
+        </g>`;
+      } else if (headwear === "halo") {
+        hw = `<g transform="translate(0,${yOffset})">
+          <ellipse cx="60" cy="18" rx="22" ry="5.5" fill="none" stroke="${accent}" stroke-width="2.4"/>
+          <path d="M80 14 C80 11, 84 11, 84 14 C84 11, 88 11, 88 14 C88 18, 84 21, 84 21 C84 21, 80 18, 80 14 Z" fill="${accent}"/>
+        </g>`;
+      } else if (headwear === "crown") {
+        hw = `<g transform="translate(0,${yOffset})">
+          <polygon points="43,32 45,17 53,25 60,13 67,25 75,17 77,32" fill="#fbbf24" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round"/>
+        </g>`;
+      } else if (headwear === "horns") {
+        hw = `<g transform="translate(0,${yOffset})">
+          <path d="M41 34 Q31 18 46 15 Q43 24 49 32 Z" fill="${accent}"/>
+          <path d="M79 34 Q89 18 74 15 Q77 24 71 32 Z" fill="${accent}"/>
+        </g>`;
+      }
+
+      let ew = "";
+      if (eyewear === "glasses") {
+        ew = `<g>
+          <circle cx="44" cy="${eyeY}" r="10.5" fill="none" stroke="${ink}" stroke-width="2"/>
+          <circle cx="76" cy="${eyeY}" r="10.5" fill="none" stroke="${ink}" stroke-width="2"/>
+          <line x1="54.5" y1="${eyeY}" x2="65.5" y2="${eyeY}" stroke="${ink}" stroke-width="2"/>
+        </g>`;
+      } else if (eyewear === "halfrim") {
+        ew = `<g>
+          <path d="M34 ${eyeY - 5} H54 V${eyeY + 3} Q54 ${eyeY + 8} 44 ${eyeY + 8} Q34 ${eyeY + 8} 34 ${eyeY + 3} Z" fill="none" stroke="${ink}" stroke-width="1.8"/>
+          <path d="M66 ${eyeY - 5} H86 V${eyeY + 3} Q86 ${eyeY + 8} 76 ${eyeY + 8} Q66 ${eyeY + 8} 66 ${eyeY + 3} Z" fill="none" stroke="${ink}" stroke-width="1.8"/>
+          <line x1="54" y1="${eyeY - 3}" x2="66" y2="${eyeY - 3}" stroke="${ink}" stroke-width="1.8"/>
+        </g>`;
+      } else if (eyewear === "monocle") {
+        ew = `<g>
+          <circle cx="76" cy="${eyeY}" r="10.5" fill="rgba(255,255,255,0.06)" stroke="#fbbf24" stroke-width="2.2"/>
+          <path d="M86.5 ${eyeY + 2} Q91 ${eyeY + 14} 87 ${eyeY + 28}" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="2.5 2"/>
+        </g>`;
+      } else if (eyewear === "shades") {
+        ew = `<g>
+          <path d="M31 ${eyeY - 6} H89 L85 ${eyeY + 7} Q76 ${eyeY + 9} 66 ${eyeY + 5} L60 ${eyeY + 1} L54 ${eyeY + 5} Q44 ${eyeY + 9} 35 ${eyeY + 7} Z" fill="#09090b" stroke="${accent}" stroke-width="1.8"/>
+        </g>`;
+      } else if (eyewear === "patch") {
+        ew = `<g>
+          <line x1="28" y1="${eyeY - 12}" x2="90" y2="${eyeY + 6}" stroke="${ink}" stroke-width="2"/>
+          <rect x="65" y="${eyeY - 9}" width="21" height="17" rx="6" fill="${dark}" stroke="${accent}" stroke-width="1.8"/>
+        </g>`;
+      }
+
+      let fl = "";
+      if (transform === "full" || flair !== "none") {
+        if (flair === "espresso") {
+          fl = `<g transform="translate(88, 76)">
+            <rect x="0" y="6" width="15" height="15" rx="3.5" fill="${ink}"/>
+            <path d="M15 9 C20 9, 20 17, 15 17" fill="none" stroke="${ink}" stroke-width="2"/>
+            <path d="M4 2 Q6 -3 4 -6" fill="none" stroke="${accent}" stroke-width="1.7" stroke-linecap="round"/>
+            <path d="M10 2 Q12 -3 10 -6" fill="none" stroke="${accent}" stroke-width="1.7" stroke-linecap="round"/>
+          </g>`;
+        } else if (flair === "scarf") {
+          fl = `<rect x="38" y="92" width="44" height="9" rx="4.5" fill="${accent}"/>
+                <rect x="65" y="96" width="10" height="15" rx="3.5" fill="${accent}" opacity="0.88"/>`;
+        } else if (flair === "bowtie") {
+          fl = `<polygon points="48,95 60,101 48,107" fill="${accent}"/>
+                <polygon points="72,95 60,101 72,107" fill="${accent}"/>
+                <circle cx="60" cy="101" r="3" fill="${ink}"/>`;
+        } else if (flair === "sparkles") {
+          fl = `<path d="M16 42 L18.5 47 L23.5 49.5 L18.5 52 L16 57 L13.5 52 L8.5 49.5 L13.5 47 Z" fill="${accent}"/>
+                <path d="M102 68 L104 72 L108 74 L104 76 L102 80 L100 76 L96 74 L100 72 Z" fill="${accent}" opacity="0.85"/>`;
+        } else if (flair === "orbit") {
+          fl = `<ellipse cx="60" cy="64" rx="52" ry="18" transform="rotate(-18 60 64)" fill="none" stroke="${accent}" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.65"/>
+                <circle cx="108" cy="48" r="4" fill="${accent}"/>`;
+        }
+      }
+
+      // Full character flair adds subtle aura ring
+      const fullRing = transform === "full"
+        ? `<circle cx="60" cy="62" r="52" fill="none" stroke="${accent}" stroke-width="1" opacity="0.22" stroke-dasharray="3 5"/>`
+        : "";
+
+      return fullRing + ew + hw + fl;
+    }
+
+    function getStateOverlay(interactionState, accent) {
+      if (interactionState === "listening") {
+        return `<circle cx="60" cy="60" r="55" fill="none" stroke="${accent}" stroke-width="1.8" opacity="0.45" stroke-dasharray="8 6"/>`;
+      }
+      if (interactionState === "thinking") {
+        return `<circle cx="96" cy="26" r="2.2" fill="${accent}" opacity="0.55"/>
+                <circle cx="104" cy="20" r="3" fill="${accent}" opacity="0.8"/>
+                <circle cx="113" cy="14" r="3.8" fill="${accent}"/>`;
+      }
+      return "";
+    }
+
+    /* =====================================================================
+       CHARACTER ENGINE 01: OBLIQUE (Asymmetric Visor + Waveform Mouth)
+       ===================================================================== */
+    function renderOblique(size, cfg) {
+      const { accent, emotion, interactionState, intensity } = cfg;
+      const isSpeak = interactionState === "speaking";
+
+      let leftEye = `<circle cx="44" cy="58" r="7.5" fill="#f8fafc"/><circle cx="45.5" cy="56.5" r="2.6" fill="#0d0f13"/>`;
+      let rightEye = `<rect x="70" y="54" width="14" height="8" rx="4" fill="${accent}"/>`;
+
+      if (emotion === "happy" || emotion === "affectionate") {
+        leftEye = `<path d="M36 60 Q44 50 52 60" fill="none" stroke="#f8fafc" stroke-width="3.6" stroke-linecap="round"/>`;
+        rightEye = `<path d="M68 60 Q76 50 84 60" fill="none" stroke="${accent}" stroke-width="3.6" stroke-linecap="round"/>`;
+      } else if (emotion === "excited") {
+        leftEye = `<circle cx="44" cy="58" r="8.5" fill="#f8fafc"/><path d="M44 52 L46 56 L50 58 L46 60 L44 64 L42 60 L38 58 L42 56 Z" fill="${accent}"/>`;
+        rightEye = `<circle cx="76" cy="58" r="7.5" fill="${accent}"/>`;
+      } else if (emotion === "curious") {
+        leftEye = `<circle cx="44" cy="57" r="8.5" fill="#f8fafc"/><circle cx="45" cy="56" r="3" fill="#0d0f13"/>`;
+        rightEye = `<rect x="70" y="57" width="13" height="4.5" rx="2.2" fill="${accent}"/>`;
+      } else if (emotion === "confused") {
+        leftEye = `<circle cx="44" cy="56" r="8" fill="#f8fafc"/><circle cx="42" cy="58" r="2.8" fill="#0d0f13"/>`;
+        rightEye = `<circle cx="76" cy="61" r="5" fill="${accent}"/><circle cx="78" cy="59" r="1.8" fill="#0d0f13"/>`;
+      } else if (emotion === "sarcastic") {
+        leftEye = `<path d="M36 55 H52 V59 Q52 64 44 64 Q36 64 36 59 Z" fill="#f8fafc"/>`;
+        rightEye = `<line x1="68" y1="56" x2="84" y2="54" stroke="${accent}" stroke-width="3.4" stroke-linecap="round"/>`;
+      } else if (emotion === "mischievous") {
+        leftEye = `<path d="M36 54 L52 58 L38 63 Z" fill="#f8fafc"/>`;
+        rightEye = `<path d="M84 54 L68 58 L82 63 Z" fill="${accent}"/>`;
+      } else if (emotion === "angry") {
+        leftEye = `<line x1="35" y1="51" x2="52" y2="56" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/><circle cx="44" cy="60" r="5.5" fill="#f8fafc"/>`;
+        rightEye = `<line x1="85" y1="51" x2="68" y2="56" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/><rect x="70" y="57" width="13" height="5" rx="2" fill="#ef4444"/>`;
+      } else if (emotion === "sad" || emotion === "empathetic") {
+        leftEye = `<path d="M36 56 Q44 53 51 58" fill="none" stroke="#94a3b8" stroke-width="2.2"/><circle cx="44" cy="61" r="6" fill="#f8fafc"/>`;
+        rightEye = `<path d="M69 58 Q76 53 84 56" fill="none" stroke="#94a3b8" stroke-width="2.2"/><circle cx="76" cy="61" r="5.5" fill="${accent}"/>`;
+      } else if (emotion === "sleepy") {
+        leftEye = `<path d="M36 59 Q44 63 52 59" fill="none" stroke="#94a3b8" stroke-width="2.8" stroke-linecap="round"/>`;
+        rightEye = `<line x1="69" y1="59" x2="83" y2="59" stroke="${accent}" stroke-width="2.8" stroke-linecap="round"/>`;
+      } else if (emotion === "surprised") {
+        leftEye = `<circle cx="44" cy="58" r="9.5" fill="#f8fafc"/><circle cx="44" cy="58" r="3" fill="#0d0f13"/>`;
+        rightEye = `<circle cx="76" cy="58" r="8" fill="${accent}"/><circle cx="76" cy="58" r="2.5" fill="#0d0f13"/>`;
+      } else if (emotion === "bored" || emotion === "amused") {
+        leftEye = `<path d="${emotion === "bored" ? "M37 58h14" : "M37 61q7-12 15 0"}" fill="none" stroke="#f8fafc" stroke-width="3.3" stroke-linecap="round"/>`;
+        rightEye = `<rect x="70" y="57" width="13" height="${emotion === "bored" ? 3 : 7}" rx="2" fill="${accent}"/>`;
+      } else if (emotion === "absurd") {
+        leftEye = `<circle class="spin-slow" cx="44" cy="58" r="8" fill="none" stroke="#f8fafc" stroke-width="2.4" stroke-dasharray="4 2"/>`;
+        rightEye = `<path class="spin-slow" d="M76 50 L78 56 L84 58 L78 60 L76 66 L74 60 L68 58 L74 56 Z" fill="${accent}"/>`;
+      }
+
+      let mouth = `<line x1="48" y1="76" x2="72" y2="76" stroke="#f8fafc" stroke-width="2.8" stroke-linecap="round"/>`;
+      if (isSpeak) {
+        mouth = `<g class="figgy-mouth-speak"><rect x="47" y="72" width="26" height="8" rx="4" fill="${accent}"/></g>`;
+      } else if (emotion === "happy" || emotion === "excited") {
+        mouth = `<path d="M47 73 Q60 84 73 73" fill="none" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/>`;
+      } else if (emotion === "sarcastic" || emotion === "mischievous") {
+        mouth = `<path d="M47 77 Q62 79 73 71" fill="none" stroke="#f8fafc" stroke-width="2.8" stroke-linecap="round"/>`;
+      } else if (emotion === "confused" || emotion === "absurd") {
+        mouth = `<path d="M46 76 Q53 71 60 76 T74 76" fill="none" stroke="${accent}" stroke-width="2.8" stroke-linecap="round"/>`;
+      } else if (emotion === "angry") {
+        mouth = `<path d="M47 79 L54 74 L60 79 L66 74 L73 79" fill="none" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round"/>`;
+      } else if (emotion === "sad") {
+        mouth = `<path d="M49 79 Q60 72 71 79" fill="none" stroke="#94a3b8" stroke-width="2.6" stroke-linecap="round"/>`;
+      } else if (emotion === "surprised") {
+        mouth = `<circle cx="60" cy="76" r="4.8" fill="#f8fafc"/>`;
+      } else if (emotion === "affectionate" || emotion === "amused") {
+        mouth = `<path d="${emotion === "amused" ? "M47 72Q60 89 75 70L47 72Z" : "M46 73Q60 84 74 73"}" fill="${emotion === "amused" ? accent : "none"}" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>`;
+      }
+
+      const acc = renderAccessoryVector(cfg, { yOffset: -2, eyeY: 58 });
+      return `
+        <svg class="figgy-svg state-${interactionState}" width="${size}" height="${size}" viewBox="0 0 120 120">
+          <g class="figgy-body-anim">
+            ${getStateOverlay(interactionState, accent)}
+            <path d="M14 66 27 41Q31 33 44 32L92 26Q104 25 108 38L112 69Q113 81 102 88L92 94 27 98Q14 98 12 86Z" fill="#162330" stroke="${accent}" stroke-width="${1.1 + intensity}"/>
+            <path d="M14 66 27 41Q31 33 44 32L92 26Q104 25 108 38L111 60 96 61 24 77Z" fill="#364c58" stroke="#c1dfdc" stroke-width=".7"/>
+            <path d="M19 84 30 87 103 79 92 94 27 98Z" fill="#101b2a"/>
+            <path d="M20 63 31 44Q35 39 45 39L94 33Q101 32 104 42L107 67Q108 76 98 80L30 86Q20 86 19 77Z" fill="#0a101e" stroke="#77949d" stroke-width="1.4"/>
+            <path d="M25 61 35 46 89 40" stroke="#fff" stroke-opacity=".20" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M95 83l8-1m-8 4 6-1" stroke="${accent}" stroke-width="1.1" stroke-linecap="round"/>
+
+            <g class="figgy-eye-blink">${leftEye}${rightEye}</g>
+            ${mouth}
+            ${acc}
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =====================================================================
+       CHARACTER ENGINE 02: FIGLET (24x24 Hooded Fig Pixel Sprite)
+       ===================================================================== */
+    function renderFiglet(size, cfg) {
+      const { accent, emotion, interactionState, headwear, eyewear, flair, transform } = cfg;
+      const p = (x, y, w = 1, h = 1, c = "#d9f99d") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+      let body = "";
+
+      // Fig-shaped hooded body silhouette (24x24)
+      body += p(11, 4, 2, 1, accent); // stem
+      body += p(9, 5, 6, 1, accent);
+      body += p(7, 6, 10, 2, "#365314");
+      body += p(5, 8, 14, 9, "#365314");
+      body += p(4, 10, 16, 6, "#568036") + p(6, 17, 12, 2, "#365314") + p(7, 19, 4, 1, "#182d23") + p(13, 19, 4, 1, "#182d23");
+      body += p(9, 6, 6, 1, "#94b669") + p(7, 7, 2, 1, "#789f54") + p(5, 10, 1, 5, "#97ba69") + p(18, 11, 1, 5, "#2b542e") + p(7, 17, 9, 1, "#6d9652");
+      // Face cavity
+      body += p(7, 9, 10, 7, "#11170c");
+
+      // Eyes
+      let eyes = "";
+      if (emotion === "happy" || emotion === "affectionate") {
+        eyes += p(8, 11, 2, 1) + p(7, 12, 1, 1) + p(10, 12, 1, 1);
+        eyes += p(14, 11, 2, 1) + p(13, 12, 1, 1) + p(16, 12, 1, 1);
+      } else if (emotion === "sleepy") {
+        eyes += p(8, 12, 3, 1, "#84cc16") + p(13, 12, 3, 1, "#84cc16");
+      } else if (emotion === "sarcastic") {
+        eyes += p(8, 11, 3, 1) + p(9, 12, 2, 1) + p(13, 11, 3, 1) + p(14, 12, 2, 1);
+      } else if (emotion === "mischievous" || emotion === "angry") {
+        eyes += p(8, 10, 1, 1, accent) + p(9, 11, 2, 2) + p(15, 10, 1, 1, accent) + p(13, 11, 2, 2);
+      } else if (emotion === "confused" || emotion === "absurd") {
+        eyes += p(8, 10, 2, 2) + p(14, 12, 2, 2);
+      } else if (emotion === "surprised" || emotion === "excited") {
+        eyes += p(8, 10, 2, 3) + p(14, 10, 2, 3);
+      } else if (emotion === "bored") {
+        eyes += p(7, 11, 4, 1) + p(13, 11, 4, 1);
+      } else if (emotion === "amused") {
+        eyes += p(8, 11, 2, 1) + p(7, 12, 1, 1) + p(10, 12, 1, 1) + p(14, 11, 2, 2);
+      } else if (emotion === "empathetic") {
+        eyes += p(8, 11, 1, 2) + p(9, 12, 2, 1) + p(13, 12, 2, 1) + p(15, 11, 1, 2);
+      } else {
+        eyes += p(8, 11, 2, 2) + p(14, 11, 2, 2);
+      }
+
+      // Mouth
+      if (interactionState === "speaking") {
+        body += `<g class="figgy-mouth-speak">${p(10, 14, 4, 2, accent)}</g>`;
+      } else if (emotion === "happy" || emotion === "excited") {
+        body += p(10, 14, 4, 1) + p(9, 13, 1, 1) + p(14, 13, 1, 1);
+      } else if (emotion === "sad") {
+        body += p(10, 14, 4, 1, "#84cc16") + p(9, 15, 1, 1, "#84cc16") + p(14, 15, 1, 1, "#84cc16");
+      } else if (emotion === "surprised" || emotion === "absurd") {
+        body += p(11, 14, 2, 2, accent);
+      } else if (emotion === "affectionate" || emotion === "amused") {
+        body += p(10, 14, 4, 2, accent) + p(11, 15, 2, 1, "#365314");
+      } else if (emotion === "angry") {
+        body += p(9, 14, 2, 1) + p(11, 15, 2, 1) + p(13, 14, 2, 1);
+      } else {
+        body += p(10, 14, 4, 1);
+      }
+
+      // Pixel Accessories
+      if (transform !== "subtle") {
+        if (headwear === "crown") body += p(8, 3, 8, 2, "#fbbf24") + p(8, 2, 1, 1, "#fbbf24") + p(11, 2, 2, 1, "#fbbf24") + p(15, 2, 1, 1, "#fbbf24");
+        if (headwear === "beanie") body += p(8, 4, 8, 2, accent) + p(7, 6, 10, 1, "#f8fafc");
+        if (headwear === "beret") body += p(7, 4, 10, 2, accent) + p(11, 3, 2, 1, accent);
+        if (headwear === "antenna") body += p(11, 2, 2, 3, "#f8fafc") + p(11, 1, 2, 1, accent);
+        if (headwear === "halo") body += p(8, 2, 8, 1, accent);
+        if (headwear === "horns") body += p(6, 3, 2, 3, accent) + p(16, 3, 2, 3, accent);
+
+        if (eyewear === "glasses" || eyewear === "halfrim") body += p(7, 10, 4, 1, "#f8fafc") + p(7, 13, 4, 1, "#f8fafc") + p(11, 11, 2, 1, "#f8fafc") + p(13, 10, 4, 1, "#f8fafc") + p(13, 13, 4, 1, "#f8fafc");
+        if (eyewear === "monocle") body += p(13, 10, 4, 1, "#fbbf24") + p(13, 13, 4, 1, "#fbbf24") + p(17, 11, 1, 4, "#fbbf24");
+        if (eyewear === "patch") body += p(13, 11, 4, 3, "#171727") + p(11, 10, 2, 1, accent);
+        if (flair === "orbit") body += p(1, 14, 2, 1, accent) + p(3, 15, 2, 1, accent) + p(20, 11, 2, 1, accent) + p(22, 10, 1, 1, accent);
+        if (eyewear === "shades") body += p(7, 11, 4, 2, "#09090b") + p(11, 11, 2, 1, "#f8fafc") + p(13, 11, 4, 2, "#09090b");
+
+        if (flair === "espresso") body += p(19, 14, 3, 3, "#f8fafc") + p(22, 15, 1, 1, "#f8fafc") + p(20, 12, 1, 1, accent);
+        if (flair === "bowtie") body += p(9, 18, 2, 2, accent) + p(11, 18, 2, 1, "#fff") + p(13, 18, 2, 2, accent);
+        if (flair === "scarf") body += p(7, 18, 10, 2, accent) + p(13, 20, 2, 2, accent);
+        if (flair === "sparkles") body += p(2, 8, 1, 3, accent) + p(1, 9, 3, 1, accent) + p(21, 12, 1, 3, accent) + p(20, 13, 3, 1, accent);
+      }
+
+      if (transform === "full") body += p(3, 4, 2, 2, accent) + p(19, 5, 1, 1, accent) + p(21, 18, 2, 2, accent) + p(1, 19, 1, 1, accent);
+      if (transform === "subtle" && flair !== "none") body += p(20, 6, 2, 2, accent);
+      if (interactionState === "thinking") body += p(20, 4, 1, 1, accent) + p(22, 3, 1, 1, accent);
+      if (interactionState === "listening") body += p(2, 13, 1, 3, accent) + p(21, 13, 1, 3, accent);
+      return `
+        <svg class="figgy-svg state-${interactionState}" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="crispEdges">
+          <g class="figgy-body-anim">
+            ${body}
+            <g class="figgy-eye-blink">${eyes}</g>
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =====================================================================
+       CHARACTER ENGINE 03: AURA (Borderless Oversized Gaze & Ribbon)
+       ===================================================================== */
+    function renderAura(size, cfg) {
+      const { accent, emotion, interactionState, intensity } = cfg;
+      const isSpeak = interactionState === "speaking";
+
+      let eyes = `
+        <ellipse cx="38" cy="50" rx="8.5" ry="12" fill="#f8fafc"/>
+        <ellipse cx="82" cy="50" rx="8.5" ry="12" fill="#f8fafc"/>
+        <circle cx="40" cy="48" r="3" fill="${accent}"/>
+        <circle cx="84" cy="48" r="3" fill="${accent}"/>
+      `;
+
+      if (emotion === "happy" || emotion === "affectionate") {
+        eyes = `
+          <path d="M25 53 Q38 35 51 53" fill="none" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
+          <path d="M69 53 Q82 35 95 53" fill="none" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
+        `;
+      } else if (emotion === "sarcastic") {
+        eyes = `
+          <path d="M26 48 H50 V53 Q50 61 38 61 Q26 61 26 53 Z" fill="#f8fafc"/>
+          <path d="M70 48 H94 V53 Q94 61 82 61 Q70 61 70 53 Z" fill="#f8fafc"/>
+          <circle cx="41" cy="53" r="3" fill="#050608"/>
+          <circle cx="85" cy="53" r="3" fill="#050608"/>
+        `;
+      } else if (emotion === "mischievous") {
+        eyes = `
+          <path d="M25 43 L51 52 L32 60 Z" fill="#f8fafc"/>
+          <path d="M95 43 L69 52 L88 60 Z" fill="#f8fafc"/>
+        `;
+      } else if (emotion === "angry") {
+        eyes = `
+          <line x1="23" y1="36" x2="50" y2="45" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>
+          <line x1="97" y1="36" x2="70" y2="45" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="38" cy="54" rx="7" ry="8" fill="#f8fafc"/>
+          <ellipse cx="82" cy="54" rx="7" ry="8" fill="#f8fafc"/>
+        `;
+      } else if (emotion === "sleepy") {
+        eyes = `
+          <path d="M26 52 Q38 59 50 52" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M70 52 Q82 59 94 52" fill="none" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+        `;
+      } else if (emotion === "confused") {
+        eyes = `
+          <circle cx="38" cy="48" r="11" fill="#f8fafc"/><circle cx="35" cy="50" r="4" fill="#050608"/>
+          <circle cx="82" cy="54" r="6.5" fill="#f8fafc"/><circle cx="84" cy="52" r="2.4" fill="#050608"/>
+        `;
+      } else if (emotion === "absurd") {
+        eyes = `
+          <circle class="spin-slow" cx="38" cy="50" r="11" fill="none" stroke="#f8fafc" stroke-width="3.5" stroke-dasharray="6 3"/>
+          <circle class="spin-slow" cx="82" cy="50" r="11" fill="none" stroke="${accent}" stroke-width="3.5" stroke-dasharray="6 3"/>
+        `;
+      } else if (emotion === "excited" || emotion === "surprised") {
+        const radii = emotion === "excited" ? "12" : "15";
+        eyes = `<ellipse cx="38" cy="50" rx="10" ry="${radii}" fill="#f8fafc"/><ellipse cx="82" cy="50" rx="10" ry="${radii}" fill="#f8fafc"/><path d="M38 45l4 5-4 5-4-5Zm44 0 4 5-4 5-4-5Z" fill="${accent}"/>`;
+      } else if (emotion === "bored" || emotion === "amused" || emotion === "empathetic") {
+        const gaze = { bored: "M25 52h26m18 0h26", amused: "M25 54q13-18 26-1m18 1q12 6 26-3", empathetic: "M25 48q13 18 26 4m18 0q13 14 26-4" };
+        eyes = `<path d="${gaze[emotion]}" fill="none" stroke="#f8fafc" stroke-width="4" stroke-linecap="round"/>`;
+      }
+
+      let ribbon = `<path d="M44 79 Q60 85 76 79" fill="none" stroke="${accent}" stroke-width="3.5" stroke-linecap="round"/>`;
+      if (isSpeak) {
+        ribbon = `<ellipse class="figgy-mouth-speak" cx="60" cy="80" rx="12" ry="6" fill="${accent}"/>`;
+      } else if (emotion === "happy" || emotion === "excited") {
+        ribbon = `<path d="M40 76 Q60 92 80 76" fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>`;
+      } else if (emotion === "sad" || emotion === "empathetic") {
+        ribbon = `<path d="M44 83 Q60 74 76 83" fill="none" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round"/>`;
+      } else if (emotion === "surprised") {
+        ribbon = `<circle cx="60" cy="80" r="6" fill="${accent}"/>`;
+      } else if (emotion === "amused" || emotion === "bored" || emotion === "affectionate") {
+        const curves = { amused: "M40 78Q56 93 80 74Q64 98 40 78Z", bored: "M48 81h24", affectionate: "M44 77Q54 91 60 82Q66 91 76 77" };
+        ribbon = `<path d="${curves[emotion]}" fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>`;
+      }
+
+      const acc = renderAccessoryVector(cfg, { yOffset: -12, eyeY: 50 });
+      return `
+        <svg class="figgy-svg state-${interactionState}" width="${size}" height="${size}" viewBox="0 0 120 120">
+          <g class="figgy-body-anim">
+            <ellipse cx="60" cy="61" rx="${48 + intensity * 7}" ry="35" fill="${accent}" opacity=".13"/>
+            <path d="M7 68Q23 34 48 41T88 41Q107 45 114 64" fill="none" stroke="${accent}" opacity=".32" stroke-width=".8"/>
+            <path d="M10 73Q34 100 60 95T110 70" fill="none" stroke="${accent}" opacity=".25" stroke-width="1.2"/>
+            <ellipse cx="38" cy="52" rx="20" ry="23" fill="${accent}" opacity=".09"/><ellipse cx="82" cy="52" rx="20" ry="23" fill="${accent}" opacity=".09"/>
+            ${getStateOverlay(interactionState, accent)}
+            <g class="figgy-eye-blink">${eyes}</g>
+            ${ribbon}
+            ${acc}
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =====================================================================
+       CHARACTER ENGINE 04: MOCHI (Plump Clay Fig + Reactive Stubby Hands)
+       ===================================================================== */
+    const MOCHI_FACES = {
+      happy:       ["M38 62q7-9 14 0M68 62q7-9 14 0", "M52 70q8 14 16 0Z"],
+      excited:     ["M45 53v14m-7-7h14m23-7v14m-7-7h14", "M49 70q11 21 22 0Z"],
+      curious:     ["", "M55 73q5 2 10-1", "M70 49q5-4 11-1"],
+      confused:    ["M39 62q6-6 12 0m17-2 13 3", "M53 73q4-5 8 0t7 0", "M39 52q6-4 11-2m19 2 11 4"],
+      sarcastic:   ["M37 59h16m15 1h14", "M53 73q8 4 15-4", "M70 53q6-5 12-2"],
+      mischievous: ["M37 55l15 8m30-8-15 8", "M51 72q11 14 20-5Z"],
+      angry:       ["M37 54l16 9m30-9-16 9", "M52 77l4-5 4 4 4-4 4 5"],
+      empathetic:  ["M38 61q7 6 14-1m16 0q7 7 14 1", "M54 73q6 3 12 0", "M39 54l12-5m18 0 12 5"],
+      sad:         ["M38 60q6 8 13 3m18 0q7 5 13-3", "M53 76q7-8 14 0", "M37 56l13-6m20 0 13 6"],
+      sleepy:      ["M38 60q7 8 14 0m16 0q7 8 14 0", "M57 72a3 2.7 0 1 0 6 0 3 2.7 0 1 0-6 0Z"],
+      surprised:   ["", "M54 74a6 7 0 1 0 12 0 6 7 0 1 0-12 0Z", "M39 50q6-4 12 0m18 0q6-4 12 0"],
+      affectionate:["M40 57q3-5 6 0 3-5 6 0 3 4-6 10-9-6-6-10Zm28 0q3-5 6 0 3-5 6 0 3 4-6 10-9-6-6-10Z", "M53 72q7 8 14 0"],
+      bored:       ["M37 61h16m14 0h16", "M53 74h14"],
+      amused:      ["M39 64q6-10 13-2m16-1q7-8 14 1", "M52 71q9 17 18-3Z"],
+      absurd:      ["M38 54l14 12m0-12L38 66m31-6a7 7 0 1 0 14 0 7 7 0 1 0-14 0Z", "M52 72q10 5 17-3l-2 10q-3 7-8 2l-3-6Z"]
+    };
+    let svgId = 0;
+    function renderMochi(size, cfg) {
+      const { accent, emotion, interactionState, intensity, transform } = cfg;
+      const name = 'mochi-' + ++svgId;
+      const [eyes, mouth, brows] = MOCHI_FACES[emotion];
+      const heart = emotion === "affectionate";
+      const orb = (x, y, r, height = r * 1.2) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${height}" fill="url(#${name}-ink)" stroke="none"/><ellipse cx="${x - r * .31}" cy="${y - height * .36}" rx="${r * .29}" ry="${r * .27}" fill="#fff6e8" stroke="none"/>`;
+      const openEyes = emotion === "surprised" ? orb(45, 60, 6) + orb(75, 60, 6) : orb(45, 60, 5.7) + orb(75, 60, 4.7);
+      const silhouette = "M59 21C70 20 77 29 85 38c10 11 20 21 21 38 1 18-12 25-32 26l-26 1c-22-1-34-11-34-25 0-18 10-28 20-39 9-10 15-17 25-18Z";
+      const lift = ["excited", "amused", "surprised"].includes(emotion) ? -9 : 0;
+      const stretch = (intensity - .57) * 6;
+      return `
+        <svg class="figgy-svg state-${interactionState}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+          <defs>
+            <radialGradient id="${name}-clay" cx=".32" cy=".22" r=".86">
+              <stop stop-color="#fff4d7"/><stop offset=".31" stop-color="#ffcca7"/><stop offset=".63" stop-color="#ff9b77"/><stop offset=".90" stop-color="#e96559"/><stop offset="1" stop-color="#b83951"/>
+            </radialGradient>
+            <linearGradient id="${name}-arm" x2=".78" y2="1"><stop stop-color="#ffd5a9"/><stop offset=".52" stop-color="#f98d6e"/><stop offset="1" stop-color="#a93552"/></linearGradient>
+            <linearGradient id="${name}-leaf" x2=".65" y2="1"><stop stop-color="#ecffab"/><stop offset=".52" stop-color="#9bcb51"/><stop offset="1" stop-color="#4c6d42"/></linearGradient>
+            <radialGradient id="${name}-ink" cx=".34" cy=".25" r=".78"><stop stop-color="#55314a"/><stop offset=".8" stop-color="#261929"/><stop offset="1" stop-color="#120e1e"/></radialGradient>
+            <radialGradient id="${name}-blush"><stop stop-color="#e84b68"/><stop offset="1" stop-color="#ed665d" stop-opacity="0"/></radialGradient>
+            <linearGradient id="${name}-shine" x2="1" y2="1"><stop stop-color="#fff9df" stop-opacity=".92"/><stop offset="1" stop-color="#fff9df" stop-opacity="0"/></linearGradient>
+            <clipPath id="${name}-clip"><path d="${silhouette}"/></clipPath>
+          </defs>
+          <g class="figgy-body-anim">
+            <ellipse cx="39" cy="99" rx="12" ry="7" fill="url(#${name}-arm)"/>
+            <ellipse cx="79" cy="99" rx="12" ry="7" fill="url(#${name}-arm)"/>
+            <g transform="translate(0,${lift})"><ellipse cx="17.5" cy="75" rx="8.5" ry="13" transform="rotate(27 17.5 75)" fill="url(#${name}-arm)"/><ellipse cx="103" cy="76" rx="8.5" ry="13" transform="rotate(-27 103 76)" fill="url(#${name}-arm)"/></g>
+            <path d="${silhouette}" fill="url(#${name}-clay)" stroke="#f1aca6" stroke-width=".35"/>
+            <g clip-path="url(#${name}-clip)">
+              <path d="M-1 89Q50 120 121 79" fill="none" stroke="#ff9a99" stroke-width="5" opacity=".45"/>
+              <path d="M38 37q13-17 28-12" fill="none" stroke="url(#${name}-shine)" stroke-width="5" stroke-linecap="round"/>
+              <ellipse cx="33" cy="69" rx="13" ry="9.5" fill="url(#${name}-blush)" opacity="${.43 + intensity * .50}"/>
+              <ellipse cx="86" cy="69" rx="13" ry="9.5" fill="url(#${name}-blush)" opacity="${.43 + intensity * .50}"/>
+              <path d="M30 69l1-1.3m4 2 1-1.2m47 .4 1-1.3m4 2 1-1.3" fill="none" stroke="#b34e52" stroke-width=".85" opacity=".54" stroke-linecap="round"/>
+              ${transform === "full" ? `<path d="M13 84Q57 103 107 81L108 107H14Z" fill="${accent}" opacity=".49"/><path d="M13 84Q57 103 107 81" fill="none" stroke="${accent}" stroke-width="2.5"/>` : ""}
+            </g>
+            <path d="M58 22c1-8 6-12 14-14 3 9-2 15-14 16Z" fill="url(#${name}-leaf)"/><path d="M59 22 69 12" stroke="#537750" stroke-width=".75"/>
+            ${interactionState === "thinking" || interactionState === "listening" ? getStateOverlay(interactionState, accent) : ""}
+            <g fill="none" stroke="#311b2b" stroke-linecap="round" stroke-linejoin="round">
+              ${brows ? `<path d="${brows}" stroke-width="1.65" opacity=".83"/>` : ""}
+              <g class="figgy-eye-blink" stroke-width="${2.55 + intensity * .85}">${eyes ? `<path d="${eyes}" fill="${heart ? '#cf2a60' : 'none'}"/>` : openEyes}</g>
+              <g transform="translate(0 ${-stretch * .35}) translate(60 72) scale(1 ${1 + stretch * .18}) translate(-60 -72)">
+                ${interactionState === "speaking" ? '<ellipse class="figgy-mouth-speak" cx="60" cy="73" rx="7" ry="5" fill="#371d35" stroke-width="1.6"/>' : `<path d="${mouth}" fill="${mouth.endsWith('Z') ? '#401e36' : 'none'}" stroke-width="2.3"/>`}
+              </g>
+            </g>
+            ${renderAccessoryVector(cfg, { yOffset: -12, ink: "#3d2541", dark: "#4f2643", eyeY: 60 })}
+          </g>
+        </svg>`;
+    }
+
+
+    /* =====================================================================
+       CHARACTER ENGINE 05: NOCTURNE (Cut-Paper Crescent Theatre Mask)
+       ===================================================================== */
+    function renderNocturne(size, cfg) {
+      const { accent, emotion, interactionState } = cfg;
+      const isSpeak = interactionState === "speaking";
+      const full = "M36 59 45 53 53 59 45 64Z";
+      const eyeShapes = {
+        happy: ["M36 61 45 51 53 60 45 56Z", "M67 60 75 51 84 60 75 56Z"],
+        excited: ["M37 58 45 50 53 58 45 66Z", "M67 58 75 50 83 58 75 66Z"],
+        curious: [full, "M68 56 76 50 85 56 76 62Z", 2.1, 2.7],
+        confused: ["M36 55 45 48 53 55 44 64Z", "M70 62 76 58 82 62 76 65Z", 2, 1.3],
+        sarcastic: ["M37 55H53L44 63Z", "M68 52 84 57 74 62Z"],
+        mischievous: ["M35 54 53 59 43 65Z", "M86 53 67 59 78 64Z"],
+        angry: ["M36 50 54 60 41 64Z", "M85 50 66 60 79 64Z"],
+        empathetic: ["M36 61 45 55 52 56 46 64Z", "M68 56 76 55 83 61 75 64Z"],
+        sad: ["M36 61 44 57 53 53 45 65Z", "M67 53 76 57 84 61 75 65Z"],
+        sleepy: ["M36 58 45 61 53 58 45 65Z", "M67 58 75 61 84 58 75 65Z"],
+        surprised: ["M37 59 45 48 53 59 45 68Z", "M67 59 75 48 83 59 75 68Z", 3, 3],
+        affectionate: ["M37 57 41 53 45 56 49 53 53 57 45 66Z", "M67 57 71 53 75 56 79 53 83 57 75 66Z"],
+        bored: ["M37 57H53V60H37Z", "M67 57H83V60H67Z"],
+        amused: ["M36 61 45 51 53 60 45 56Z", "M68 60 76 58 84 53 79 62Z"],
+        absurd: ["M34 58 45 51 55 63 42 66Z", "M70 54 75 45 86 52 81 61Z", 3.2, 3.8]
+      };
+      const [left, right, pupilLeft, pupilRight] = eyeShapes[emotion];
+      const eyes = `<path d="${left}" fill="#f6efe2"/><path d="${right}" fill="${["affectionate", "angry", "mischievous"].includes(emotion) ? accent : "#f6efe2"}"/>${pupilLeft ? `<circle cx="45" cy="58" r="${pupilLeft}" fill="#2d162c"/><circle cx="76" cy="56.5" r="${pupilRight}" fill="#2d162c"/>` : ""}`;
+      const mouthPaths = {
+        happy: "M50 74 61 81 71 74", excited: "M50 72 70 72 60 86Z",
+        confused: "M51 77 57 73 62 77 69 74", sarcastic: "M51 77 61 77 70 72",
+        mischievous: "M50 76 63 80 72 70Z", angry: "M50 78 56 72 65 72 71 78",
+        empathetic: "M52 76 60 78 68 76", sad: "M50 80 60 73 70 80",
+        sleepy: "M58 74 63 74 64 79 57 79Z", surprised: "M60 69 66 77 60 84 54 77Z",
+        affectionate: "M50 74 56 78 60 76 64 78 70 74",
+        bored: "M52 77 68 77", amused: "M50 74 71 72 64 83Z", absurd: "M49 79 61 71 71 75 58 85Z"
+      };
+      const mouth = isSpeak
+        ? `<path class="figgy-mouth-speak" d="M52 76 60 71 68 76 60 82Z" fill="${accent}"/>`
+        : `<path d="${mouthPaths[emotion] ?? "M52 76 60 74 68 76"}" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+      const acc = renderAccessoryVector(cfg, { yOffset: -4, ink: "#f6efe2", dark: "#171311", eyeY: 59 });
+      return `
+        <svg class="figgy-svg state-${interactionState}" width="${size}" height="${size}" viewBox="0 0 120 120">
+          <g class="figgy-body-anim">
+            <path d="M68 12C45 13 34 36 39 60q7 26 44 31C75 111 39 114 22 92 1 64 15 27 42 16q15-6 26-4Z" fill="#c88a58" stroke="#eec591" stroke-width="1.2"/>
+            <path d="M51 18C21 43 26 83 59 100Q33 104 21 83 5 54 31 25Z" fill="#f0c28b" opacity=".68"/>
+            <path d="M35 48 66 29 101 42 100 73 77 100 47 89 30 68Z" fill="#3b1530" stroke="#e0a96b" stroke-width="1.3"/>
+            <path d="m66 29 17 24 18-11M83 53l17 20-23 27L66 72 35 48m31 24L47 89" fill="#5c2440" stroke="#dda86b" stroke-opacity=".4" stroke-width=".74"/>
+            <path d="m77 100 6-47 17 20Z" fill="#2b1730" opacity=".72"/>
+            <path d="M104 19v14m-7-7h14m-7 65v10m-5-5h10" stroke="${accent}" stroke-width="1.2" opacity=".68"/>
+            <polygon points="60,36 63,42 60,48 57,42" fill="#b48a4e"/>
+            ${getStateOverlay(interactionState, accent)}
+            <g class="figgy-eye-blink">${eyes}</g>
+            ${mouth}
+            ${acc}
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =====================================================================
+       CHARACTER ENGINE 06: VECTRA (Twin Optical Irises + Harmonic Wave)
+       ===================================================================== */
+    function renderVectra(size, cfg) {
+      const { accent, emotion, interactionState, intensity } = cfg;
+      // Radius, vertical aperture, phase offset, and waveform amplitude.
+      const moods = {
+        happy: [5, 1.04, 15, 4], excited: [7, 1.22, 72, 8], curious: [4.5, 1, 36, 2.5],
+        confused: [3.8, .75, 105, 3], sarcastic: [3, .54, 40, 1.8], mischievous: [4.6, .73, 63, 5],
+        angry: [2.6, .59, 138, 7], empathetic: [5.1, .88, 0, 1.4], sad: [3.9, .61, 172, -3],
+        sleepy: [1.2, .21, 0, .75], surprised: [6.9, 1.3, 0, 9], affectionate: [5.9, 1.08, 21, 5],
+        bored: [2.1, .38, 81, .3], amused: [5.4, .85, 107, 6], absurd: [6, .95, 161, 11]
+      };
+      const [radius, aperture, phase, wave] = moods[emotion];
+      const asymmetric = ["curious", "confused", "sarcastic", "absurd"].includes(emotion);
+      const lens = (x, phaseOffset, ratio) => `
+        <g transform="translate(${x} 58) scale(1 ${aperture * ratio})">
+          <circle class="${emotion === "absurd" ? "spin-slow" : ""}" r="11" fill="none" stroke="${accent}" stroke-width="2.2" stroke-dasharray="11 6" stroke-dashoffset="${phaseOffset}"/>
+          <circle r="${radius * ratio}" fill="#e2f1ff"/>
+          <circle r="${radius * ratio * .44}" fill="#173b56"/>
+        </g>`;
+      const irises = lens(43, phase, 1) + lens(77, -phase, asymmetric ? .75 : 1);
+      const waveAmp = interactionState === "speaking" ? 8 : wave * (.65 + intensity * .55);
+      const wavePath = emotion === "angry" && interactionState !== "speaking"
+        ? "M38 78h8l4-7 5 14 6-16 5 12 5-3h11"
+        : `M38 78Q46 ${78 - waveAmp} 54 78T70 78T82 78`;
+
+      const acc = renderAccessoryVector(cfg, { yOffset: -8, ink: "#e2f1ff", dark: "#081018", eyeY: 58 });
+      return `
+        <svg class="figgy-svg state-${interactionState}" width="${size}" height="${size}" viewBox="0 0 120 120">
+          <g class="figgy-body-anim">
+            <ellipse cx="60" cy="59" rx="54" ry="31" transform="rotate(-31 60 59)" fill="none" stroke="${accent}" stroke-width=".8" opacity=".45"/>
+            <circle cx="60" cy="60" r="${44 + intensity * 6}" fill="none" stroke="${accent}" stroke-width="1.1" opacity=".47" stroke-dasharray="36 10 5 14"/>
+            <circle cx="60" cy="60" r="41" fill="#172c4d" fill-opacity=".54" stroke="${accent}" stroke-opacity=".34"/>
+            <path d="M19 62h11m60 0h11M43 40v5m34-5v5m-34 29v5m34-5v5" fill="none" stroke="${accent}" stroke-opacity=".51"/>
+            <circle cx="43" cy="58" r="15" fill="#173b56" stroke="${accent}" stroke-opacity=".45"/><circle cx="77" cy="58" r="15" fill="#173b56" stroke="${accent}" stroke-opacity=".45"/>
+            <circle cx="98" cy="36" r="2.7" fill="${accent}"/><circle cx="23" cy="81" r="1.9" fill="${accent}"/>
+            ${getStateOverlay(interactionState, accent)}
+            <g class="figgy-eye-blink">${irises}</g>
+            <path class="${interactionState === 'speaking' ? 'figgy-mouth-speak' : ''}" d="${wavePath}" fill="none" stroke="${accent}" stroke-width="2.8" stroke-linecap="round"/>
+            ${acc}
+          </g>
+        </svg>
+      `;
+    }
+
+    const EYE_MOODS = {
+      happy: ["arc", "arc", 0, 0],
+      excited: ["wide", "bright", 0, -1],
+      curious: ["tall", "oval", 1, -1],
+      confused: ["tall", "low", -2, 0],
+      sarcastic: ["low", "dash", 2, 0],
+      mischievous: ["wing", "oval", 2, -1],
+      angry: ["inward", "inward", 0, 1],
+      empathetic: ["outward", "oval", 0, 1],
+      sad: ["outward", "outward", 0, 2],
+      sleepy: ["doze", "doze", 0, 2],
+      surprised: ["wide", "wide", 0, -1],
+      affectionate: ["soft", "soft", 0, 1],
+      bored: ["dash", "dash", 2, 1],
+      amused: ["arc", "wink", -1, 0],
+      absurd: ["cross", "wide", -1, -1]
+    };
+    const EYE_PATTERNS = {
+      tall:    ["0110", "1111", "1111", "1111", "1111", "0110"],
+      oval:    ["0110", "1111", "1111", "1111", "0110"],
+      wide:    ["01110", "11111", "11111", "11111", "01110"],
+      arc:     ["01110", "11011", "10001"],
+      bright:  ["00100", "01110", "11111", "01110", "00100"],
+      low:     ["11111", "01110", "01110"],
+      dash:    ["11111"],
+      wing:    ["11000", "01110", "00111"],
+      inward:  ["10000", "11100", "11111", "01110"],
+      outward: ["00010", "00111", "11111", "01110"],
+      doze:    ["10001", "01110"],
+      soft:    ["01110", "11111", "11111", "01010"],
+      wink:    ["01111", "11000"],
+      cross:   ["10001", "01010", "00100", "01010", "10001"]
+    };
+    const SMOOTH_EYES = {
+      tall: '<rect x="-6" y="-12" width="12" height="24" rx="6"/>',
+      oval: '<ellipse rx="6.5" ry="9"/>',
+      wide: '<ellipse rx="9" ry="10"/>',
+      arc: '<path d="M-7 3Q0-12 7 3" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/>',
+      bright: '<rect x="-7" y="-7" width="14" height="14" rx="4" transform="rotate(45)"/>',
+      low: '<path d="M-8-2Q0-5 8-2Q8 6 0 6T-8-2Z"/>',
+      dash: '<rect x="-8" y="-2" width="16" height="4" rx="2"/>',
+      wing: '<path d="M-8-4Q1-6 8 2Q2 8-4 4Q-9 1-8-4Z"/>',
+      inward: '<rect x="-8" y="-4" width="16" height="9" rx="4.5" transform="rotate(24)"/>',
+      outward: '<rect x="-7" y="-4" width="14" height="9" rx="4.5" transform="rotate(-23)"/>',
+      doze: '<path d="M-6-1Q0 6 6-1" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
+      soft: '<path d="M-8-1Q0-8 8-1Q6 6 0 6T-8-1Z"/>',
+      wink: '<path d="M-6 2Q1-4 7 0" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
+      cross: '<path d="M-5-5 5 5m0-10L-5 5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>'
+    };
+    const FACE_PALETTES = {
+      bit: { original: "#d2ff87", lagoon: "#84fbeb", iris: "#e6bdff", ember: "#ffc98d", ink: "#ecf4ee" },
+      loop: { original: "#ff8b57", lagoon: "#63d8c1", iris: "#b697ef", ember: "#ffb850", ink: "#6983b4" }
+    };
+
+    function eyePose(cfg) {
+      let [left, right, x, y] = EYE_MOODS[cfg.emotion];
+      const rest = cfg.emotion === "curious";
+      if (rest && cfg.eyeShape !== "original" && cfg.eyeShape) left = right = cfg.eyeShape;
+      if (rest && cfg.interactionState === "listening") { left = right = "tall"; x = 0; y = -1; }
+      if (cfg.interactionState === "thinking") { x = 2; y = -2; }
+      return [left, right, x, y];
+    }
+
+    function pixelEye(type, cx, cy, mirror = false) {
+      const rows = EYE_PATTERNS[type];
+      return rows.flatMap((row, ry) => [...row].flatMap((cell, rx) => {
+        if (cell !== "1") return [];
+        const column = mirror ? row.length - 1 - rx : rx;
+        return [[cx - Math.floor(row.length / 2) + column, cy - Math.floor(rows.length / 2) + ry]];
+      }));
+    }
+
+    function pixelEyes(cfg, offsetX = 0, offsetY = 0, closed = false) {
+      const [left, right, x, y] = eyePose(cfg);
+      const beat = cfg.interactionState === "speaking" && left === "dash" ? "low" : left;
+      const cy = 16 + Math.sign(y) + offsetY;
+      return [
+        ...pixelEye(closed ? "dash" : beat, 11 + Math.sign(x) + offsetX, cy),
+        ...pixelEye(closed ? "dash" : right, 21 + Math.sign(x) + offsetX, cy, true)
+      ];
+    }
+
+    function renderBit(size, cfg) {
+      const id = "bit-" + ++svgId;
+      const hull = "M8 3H24V5H27V8H29V11H30V22H28V25H25V28H7V26H4V23H2V11H3V8H5V5H8Z";
+      const screen = "M8 7H24V9H26V11H27V22H25V24H7V22H5V11H6V9H8Z";
+      const paint = (closed = false) => pixelEyes(cfg, 0, 0, closed).map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1"/>`).join("");
+      return `<svg class="figgy-svg bit-art state-${cfg.interactionState}" width="${size}" height="${size}" viewBox="0 0 32 32" style="--eye-glow:${cfg.accent}" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="${id}-hull" x2=".7" y2="1"><stop stop-color="#778e77"/><stop offset=".48" stop-color="#4b6356"/><stop offset="1" stop-color="#1c2d25"/></linearGradient>
+          <pattern id="${id}-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#93b99d" stroke-opacity=".43" stroke-width=".12"/></pattern>
+        </defs>
+        <g class="figgy-body-anim" shape-rendering="crispEdges">
+          <path d="${hull}" transform="translate(0 1)" fill="#080f0e"/>
+          <path d="${hull}" fill="url(#${id}-hull)"/>
+          <path d="M8 3H24V4H8ZM5 5H8V6H5ZM3 8H5V9H3ZM2 11H3V22H2Z" fill="#99af85"/>
+          <path d="M8 25H24V26H8ZM26 24H27V25H26ZM28 11H29V21H28Z" fill="#a5bd92" opacity=".20"/>
+          <path d="${screen}" fill="#0e1c19"/>
+          <path d="${screen}" fill="url(#${id}-grid)"/>
+          <g class="figgy-eye-blink" fill="${cfg.accent}" opacity="${.78 + cfg.intensity * .22}">
+            <g data-open-eyes>${paint()}</g><g data-closed-eyes>${paint(true)}</g>
+          </g>
+        </g>
+      </svg>`;
+    }
+
+    function renderLoop(size, cfg) {
+      const id = "loop-" + ++svgId;
+      const [left, right, x, y] = eyePose(cfg);
+      const core = "M59 9C76 6 94 15 103 29C111 41 113 57 107 73C101 91 89 104 70 109C52 114 30 108 18 94C5 80 6 61 11 45C17 25 36 13 59 9Z";
+      const amplitude = .75 + cfg.intensity * .35;
+      return `<svg class="figgy-svg loop-art state-${cfg.interactionState}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id="${id}-color" cx=".29" cy=".16" r=".92">
+            <stop stop-color="#fff4d4" stop-opacity=".44"/>
+            <stop stop-color="${cfg.accent}" offset=".50"/><stop stop-color="#59344c" offset="1"/>
+          </radialGradient>
+          <linearGradient id="${id}-rim" x2=".85" y2="1">
+            <stop stop-color="#fff3d2" stop-opacity=".82"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#ffc1ba" stop-opacity=".58"/>
+          </linearGradient>
+        </defs>
+        <g class="figgy-body-anim">
+          <path d="${core}" fill="${cfg.accent}"/>
+          <path d="${core}" fill="url(#${id}-color)" stroke="url(#${id}-rim)" stroke-width="1"/>
+          <g class="figgy-eye-blink" color="#211627" fill="currentColor">
+            <g class="open-eyes">
+              <g transform="translate(${44 + x * 2} ${57 + y * 2}) scale(${amplitude})">${SMOOTH_EYES[left]}</g>
+              <g transform="translate(${74 + x * 2} ${57 + y * 2}) scale(${-amplitude} ${amplitude})">${SMOOTH_EYES[right]}</g>
+            </g>
+          </g>
+        </g>
+      </svg>`;
+    }
+
+    const ENGINES = { bit: renderBit, loop: renderLoop, mochi: renderMochi, oblique: renderOblique, figlet: renderFiglet, aura: renderAura, nocturne: renderNocturne, vectra: renderVectra };
+    function renderCharacter(concept, size, cfg) {
+      return ENGINES[concept](size, cfg);
+    }
+
+    const DESIGNS = {
+      bit: {
+        name: "Bit", scene: "#0e231c", glow: "#35553a", ink: "#e3fdcb", accent: FACE_PALETTES.bit.original,
+        category: "Pixel face", line: "A stepped little face with two eyes drawn on a 32 × 32 grid.",
+        face: "The eyes snap between cells. Squints, winks, and one-pixel shifts carry the expression.",
+        app: "A compact display with phosphor-bright eyes and simple, legible controls.",
+        device: "A square pixel display set into a matte, graphite-green shell.",
+        tradeoff: "Bit stays readable on a tiny display. Its stepped motion gives even a small glance a clear beat."
+      },
+      loop: {
+        name: "Loop", scene: "#372042", glow: "#793d64", ink: "#fff2e9", accent: FACE_PALETTES.loop.original,
+        category: "Soft circle", line: "A softly curved character whose eyes do all the talking.",
+        face: "The silhouette is slightly uneven. The eyes slide smoothly, with independently shaped lids and winks.",
+        app: "A close-up portrait that leaves room for the face to move and breathe.",
+        device: "A rounded ceramic shell with a circular display and a softened edge.",
+        tradeoff: "Loop feels warmer and more tactile. Its smooth gaze and subtle changes in shape come through best on a higher-resolution display."
+      },
+      mochi: {
+        scene: "#3423c5", glow: "#644cfa", ink: "#fff2e6", accent: "#ffb08a",
+        category: "Soft sculpture", line: "A little clay creature with a lot on its face.",
+        face: "An apricot fig with a single leaf, asymmetric eyes, and stubby hands that lift in surprise.",
+        app: "A soft, close-up stage beside the conversation. On mobile, the face sits above a compact thread.",
+        device: "Glazed ceramic shell, silicone feet, and a dark display set into the dome.",
+        tradeoff: "The body adds warmth and comic timing. The display needs a simplified face to keep that warmth at low resolution."
+      },
+      oblique: {
+        scene: "#102d3b", glow: "#267c8e", ink: "#d9fcff", accent: "#86f4ed",
+        category: "Kinetic instrument", line: "A precision visor with a surprisingly expressive side.",
+        face: "An uneven pair of lenses and a waveform mouth. The smaller eye reads like a meter.",
+        app: "Conversation on the left, live readout on the right. A compact mobile deck makes room for the controls.",
+        device: "A machined aluminum wedge with a tilted screen and a side control.",
+        tradeoff: "Asymmetry gives Figgy a strong silhouette. The device can feel more like an instrument than a pet."
+      },
+      figlet: {
+        scene: "#223b25", glow: "#547b37", ink: "#e6ffc3", accent: "#b7fa75",
+        category: "Pocket sprite", line: "A tiny hooded fig with a big pixel vocabulary.",
+        face: "A 24 × 24 sprite. Pixel clusters shift, disappear, and reform with a single move.",
+        app: "A handheld game menu with monochrome buttons and a compact conversation log.",
+        device: "Translucent moss plastic, a square display, and a tactile cross button.",
+        tradeoff: "The sprite keeps its identity on the cheapest display. Small movements have to do the emotional work."
+      },
+      aura: {
+        scene: "#201340", glow: "#6c3da8", ink: "#f1e9ff", accent: "#e0b0ff",
+        category: "Ambient gaze", line: "A face that inhabits the glass from edge to edge.",
+        face: "Floating eyes with no enclosing head. The ribbon changes from a smile to a resonant shape.",
+        app: "A wide, borderless face above the conversation on both desktop and mobile.",
+        device: "A smoked-glass sphere with a full-face circular display.",
+        tradeoff: "The gaze reads from across a room. Without a body, the eye and ribbon geometry have to carry the identity."
+      },
+      nocturne: {
+        scene: "#3d1629", glow: "#844057", ink: "#ffebb8", accent: "#ffbc78",
+        category: "Cut-paper theatre", line: "A moonlit mask with a taste for the dramatic.",
+        face: "A gilded crescent and a layered mask. Almond eyes and angular folds set a theatrical tempo.",
+        app: "A framed portrait beside a conversation laid out like a dialogue in a play.",
+        device: "A dark arch with a brushed-brass surround, like a small theatre proscenium.",
+        tradeoff: "A distinctive mood for storytelling. Restrained transitions help keep ordinary exchanges from feeling too theatrical."
+      },
+      vectra: {
+        scene: "#102b46", glow: "#245c87", ink: "#e0fbff", accent: "#85dbff",
+        category: "Bio-synthetic optics", line: "Two living apertures orbit a voice signal.",
+        face: "No head and no fixed mouth. The irises change aperture while a harmonic trace takes the role of speech.",
+        app: "A telemetry panel organized around the character's gaze and a live waveform.",
+        device: "A low titanium dock with a wide screen, suited to sparse, luminous graphics.",
+        tradeoff: "A distinctive non-human presence. Larger pupil changes are needed when the face gets small."
+      }
+    };
+    const FEATURED = ["bit", "loop"];
+    const LEGACY = ["mochi", "oblique", "figlet", "aura", "nocturne", "vectra"];
+    const isEyesOnly = id => FEATURED.includes(id);
+    const title = id => DESIGNS[id].name ?? (id[0].toUpperCase() + id.slice(1));
+    const SCREENS = [
+      ["stage", "Talk", "face"], ["persona", "Styles", "spark"], ["history", "History", "history"],
+      ["memory", "Memory", "bookmark"], ["device", "Settings", "gear"]
+    ];
+    const VIEWS = [["character", "Character", "face"], ["mobile", "Mobile", "phone"], ["desktop", "Desktop", "desktop"], ["hardware", "Device", "device"]];
+    const PANELS = [["expression", "Expression"], ["personality", "Personality"], ["wardrobe", "Look"]];
+    const GAZES = [["left", "Left", -1, 0], ["center", "Center", 0, 0], ["right", "Right", 1, 0], ["up", "Up", 0, -1], ["down", "Down", 0, 1]];
+    const ICONS = {
+      face: '<path d="M12 5c2.1 0 3.6 2.6 5.1 4.2 1.6 1.7 2.4 3.2 2.4 5.3 0 3.5-3 5.3-7.5 5.3s-7.5-1.8-7.5-5.3c0-2.1.8-3.6 2.4-5.3C8.4 7.6 9.9 5 12 5Zm0 0 2-2m-5.2 10v.6m6.4-.6v.6"/>',
+      compare: '<rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/>',
+      phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+      desktop: '<rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M12 17v4m-4 0h8"/>',
+      device: '<rect x="4" y="5" width="16" height="14" rx="5"/><path d="M9 10v2m6-2v2m-4 3h2"/>',
+      spark: '<path d="m11 3 2.1 5.9L19 11l-5.9 2.1L11 19l-2.1-5.9L3 11l5.9-2.1L11 3ZM19 14v6m-3-3h6"/>',
+      reset: '<path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/>',
+      eye: '<path d="M2.8 12s3.4-5.1 9.2-5.1 9.2 5.1 9.2 5.1-3.4 5.1-9.2 5.1S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.1"/>',
+      mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6"/>',
+      stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+      history: '<path d="M5 8a8 8 0 1 1-1 7m1-7V3m0 5h5m2 0v5l3 2"/>',
+      bookmark: '<path d="M6 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4-6 4Z"/>',
+      gear: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3m0 13v3m9.5-9.5h-3m-13 0h-3m2.8-6.7 2.1 2.1m9.2 9.2 2.1 2.1m0-13.4-2.1 2.1m-9.2 9.2-2.1 2.1"/>',
+      close: '<path d="m6 6 12 12M6 18 18 6"/>',
+      grid: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h16M12 4v16"/>'
+    };
+    const byId = id => document.getElementById(id);
+    const read = (list, id) => list.find(item => item.id === id);
+    const showIcon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+    const sceneStyle = id => {
+      const { scene, glow, ink } = DESIGNS[id];
+      return `--scene:${scene};--scene-glow:${glow};--scene-ink:${ink}`;
+    };
+    const initialLook = {
+      persona: "", emotion: "curious", transform: "balanced", headwear: "none",
+      eyewear: "none", flair: "none", palette: "original", eyeShape: "original", gaze: "center", intensity: .65, interactionState: "idle"
+    };
+    Object.assign(state, initialLook, {
+      concept: "bit", view: "character", panel: "expression", gallery: "", appScreen: "stage",
+      paired: true, lowRes: false, motion: true, voice: false, saveMemory: true,
+      draft: "", showExample: true, memoryDraft: "", memory: ["I prefer winding down with music.", "Ask before saving something personal."],
+      threads: [], activeThread: null
+    });
+    let turnTimers = [];
+    let turnActive = false;
+    let blinkTimer;
+    let threadNumber = 0;
+    let pointerGaze = null;
+    let eyesClosed = false;
+
+    function currentLook(id = state.concept, overrides = {}) {
+      const palette = state.palette === "original" ? null : FACE_PALETTES[id]?.[state.palette];
+      return { ...state, accent: palette ?? read(PERSONAS, state.persona)?.accent ?? DESIGNS[id].accent, ...overrides };
+    }
+
+    function emotionIcon(id) {
+      const [eyes, mouth] = MOCHI_FACES[id];
+      return `<svg class="icon" viewBox="31 47 58 38" stroke="currentColor" fill="none" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${eyes || 'M45 56v8m30-8v8'}"/><path d="${mouth}"/></svg>`;
+    }
+
+    function segmentMarkup(items, key, selected) {
+      return items.map(([id, label, icon]) => `<button type="button" data-${key}="${id}" aria-pressed="${id === selected}">${icon ? showIcon(icon) : ""}${label}</button>`).join("");
+    }
+
+    function optionList(items, selected) {
+      return items.map(({ id, label }) => `<option value="${id}"${id === selected ? " selected" : ""}>${label}</option>`).join("");
+    }
+
+    function initialize() {
+      const conceptButton = (id, featured) => `
+        <button class="concept-button" type="button" data-concept="${id}" aria-pressed="false">
+          <span class="concept-picture" style="${sceneStyle(id)}">${renderCharacter(id, 83, { ...initialLook, accent: DESIGNS[id].accent })}</span>
+          ${featured ? `<span class="concept-choice"><strong>${title(id)}</strong><small>${DESIGNS[id].category}</small></span>` : `<strong>${title(id)}</strong>`}
+        </button>`;
+      byId("concepts").innerHTML = FEATURED.map(id => conceptButton(id, true)).join("");
+      byId("archive-concepts").innerHTML = LEGACY.map(id => conceptButton(id, false)).join("");
+      byId("view-controls").innerHTML = segmentMarkup(VIEWS, "view", state.view);
+      byId("inspector-tabs").innerHTML = segmentMarkup(PANELS, "panel", state.panel);
+      byId("gaze").innerHTML = GAZES.map(([id, label]) => `<button class="chip" type="button" data-gaze="${id}" aria-pressed="false">${label}</button>`).join("");
+      byId("personas").innerHTML = [{ id: "", name: "Original Figgy", trait: "The character in its original form", accent: "#ddd7ff" }, ...PERSONAS].map(p => `
+        <button class="persona-option" type="button" data-persona="${p.id}" aria-pressed="false">
+          <span class="persona-color" style="--persona:${p.accent}"></span>
+          <span><strong>${p.name}</strong><small>${p.trait}</small></span>
+        </button>`).join("");
+      byId("states").innerHTML = STATES.map(s => `<button class="chip" type="button" data-state="${s.id}" aria-pressed="false">${s.label}</button>`).join("");
+      byId("wardrobe").innerHTML = '<div id="face-options" class="wardrobe-form"></div><div id="costume-options" class="wardrobe-form"></div>';
+      byId("costume-options").innerHTML = [
+        ["transform", "Transformation", TRANSFORMS], ["headwear", "Headwear", HEADWEAR],
+        ["eyewear", "Eyewear", EYEWEAR], ["flair", "Prop or effect", FLAIR]
+      ].map(([key, label, items]) => `<label>${label}<select data-wardrobe="${key}">${optionList(items, state[key])}</select></label>`).join("")
+        + '<p class="field-help">Subtle shows a single accent. Balanced shows your accessories. Full adds a signature effect.</p>';
+      byId("costume-options").insertAdjacentHTML("beforeend", '<button class="action" type="button" data-action="outfit">Restore personality outfit</button>');
+      const options = entries => entries.map(([id, label]) => ({ id, label }));
+      byId("face-options").innerHTML = `
+        <label>Color<select data-wardrobe="palette">${optionList(options([["original", "Character or persona color"], ["lagoon", "Lagoon"], ["iris", "Iris"], ["ember", "Ember"], ["ink", "Ink"]]), state.palette)}</select></label>
+        <label>Resting eye shape<select data-wardrobe="eyeShape">${optionList(options([["original", "Asymmetric"], ["oval", "Oval"], ["tall", "Tall"], ["dash", "Dash"]]), state.eyeShape)}</select></label>
+        <p class="field-help">Try Curious to see the resting eye shape, then choose an expression to see it change.</p>`;
+      document.querySelector('[data-action="reset"]').innerHTML = showIcon("reset");
+      render();
+    }
+
+    function renderEmotionControls() {
+      const list = byId("emotions");
+      if (list.dataset.style === state.concept) return;
+      const focused = list.contains(document.activeElement) ? document.activeElement.dataset.emotion : "";
+      list.dataset.style = state.concept;
+      const id = state.concept;
+      list.innerHTML = EMOTIONS.map(e => {
+        let icon = emotionIcon(e.id);
+        if (isEyesOnly(id)) {
+          const [left, right] = EYE_MOODS[e.id];
+          const eyes = (type, x) => `<g transform="translate(${x} 12) scale(.69)">${SMOOTH_EYES[type]}</g>`;
+          icon = `<svg class="icon" viewBox="0 0 32 24" fill="currentColor" aria-hidden="true">${eyes(left, 8)}${eyes(right, 24)}</svg>`;
+        }
+        return `<button class="emotion-tile" type="button" data-emotion="${e.id}" aria-pressed="false">${icon}${e.label}</button>`;
+      }).join("");
+      if (focused) list.querySelector(`[data-emotion="${focused}"]`)?.focus({ preventScroll: true });
+    }
+
+    function previewStatus() {
+      const label = state.interactionState === "idle"
+        ? read(EMOTIONS, state.emotion).label
+        : read(STATES, state.interactionState).label;
+      return `<span class="scene-status">${label}</span>`;
+    }
+
+    function characterView() {
+      const id = state.concept;
+      const design = DESIGNS[id];
+      return `
+        <div class="scene character-scene ${id}-scene" style="${sceneStyle(id)}"${id === "nocturne" || id === "oblique" ? " data-long-title" : ""}${isEyesOnly(id) ? " data-track" : ""}>
+          <div class="direction"><div class="eyebrow">${design.category}</div><h2>${title(id)}</h2><p>${design.line}</p></div>
+          <div class="artwork">
+            <svg class="orbit-guides" viewBox="0 0 360 360" fill="none" aria-hidden="true">
+              <circle cx="180" cy="180" r="149" stroke="currentColor" stroke-opacity=".42"/>
+              <circle cx="180" cy="180" r="170" stroke="currentColor" stroke-opacity=".38" stroke-dasharray="1.5 6"/>
+              <path d="M180 8v14m0 316v14M9 180h13m316 0h13M45 49h16m-8-8v16m246 250h18m-9-9v18" stroke="currentColor" stroke-opacity=".8"/>
+              <path d="M293 54q0 17 17 17-17 0-17 17 0-17-17-17 17 0 17-17Zm-244 206q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10Z" fill="currentColor"/>
+              <circle cx="333" cy="136" r="3" fill="currentColor"/><circle cx="76" cy="314" r="2.5" fill="currentColor"/>
+            </svg>
+            <button class="character-target" type="button" data-action="poke"${isEyesOnly(id) ? "" : " data-track"} aria-label="Tap ${title(id)} to see a reaction">${renderCharacter(id, 390, currentLook())}</button>
+          </div>
+          <div class="scene-caption">${previewStatus()}</div>
+          <span class="scene-hint" aria-hidden="true">${isEyesOnly(id) ? "Move or tap" : "Tap to react"}</span>
+        </div>`;
+    }
+
+    function hardwareView() {
+      const id = state.concept;
+      const art = state.paired && !state.lowRes ? renderCharacter(id, 140, currentLook(id, { transform: state.transform === "full" ? "balanced" : state.transform })) : "";
+      const display = state.lowRes ? '<canvas id="device-pixels" width="32" height="32" aria-hidden="true"></canvas>' : art;
+      return `
+        <div class="scene hardware-scene" style="${sceneStyle(id)}">
+          <div class="direction">
+            <div class="eyebrow">Device concept</div><h2>${title(id)}</h2><p>${DESIGNS[id].device}</p>
+          </div>
+          <div class="device-area"><div class="device-shadow"></div>
+            <div class="device device--${id}">
+              <button class="device-screen" type="button" data-action="poke" data-track aria-label="Tap simulated device screen"${state.paired ? "" : " disabled"}>${state.paired ? display : ""}</button>
+              <button class="device-control" type="button" data-action="pair" title="${state.paired ? "Disconnect" : "Connect"} simulated device" aria-label="${state.paired ? "Disconnect" : "Connect"} simulated device"></button>
+              <span class="device-light ${state.paired ? "" : "off"}" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="scene-caption"><span class="scene-status">${state.paired ? (state.lowRes ? "32 × 32 display" : "Device mirrored") : "Device offline"}</span></div>
+          ${state.paired ? '<span class="scene-hint" aria-hidden="true">Tap the screen</span>' : ""}
+        </div>`;
+    }
+
+    function drawPixels() {
+      const canvas = byId("device-pixels");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const look = currentLook();
+      const accent = look.accent;
+      const draw = (x, y, w, h, color = accent) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+      const id = state.concept;
+      if (isEyesOnly(id)) {
+        ctx.clearRect(0, 0, 32, 32);
+        if (id === "bit") {
+          const bezel = "#59715c";
+          draw(8, 4, 16, 3, bezel); draw(5, 7, 22, 3, bezel);
+          draw(3, 10, 26, 12, bezel); draw(5, 22, 22, 3, bezel); draw(8, 25, 16, 3, bezel);
+          draw(6, 10, 20, 12, "#13211d"); draw(8, 8, 16, 2, "#13211d"); draw(8, 22, 16, 2, "#13211d");
+        } else {
+          for (let y = 3; y <= 28; y++) {
+            const radius = Math.floor(Math.sqrt(13 * 13 - (y - 15.5) ** 2));
+            draw(16 - radius, y, 2 * radius, 1, accent);
+          }
+        }
+        const [x, y] = gazeOffset(2);
+        for (const [col, row] of pixelEyes(look, Math.round(x), Math.round(y), eyesClosed)) {
+          draw(col, row, 1, 1, id === "bit" ? accent : "#211627");
+        }
+        return;
+      }
+      const back = "#354456";
+      if (id === "mochi" || id === "figlet") {
+        draw(14, 4, 4, 2, "#b5e38b"); draw(11, 7, 10, 3, back); draw(8, 10, 16, 4, back); draw(6, 14, 20, 11, back); draw(9, 25, 14, 2, back);
+      } else if (id === "oblique") {
+        draw(6, 8, 20, 2, back); draw(4, 10, 24, 14, back); draw(6, 24, 20, 2, back);
+      } else if (id === "nocturne") {
+        draw(12, 5, 8, 3, back); draw(9, 8, 14, 4, back); draw(7, 12, 18, 9, back); draw(9, 21, 14, 3, back); draw(12, 24, 8, 3, back); draw(15, 8, 2, 2);
+      } else if (id === "vectra") {
+        draw(3, 11, 2, 8, back); draw(27, 11, 2, 8, back); draw(7, 8, 18, 1, back); draw(7, 23, 18, 1, back);
+      }
+      const [eyes, mouth, brows] = MOCHI_FACES[state.emotion];
+      ctx.save();
+      ctx.translate(1, 0);
+      ctx.scale(.25, .25);
+      ctx.lineWidth = 5.7;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = accent;
+      ctx.stroke(new Path2D(eyes || "M45 55v10m30-10v10"));
+      ctx.stroke(new Path2D(state.interactionState === "speaking" ? "M55 72q5-9 10 0-5 9-10 0Z" : mouth));
+      if (brows) { ctx.lineWidth = 3.4; ctx.stroke(new Path2D(brows)); }
+      ctx.restore();
+      const overlay = ctx.getImageData(0, 0, 32, 32);
+      for (let index = 3; index < overlay.data.length; index += 4) overlay.data[index] = overlay.data[index] < 130 ? 0 : 255;
+      ctx.putImageData(overlay, 0, 0);
+      if (state.interactionState === "listening") draw(14, 1, 4, 1);
+      if (state.interactionState === "thinking") { draw(25, 6, 1, 1); draw(27, 4, 1, 1); draw(29, 2, 2, 2); }
+      if (state.transform !== "subtle" && state.headwear !== "none") draw(13, 6, 6, 1);
+    }
+
+    function sampleForPersonality() {
+      return read(PERSONAS, state.persona) ?? {
+        prompt: "I need a five-minute reset.",
+        reply: "Let's take a minute to get quiet. Tell me what you can hear from where you're sitting.",
+        name: "Original Figgy"
+      };
+    }
+
+    function conversationView() {
+      const thread = state.threads.find(item => item.id === state.activeThread);
+      const sample = sampleForPersonality();
+      const lines = thread?.messages ?? (state.showExample ? [{ user: true, text: sample.prompt }, { user: false, text: sample.reply }] : []);
+      const tray = state.concept === "vectra"
+        ? `<div class="app-telemetry"><span>Voice signal · ${read(STATES, state.interactionState).label}</span><svg viewBox="0 0 54 17" aria-hidden="true"><path d="${state.interactionState === "speaking" ? "M0 9h10l3-5 5 11 6-13 6 10 5-5 4 2h15" : "M0 9h16l4-2 4 4 4-2h26"}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></div>`
+        : "";
+      return `
+        <div class="app-conversation">
+          <div class="app-face" style="${sceneStyle(state.concept)}"${isEyesOnly(state.concept) ? " data-track" : ""}>
+            ${renderCharacter(state.concept, 197, currentLook())}${previewStatus()}
+          </div>
+          <div class="app-thread">
+            <div class="dialogue" role="log" aria-label="Demo conversation">
+              ${lines.length ? "" : '<p>Write a message to start.</p>'}
+              ${lines.map(({ user, text }) => `<p class="bubble ${user ? "user" : ""}"><span class="sr-only">${user ? "You: " : "Figgy: "}</span>${escapeHtml(text)}</p>`).join("")}
+              ${turnActive && state.interactionState !== "speaking" ? `<p class="bubble">${read(STATES, state.interactionState).label}…</p>` : ""}
+            </div>
+            <form class="message-form" id="message-form">
+              <label for="app-message" class="sr-only">Demo message</label>
+              <input id="app-message" maxlength="160" placeholder="Write a message" value="${escapeHtml(state.draft)}" autocomplete="off" required>
+              <button class="app-action primary" type="submit" data-focus="message-send">Send</button>
+              <button class="app-action" type="button" data-action="turn" aria-label="${turnActive ? "Stop voice demo" : "Start voice demo"}">${showIcon(turnActive ? "stop" : "mic")}</button>
+            </form>
+            ${state.concept === "oblique" ? `<label class="app-fader" for="app-intensity">Expression <input id="app-intensity" type="range" min="0" max="100" value="${Math.round(state.intensity * 100)}"></label>` : ""}
+            <button class="app-action" type="button" data-action="new" data-focus="new-thread">New conversation</button>
+          </div>
+          ${tray}
+        </div>`;
+    }
+
+    function screenContents() {
+      if (state.appScreen === "history") {
+        return `<div class="app-detail"><h3>Conversation history</h3>
+          ${state.threads.length ? `<ul class="detail-list">${state.threads.map(thread => `<li><button type="button" class="app-action history-button" data-thread="${thread.id}">${escapeHtml(thread.messages[0].text)}</button></li>`).join("")}</ul>` : "<p>Send a message or run the voice demo to start your history.</p>"}
+        </div>`;
+      }
+      if (state.appScreen === "memory") {
+        return `<div class="app-detail"><h3>Memory</h3>
+          <p>Manage the notes Figgy can use in this demo.</p>
+          ${state.memory.length ? `<ul class="detail-list">${state.memory.map((text, i) => `<li class="detail-row"><span>${escapeHtml(text)}</span><button type="button" class="app-action" data-forget="${i}">Forget</button></li>`).join("")}</ul>` : "<p>No saved notes.</p>"}
+          <form id="memory-form" class="memory-form"><label for="memory-note" class="sr-only">New memory</label><input id="memory-note" maxlength="100" autocomplete="off" placeholder="A detail to remember" value="${escapeHtml(state.memoryDraft)}" required${state.saveMemory ? "" : " disabled"}><button type="submit" data-focus="memory-save" class="app-action" ${state.saveMemory ? "" : "disabled"}>Save</button></form>
+        </div>`;
+      }
+      if (state.appScreen === "device") {
+        return `<div class="app-detail"><h3>Settings</h3>
+          <div class="detail-row"><span>Device connection · ${state.paired ? "Paired" : "Offline"}</span><button class="app-action" type="button" data-action="pair">${state.paired ? "Disconnect" : "Pair demo device"}</button></div>
+          ${[["motion", "Character animation"], ["saveMemory", "Allow saving memories"], ["voice", "Play scripted replies aloud"]].map(([key, label]) => `<div class="detail-row"><label><input type="checkbox" data-setting="${key}"${state[key] ? " checked" : ""}>${label}</label></div>`).join("")}
+        </div>`;
+      }
+      if (state.appScreen === "persona") {
+        return `<div class="app-detail"><h3>Personality</h3>
+          <label for="preview-persona">Active persona</label>
+          <select id="preview-persona" data-persona-select>${optionList([{ id: "", label: "Original Figgy" }, ...PERSONAS.map(p => ({ id: p.id, label: p.name }))], state.persona)}</select>
+          <div class="detail-row">${renderCharacter(state.concept, 112, currentLook())}<span>${escapeHtml(read(PERSONAS, state.persona)?.trait ?? "Original character")}</span></div>
+          <button class="app-action" type="button" data-action="wardrobe">Open look controls</button>
+        </div>`;
+      }
+      return conversationView();
+    }
+
+    function appView() {
+      const form = state.view === "mobile" ? "Mobile" : "Desktop";
+      return `
+        <div class="scene app-scene" style="${sceneStyle(state.concept)}">
+          <div class="app-shell app-shell--${state.view}" data-theme="${state.concept}">
+            <div class="app-top"><strong>figgy. / ${title(state.concept)}</strong><span>${form} demo</span></div>
+            <div class="app-layout">
+              <nav class="screen-nav" aria-label="${form} demo screens">${segmentMarkup(SCREENS, "screen", state.appScreen)}</nav>
+              <div class="app-content">${screenContents()}</div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderGallery() {
+      const expressions = state.gallery === "expressions";
+      const heading = expressions ? `${title(state.concept)} expression atlas` : "Compare Bit and Loop";
+      const selected = state.emotion;
+      byId("gallery").innerHTML = `
+        <div class="compare-head">
+          <div><h2 id="gallery-title" tabindex="-1">${heading}</h2><p>${expressions ? "Choose a face to apply it in the live preview." : "Try the same expression and blink on both faces."}</p></div>
+          <div class="comparison-controls">
+            ${expressions ? "" : `<label for="compare-emotion">Expression</label><select id="compare-emotion">${optionList(EMOTIONS, selected)}</select><button type="button" class="action" data-action="blink">${showIcon("eye")}Blink both</button>`}
+            <button type="button" class="action" data-action="close-gallery">${showIcon("close")}Close</button>
+          </div>
+        </div>
+        <div class="${expressions ? "expression-grid" : "compare-grid"}">
+          ${expressions ? EMOTIONS.map(({ id, label }) => `
+            <button type="button" class="expression-card" data-gallery-emotion="${id}" aria-pressed="${id === selected}">
+              <span class="concept-picture" style="${sceneStyle(state.concept)}">${renderCharacter(state.concept, 104, currentLook(state.concept, { emotion: id, interactionState: "idle" }))}</span><strong>${label}</strong>
+            </button>`).join("") : FEATURED.map(id => `
+            <button type="button" class="compare-card" data-gallery-concept="${id}">
+              <span class="concept-picture" style="${sceneStyle(id)}">${renderCharacter(id, 144, currentLook(id, { interactionState: "idle" }))}</span>
+              <span class="compare-copy"><strong>${title(id)}</strong><span>${DESIGNS[id].tradeoff}</span></span>
+            </button>`).join("")}
+        </div>`;
+    }
+
+    function render() {
+      const active = document.activeElement;
+      const focusRoot = ["preview", "preview-actions", "gallery"].map(byId).find(el => el.contains(active));
+      const focusKey = active && (active.id ? "#" + CSS.escape(active.id) : ["focus", "action", "screen", "setting", "forget"].map(key => active.hasAttribute("data-" + key) ? `[data-${key}="${CSS.escape(active.getAttribute("data-" + key))}"]` : "").find(Boolean));
+      const mark = (key, value) => document.querySelectorAll(`[data-${key}]`).forEach(el => el.setAttribute("aria-pressed", String(el.getAttribute("data-" + key) === value)));
+      renderEmotionControls();
+      for (const key of ["concept", "view", "panel", "emotion", "persona", "gaze"]) mark(key, state[key]);
+      mark("state", state.interactionState);
+      for (const [id] of PANELS) byId(id + "-panel").hidden = state.panel !== id;
+      const eyesOnly = isEyesOnly(state.concept);
+      byId("gaze-field").hidden = !eyesOnly;
+      byId("face-options").hidden = !eyesOnly;
+      byId("costume-options").hidden = eyesOnly;
+      for (const select of byId("wardrobe").querySelectorAll("select")) select.value = state[select.dataset.wardrobe];
+      byId("intensity").value = Math.round(state.intensity * 100);
+      byId("intensity-value").textContent = byId("intensity").value + "%";
+      document.body.classList.toggle("is-still", !state.motion);
+      byId("workbench").hidden = Boolean(state.gallery);
+      byId("gallery").hidden = !state.gallery;
+      const compare = document.querySelector('[data-action="compare"]');
+      compare.setAttribute("aria-pressed", String(state.gallery === "compare"));
+      compare.innerHTML = showIcon("compare") + (state.gallery === "compare" ? "Back to lab" : "Compare faces");
+      if (state.gallery) {
+        renderGallery();
+      } else {
+        pointerGaze = null;
+        byId("preview").style.setProperty("--expression-scale", (.83 + state.intensity * .25).toFixed(3));
+        byId("preview").innerHTML = state.view === "character" ? characterView() : state.view === "hardware" ? hardwareView() : appView();
+        byId("preview-actions").innerHTML = `
+          <div class="action-group">
+            <button class="action primary" type="button" data-action="turn">${showIcon(turnActive ? "stop" : "mic")}${turnActive ? "Stop demo" : "Voice demo"}</button>
+            <button class="action" type="button" data-action="blink">${showIcon("eye")}Blink</button>
+            ${state.view === "hardware" ? `<button class="action" type="button" data-action="pixels" aria-pressed="${state.lowRes}">${showIcon("grid")}${state.lowRes ? "Full display" : "32 × 32 mode"}</button>` : ""}
+          </div>
+          <button class="action" type="button" data-action="atlas">${showIcon("grid")}Expression atlas</button>`;
+        if (eyesOnly) applyGaze();
+        else {
+          byId("preview").style.removeProperty("--gx");
+          byId("preview").style.removeProperty("--gy");
+          drawPixels();
+        }
+        const dialogue = document.querySelector(".dialogue");
+        if (dialogue) dialogue.scrollTop = dialogue.scrollHeight;
+      }
+      const design = DESIGNS[state.concept];
+      byId("concept-notes").innerHTML = `
+        <div><div class="eyebrow preview-label">Design notes</div><h2 id="notes-title">${title(state.concept)}’s trade-off</h2><p>${design.tradeoff}</p></div>
+        <div class="note-col"><h3>Character</h3><p>${design.face}</p></div>
+        <div class="note-col"><h3>App</h3><p>${design.app}</p></div>
+        <div class="note-col"><h3>Device</h3><p>${design.device}</p></div>`;
+      if (focusRoot && focusKey && !focusRoot.closest("[hidden]")) {
+        const replacement = focusRoot.querySelector(focusKey);
+        replacement?.focus({ preventScroll: true });
+        if (["app-message", "memory-note"].includes(active.id) && replacement) replacement.setSelectionRange(active.selectionStart, active.selectionEnd);
+        if (!replacement && active.hasAttribute("data-forget")) byId("memory-note").focus({ preventScroll: true });
+      }
+    }
+
+    function announce(message) { byId("announcement").textContent = message; }
+
+    function gazeOffset(distance) {
+      const [, , x, y] = GAZES.find(([id]) => id === state.gaze);
+      return (pointerGaze ?? [x, y]).map(value => value * distance);
+    }
+
+    function applyGaze() {
+      const preview = byId("preview");
+      const pixel = state.concept === "bit";
+      const [x, y] = gazeOffset(pixel ? 2 : 9);
+      preview.style.setProperty("--gx", (pixel ? Math.round(x) : x.toFixed(1)) + "px");
+      preview.style.setProperty("--gy", (pixel ? Math.round(y * .7) : (y * .7).toFixed(1)) + "px");
+      drawPixels();
+    }
+
+    function blink() {
+      if (!state.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const root = byId(state.gallery ? "gallery" : "preview");
+      const eyes = [...root.querySelectorAll(".figgy-eye-blink")];
+      eyesClosed = true;
+      eyes.forEach(el => el.classList.add("blinking"));
+      if (!state.gallery && isEyesOnly(state.concept)) drawPixels();
+      clearTimeout(blinkTimer);
+      const duration = state.emotion === "sleepy" ? 275 : state.concept === "loop" ? 170 : 145;
+      blinkTimer = setTimeout(() => {
+        eyesClosed = false;
+        eyes.forEach(el => el.classList.remove("blinking"));
+        if (!state.gallery && isEyesOnly(state.concept)) drawPixels();
+      }, duration);
+    }
+
+    function poke() {
+      const reactions = ["surprised", "happy", "mischievous", "absurd", "confused", "amused"];
+      const options = reactions.filter(id => id !== state.emotion);
+      state.emotion = options[Math.floor(Math.random() * options.length)];
+      render();
+      blink();
+      announce(`${title(state.concept)} looks ${read(EMOTIONS, state.emotion).label.toLowerCase()}.`);
+    }
+
+    function setOutfit(persona) {
+      for (const key of ["headwear", "eyewear", "flair"]) state[key] = persona?.[key] ?? initialLook[key];
+      state.transform = initialLook.transform;
+    }
+
+    function changePersona(id) {
+      const persona = read(PERSONAS, id);
+      state.persona = id;
+      state.emotion = persona?.emotion ?? initialLook.emotion;
+      state.palette = initialLook.palette;
+      setOutfit(persona);
+      announce(persona ? persona.name + " active." : "Original Figgy active.");
+    }
+
+    function stopTurn() {
+      turnTimers.forEach(clearTimeout);
+      turnTimers = [];
+      turnActive = false;
+      state.interactionState = "idle";
+      window.speechSynthesis?.cancel();
+    }
+
+    function setInteraction(id) {
+      state.interactionState = id;
+      render();
+      announce(read(STATES, id).label + ".");
+    }
+
+    function replyFor(message, sample) {
+      if (message === sample.prompt) return sample.reply;
+      if (/\b(hi|hello|hey)\b/i.test(message)) {
+        return ({
+          comedian: "Hello. Excellent timing. I was about to overthink the weather.",
+          existentialist: "Hello. Where does your mind go when the room gets quiet?",
+          thinker: "Hello. Pick a question and we'll start with what we know.",
+          romantic: "Hello. Tell me one small thing about your day.",
+          villain: "Ah, my favorite co-conspirator. What shall we attempt today?"
+        })[state.persona] ?? "Hi. I'm here. What are you thinking about?";
+      }
+      if (state.saveMemory && state.memory.length && /\b(memory|remember|notes)\b/i.test(message)) return "One of our saved notes says: “" + state.memory[0] + "”";
+      return ({
+        comedian: "Well, that's one way to start a conversation. How did we get here?",
+        existentialist: "What feels most important about that to you?",
+        thinker: "What part of that would you like to unpack first?",
+        romantic: "I'm listening. What part would you most like to talk about?",
+        villain: "An intriguing opening. Tell me what happens in the next act."
+      })[state.persona] ?? "I'm with you. Tell me a little more.";
+    }
+
+    function playTurn(message) {
+      stopTurn();
+      const sample = sampleForPersonality();
+      const response = replyFor(message, sample);
+      let thread = state.threads.find(item => item.id === state.activeThread);
+      if (!thread) {
+        thread = { id: ++threadNumber, messages: [] };
+        state.activeThread = thread.id;
+        state.threads.unshift(thread);
+      }
+      thread.messages.push({ user: true, text: message });
+      turnActive = true;
+      setInteraction("listening");
+      turnTimers = [
+        setTimeout(() => setInteraction("thinking"), 720),
+        setTimeout(() => {
+          thread.messages.push({ user: false, text: response });
+          setInteraction("speaking");
+          if (state.voice && window.speechSynthesis && window.SpeechSynthesisUtterance) speechSynthesis.speak(new SpeechSynthesisUtterance(response));
+        }, 1550),
+        setTimeout(() => {
+          turnActive = false;
+          turnTimers = [];
+          setInteraction("idle");
+        }, 3500)
+      ];
+    }
+
+    function openGallery(mode) {
+      state.gallery = mode;
+      render();
+      byId("gallery-title").focus();
+    }
+
+    function closeGallery() {
+      const mode = state.gallery;
+      state.gallery = "";
+      render();
+      document.querySelector(mode === "expressions" ? '[data-action="atlas"]' : '[data-action="compare"]').focus();
+    }
+
+    document.addEventListener("click", event => {
+      const btn = event.target.closest("button");
+      if (!btn) return;
+      const { dataset } = btn;
+      if (dataset.concept || dataset.galleryConcept) {
+        state.concept = dataset.concept || dataset.galleryConcept;
+        if (dataset.galleryConcept) state.view = "character";
+        state.gallery = "";
+        render();
+        if (dataset.galleryConcept || btn.closest(".concept-archive")) byId("view-controls").querySelector(`[data-view="${state.view}"]`).focus();
+        announce(title(state.concept) + " selected.");
+        return;
+      }
+      if (dataset.galleryEmotion) {
+        state.emotion = dataset.galleryEmotion;
+        closeGallery();
+        announce(read(EMOTIONS, state.emotion).label + " applied.");
+        return;
+      }
+      if ("persona" in dataset) changePersona(dataset.persona);
+      else if (dataset.state) { stopTurn(); setInteraction(dataset.state); return; }
+      else if (dataset.view) state.view = dataset.view;
+      else if (dataset.panel) state.panel = dataset.panel;
+      else if (dataset.emotion) state.emotion = dataset.emotion;
+      else if (dataset.gaze) state.gaze = dataset.gaze;
+      else if (dataset.screen) state.appScreen = dataset.screen;
+      else if (dataset.thread) { state.activeThread = Number(dataset.thread); state.appScreen = "stage"; }
+      else if ("forget" in dataset) {
+        state.memory.splice(Number(dataset.forget), 1);
+        announce("Memory removed.");
+      } else {
+        switch (dataset.action) {
+          case "compare": state.gallery === "compare" ? closeGallery() : openGallery("compare"); return;
+          case "atlas": openGallery("expressions"); return;
+          case "close-gallery": closeGallery(); return;
+          case "poke": poke(); return;
+          case "blink": blink(); announce("Blink."); return;
+          case "turn":
+            if (turnActive) { stopTurn(); break; }
+            playTurn(sampleForPersonality().prompt);
+            return;
+          case "pair":
+            state.paired = !state.paired;
+            announce(state.paired ? "Demo device paired." : "Demo device disconnected.");
+            break;
+          case "pixels": state.lowRes = !state.lowRes; break;
+          case "wardrobe": state.panel = "wardrobe"; break;
+          case "outfit": setOutfit(read(PERSONAS, state.persona)); break;
+          case "reset": stopTurn(); Object.assign(state, initialLook); announce("Character reset."); break;
+          case "new": stopTurn(); state.activeThread = null; state.draft = ""; state.showExample = false; announce("New conversation."); break;
+          default: return;
+        }
+      }
+      render();
+      if (dataset.action === "wardrobe") byId("wardrobe").querySelector("select").focus();
+      if (dataset.action === "new") byId("app-message")?.focus();
+      if (dataset.thread) byId("preview").querySelector('[data-screen="stage"]')?.focus();
+    });
+
+    document.addEventListener("change", event => {
+      const el = event.target;
+      if (el.dataset.wardrobe) state[el.dataset.wardrobe] = el.value;
+      else if ("personaSelect" in el.dataset) changePersona(el.value);
+      else if (el.dataset.setting) {
+        state[el.dataset.setting] = el.checked;
+        if (el.dataset.setting === "voice" && !state.voice) window.speechSynthesis?.cancel();
+      } else if (el.id === "compare-emotion") state.emotion = el.value;
+      else return;
+      render();
+    });
+    document.addEventListener("input", event => {
+      if (event.target.id === "app-message") state.draft = event.target.value;
+      if (event.target.id === "memory-note") state.memoryDraft = event.target.value;
+      if (event.target.id === "app-intensity") {
+        state.intensity = Number(event.target.value) / 100;
+        byId("preview").style.setProperty("--expression-scale", (.83 + state.intensity * .25).toFixed(3));
+        byId("intensity").value = event.target.value;
+        byId("intensity-value").textContent = event.target.value + "%";
+      }
+      if (event.target.id === "intensity") {
+        state.intensity = Number(event.target.value) / 100;
+        render();
+      }
+    });
+    document.addEventListener("submit", event => {
+      if (event.target.id === "message-form") {
+        event.preventDefault();
+        const message = state.draft.trim();
+        if (!message) return;
+        state.draft = "";
+        playTurn(message);
+        byId("app-message")?.focus();
+      }
+      if (event.target.id === "memory-form") {
+        event.preventDefault();
+        const note = byId("memory-note").value.trim();
+        if (!note || !state.saveMemory) return;
+        state.memory.push(note);
+        state.memoryDraft = "";
+        render();
+        byId("memory-note")?.focus();
+        announce("Memory saved.");
+      }
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && state.gallery) closeGallery();
+    });
+    byId("preview").addEventListener("pointermove", event => {
+      const target = event.target.closest("[data-track]");
+      if (!target || event.pointerType === "touch" || !state.motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const rect = (target.querySelector(".character-target") ?? target).getBoundingClientRect();
+      const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
+      if (isEyesOnly(state.concept)) {
+        pointerGaze = [clamp((event.clientX - rect.left) / rect.width * 2 - 1, 1), clamp((event.clientY - rect.top) / rect.height * 2 - 1, 1)];
+        applyGaze();
+        return;
+      }
+      const distance = state.concept === "figlet" ? .7 : 3;
+      target.style.setProperty("--gx", clamp(((event.clientX - rect.left) / rect.width - .5) * distance * 2, distance).toFixed(1) + "px");
+      target.style.setProperty("--gy", clamp(((event.clientY - rect.top) / rect.height - .5) * distance * 1.5, distance).toFixed(1) + "px");
+    });
+    byId("preview").addEventListener("pointerout", event => {
+      const target = event.target.closest("[data-track]");
+      if (target && !target.contains(event.relatedTarget)) {
+        if (isEyesOnly(state.concept)) {
+          pointerGaze = null;
+          applyGaze();
+          return;
+        }
+        target.style.removeProperty("--gx");
+        target.style.removeProperty("--gy");
+      }
+    });
+
+    initialize();
+    setInterval(() => { if (!document.hidden && !state.gallery) blink(); }, 5100);
+  </script>
+</body>
+</html>

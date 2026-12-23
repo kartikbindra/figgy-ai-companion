@@ -1,0 +1,21 @@
+{
+  "name": "figgy-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "markdown-it": "15.0.3",
+    "three": "0.160.1"
+  },
+  "devDependencies": {
+    "electron": "45.4.1"
+  }
+}

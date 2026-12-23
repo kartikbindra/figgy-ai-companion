@@ -1,0 +1,1897 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figgy — Character Style &amp; Visual Studio</title>
+  <style>
+    /* =========================================================
+       STUDIO UI TOKENS (Simple Light / Dark)
+       ========================================================= */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
+
+      --bg: #f5f3ee;
+      --bg-elevated: #ffffff;
+      --bg-subtle: #ebe7df;
+      --border: rgba(24, 24, 27, 0.10);
+      --border-strong: rgba(24, 24, 27, 0.18);
+      --text: #18181b;
+      --text-muted: #64646c;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+      --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.08);
+      --screen-bg: #111318;
+      --screen-ink: #f8fafc;
+      --screen-muted: #94a3b8;
+    }
+
+    html[data-mode="dark"] {
+      --bg: #0b0d12;
+      --bg-elevated: #141720;
+      --bg-subtle: #1c202c;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text: #f4f4f6;
+      --text-muted: #9ca3af;
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+      --screen-bg: #050608;
+      --screen-ink: #f8fafc;
+      --screen-muted: #7c8598;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      transition: background 0.22s ease, color 0.22s ease;
+    }
+
+    /* =========================================================
+       TOP BAR
+       ========================================================= */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 24px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 550;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .segmented button.active {
+      background: var(--bg-elevated);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .mode-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 550;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    /* =========================================================
+       WORKSPACE
+       ========================================================= */
+    .workspace {
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr);
+      gap: 24px;
+      max-width: 1540px;
+      margin: 0 auto;
+      padding: 20px 24px 42px;
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    /* =========================================================
+       CONTROLS PANEL
+       ========================================================= */
+    .controls-panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: sticky;
+      top: 74px;
+    }
+
+    @media (max-width: 1080px) {
+      .controls-panel { position: static; }
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .style-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .style-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .style-btn:hover { border-color: var(--border-strong); }
+    .style-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .style-title {
+      font-size: 12.5px;
+      font-weight: 650;
+      display: block;
+    }
+
+    .style-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .style-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .persona-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .persona-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .persona-btn:hover { border-color: var(--border-strong); }
+    .persona-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .persona-color {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .persona-name { font-size: 12.5px; font-weight: 600; display: block; }
+    .persona-sub { font-size: 10.5px; color: var(--text-muted); display: block; }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .chip-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6.5px 7px;
+      border-radius: 9px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chip:hover { border-color: var(--border-strong); }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .action-row { display: flex; gap: 8px; }
+
+    .btn-ghost {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 550;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover { border-color: var(--border-strong); background: var(--bg-subtle); }
+
+    .shell-dots { display: flex; gap: 8px; align-items: center; }
+
+    .shell-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      cursor: pointer;
+    }
+
+    .shell-dot.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    /* =========================================================
+       STAGE & VIEWPORT VISIBILITY
+       ========================================================= */
+    .stage {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+
+    .stage-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-title { font-size: 13px; font-weight: 650; }
+
+    .card-badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .col-hardware { grid-column: span 5; }
+    .col-mobile   { grid-column: span 7; }
+    .col-desktop  { grid-column: span 12; }
+    .col-compare  { grid-column: span 12; display: none; }
+
+    @media (max-width: 1240px) {
+      .col-hardware, .col-mobile, .col-desktop { grid-column: span 12; }
+    }
+
+    .stage[data-view="hardware"] .col-mobile,
+    .stage[data-view="hardware"] .col-desktop,
+    .stage[data-view="hardware"] .col-compare { display: none; }
+    .stage[data-view="hardware"] .col-hardware { grid-column: span 12; }
+
+    .stage[data-view="mobile"] .col-hardware,
+    .stage[data-view="mobile"] .col-desktop,
+    .stage[data-view="mobile"] .col-compare { display: none; }
+    .stage[data-view="mobile"] .col-mobile { grid-column: span 12; }
+
+    .stage[data-view="desktop"] .col-hardware,
+    .stage[data-view="desktop"] .col-mobile,
+    .stage[data-view="desktop"] .col-compare { display: none; }
+    .stage[data-view="desktop"] .col-desktop { grid-column: span 12; }
+
+    .stage[data-view="compare"] .col-hardware,
+    .stage[data-view="compare"] .col-mobile,
+    .stage[data-view="compare"] .col-desktop { display: none; }
+    .stage[data-view="compare"] .col-compare { display: flex; }
+
+    /* =========================================================
+       CHARACTER STYLE COMPARE GALLERY
+       ========================================================= */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+
+    .compare-tile {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: center;
+    }
+
+    .compare-tile:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .compare-tile.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .compare-screen {
+      width: 170px;
+      height: 170px;
+      border-radius: 22px;
+      background: var(--screen-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid rgba(0, 0, 0, 0.7);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .compare-screen.ink-bg {
+      background: #f5f2ea;
+      border-color: rgba(24, 24, 27, 0.25);
+    }
+
+    .compare-tile strong { font-size: 13px; display: block; }
+    .compare-tile span { font-size: 11px; color: var(--text-muted); display: block; }
+
+    /* =========================================================
+       HARDWARE MOCKUP
+       ========================================================= */
+    .hardware-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 10px 8px;
+      gap: 14px;
+    }
+
+    .hw-unit {
+      position: relative;
+      width: 288px;
+      padding: 20px 20px 22px;
+      border-radius: 40px;
+      background: var(--hw-shell, #e8e5de);
+      box-shadow:
+        0 24px 48px rgba(0, 0, 0, 0.16),
+        inset 0 2px 3px rgba(255, 255, 255, 0.55),
+        inset 0 -6px 14px rgba(0, 0, 0, 0.12);
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .hw-knob {
+      position: absolute;
+      right: -8px;
+      top: 92px;
+      width: 8px;
+      height: 44px;
+      border-radius: 0 6px 6px 0;
+      background: color-mix(in srgb, var(--hw-shell, #e8e5de) 78%, #000);
+      border: 1px solid rgba(0,0,0,0.18);
+      border-left: none;
+    }
+
+    .hw-top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+    }
+
+    .hw-led {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .hw-mic-dots { display: flex; gap: 4px; }
+    .hw-mic-dots i {
+      width: 3px; height: 3px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.25); display: block;
+    }
+
+    .hw-screen {
+      width: 244px;
+      height: 244px;
+      border-radius: 26px;
+      background: var(--screen-bg);
+      color: var(--screen-ink);
+      border: 3px solid rgba(0, 0, 0, 0.85);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 14px;
+      transition: background 0.22s ease, color 0.22s ease;
+    }
+
+    .hw-screen.ink-screen {
+      background: #f5f2ea;
+      color: #18181b;
+    }
+
+    .hw-screen.ink-screen .hw-screen-top { color: #64646c; }
+    .hw-screen.ink-screen .hw-pill {
+      background: rgba(24, 24, 27, 0.07);
+      color: #18181b;
+      border-color: rgba(24, 24, 27, 0.14);
+    }
+
+    .hw-screen.pixel-mode::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(0, 0, 0, 0.36) 1px, transparent 1px);
+      background-size: 3px 3px;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .hw-screen-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--screen-muted);
+      z-index: 2;
+    }
+
+    .hw-screen-face {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+
+    .hw-screen-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 2;
+    }
+
+    .hw-pill {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--screen-ink);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      max-width: 150px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hw-wave { display: flex; align-items: center; gap: 2.5px; height: 14px; }
+    .hw-wave span {
+      width: 2.5px; height: 4px; border-radius: 2px; background: var(--accent);
+    }
+    .hw-wave.active span:nth-child(1) { animation: wave 0.7s infinite ease-in-out 0.0s; }
+    .hw-wave.active span:nth-child(2) { animation: wave 0.7s infinite ease-in-out 0.12s; }
+    .hw-wave.active span:nth-child(3) { animation: wave 0.7s infinite ease-in-out 0.24s; }
+    .hw-wave.active span:nth-child(4) { animation: wave 0.7s infinite ease-in-out 0.1s; }
+
+    @keyframes wave {
+      0%, 100% { height: 4px; }
+      50% { height: 14px; }
+    }
+
+    .hw-speaker {
+      display: grid;
+      grid-template-columns: repeat(7, 4px);
+      gap: 5px;
+      opacity: 0.35;
+    }
+    .hw-speaker i { width: 4px; height: 4px; border-radius: 999px; background: #18181b; display: block; }
+
+    .hw-caption {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+      max-width: 295px;
+    }
+
+    /* =========================================================
+       MOBILE APP MOCKUP
+       ========================================================= */
+    .mobile-stage { display: flex; justify-content: center; padding: 6px 0; }
+
+    .phone-frame {
+      width: 340px;
+      max-width: 100%;
+      border-radius: 38px;
+      background: var(--bg);
+      border: 8px solid #18181b;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 550px;
+    }
+
+    .phone-notch {
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-elevated);
+    }
+
+    .phone-pill { width: 74px; height: 12px; border-radius: 999px; background: #18181b; }
+
+    .phone-header {
+      padding: 10px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .phone-title { font-size: 13px; font-weight: 650; }
+    .phone-sync { font-size: 10.5px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; }
+    .sync-dot { width: 6px; height: 6px; border-radius: 999px; background: #22c55e; }
+
+    .phone-avatar-card {
+      margin: 12px 14px 8px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: var(--screen-bg);
+      color: var(--screen-ink);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .phone-avatar-card.ink-surface {
+      background: #f5f2ea;
+      color: #18181b;
+    }
+
+    .phone-avatar-card.ink-surface .phone-avatar-info span { color: #64646c; }
+
+    .phone-avatar-info { flex: 1; min-width: 0; }
+    .phone-avatar-info strong { display: block; font-size: 13px; font-weight: 600; }
+    .phone-avatar-info span { display: block; font-size: 11px; color: var(--screen-muted); margin-top: 2px; }
+
+    .phone-chat {
+      flex: 1;
+      padding: 8px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .bubble {
+      max-width: 86%;
+      padding: 9px 12px;
+      border-radius: 14px;
+      font-size: 12px;
+      line-height: 1.42;
+    }
+
+    .bubble.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .bubble.figgy {
+      align-self: flex-start;
+      background: var(--bg-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .phone-input {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-elevated);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .phone-input-box {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .phone-mic-btn {
+      width: 30px; height: 30px; border-radius: 999px;
+      background: var(--accent); color: #fff; border: none;
+      display: grid; place-items: center; font-size: 12px; cursor: pointer;
+    }
+
+    /* =========================================================
+       DESKTOP APP MOCKUP
+       ========================================================= */
+    .desktop-window {
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      overflow: hidden;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .desktop-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .traffic-lights { display: flex; gap: 6px; }
+    .traffic-lights i { width: 10px; height: 10px; border-radius: 999px; display: block; background: var(--border-strong); }
+
+    .desktop-tabs { display: flex; gap: 14px; font-size: 12px; color: var(--text-muted); }
+    .desktop-tabs span.active { color: var(--text); font-weight: 600; }
+
+    .desktop-body {
+      display: grid;
+      grid-template-columns: 230px 260px minmax(0, 1fr);
+      min-height: 330px;
+    }
+
+    @media (max-width: 900px) {
+      .desktop-body { grid-template-columns: 1fr; }
+    }
+
+    .desktop-sidebar {
+      border-right: 1px solid var(--border);
+      background: var(--bg-elevated);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .desktop-stat {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+    }
+
+    .desktop-stat small {
+      display: block; font-size: 10px; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+
+    .desktop-presence {
+      border-right: 1px solid var(--border);
+      background: var(--screen-bg);
+      color: var(--screen-ink);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+    }
+
+    .desktop-presence.ink-surface {
+      background: #f5f2ea;
+      color: #18181b;
+    }
+
+    .desktop-presence.ink-surface .desktop-presence-sub { color: #64646c; }
+    .desktop-presence-label { font-size: 12px; font-weight: 600; }
+    .desktop-presence-sub { font-size: 11px; color: var(--screen-muted); }
+
+    .desktop-chat-pane {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .desktop-chat-messages { display: flex; flex-direction: column; gap: 10px; }
+
+    .desktop-composer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================
+       FIGGY SVG ANIMATIONS
+       ========================================================= */
+    .figgy-svg { overflow: visible; display: block; }
+    .figgy-svg.idle-float .figgy-head-group {
+      animation: figgyFloat 3.6s ease-in-out infinite;
+      transform-origin: center;
+    }
+    @keyframes figgyFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    .figgy-eyes-group {
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: transform 0.1s ease;
+    }
+    .figgy-eyes-group.blinking { transform: scaleY(0.08); }
+    .figgy-speaking-mouth {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: speakPulse 0.34s ease-in-out infinite alternate;
+    }
+    @keyframes speakPulse {
+      from { transform: scaleY(0.7); }
+      to { transform: scaleY(1.25); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>Figgy Character Studio</h1>
+        <span>5 Character Themes · Hardware · Mobile · Desktop</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="segmented" id="viewModeGroup">
+        <button type="button" data-view="all" class="active">All Views</button>
+        <button type="button" data-view="compare">Compare 5 Styles</button>
+        <button type="button" data-view="hardware">Hardware</button>
+        <button type="button" data-view="mobile">Mobile</button>
+        <button type="button" data-view="desktop">Desktop</button>
+      </div>
+
+      <button type="button" class="mode-btn" id="modeToggle">Dark UI</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- CONTROLS -->
+    <aside class="controls-panel">
+      <div>
+        <div class="section-label">
+          <span>Figgy Character Theme</span>
+          <span style="font-family:var(--font-mono)">5 styles</span>
+        </div>
+        <div class="style-cards" id="styleList"></div>
+      </div>
+
+      <div>
+        <div class="section-label"><span>Personality</span></div>
+        <div class="persona-list" id="personaList"></div>
+      </div>
+
+      <div>
+        <div class="section-label"><span>Facial Expression</span></div>
+        <div class="chip-grid" id="emotionGrid"></div>
+      </div>
+
+      <div>
+        <div class="section-label"><span>Headwear</span></div>
+        <div class="chip-grid-3" id="headwearGrid"></div>
+      </div>
+
+      <div>
+        <div class="section-label"><span>Eyewear &amp; Flair</span></div>
+        <div class="chip-grid-3" id="eyewearGrid" style="margin-bottom:6px"></div>
+        <div class="chip-grid-3" id="flairGrid"></div>
+      </div>
+
+      <div class="slider-row">
+        <div class="section-label">
+          <span>Expression Intensity</span>
+          <span id="intensityVal" style="font-family:var(--font-mono)">0.40</span>
+        </div>
+        <input type="range" id="intensitySlider" min="0" max="1" step="0.05" value="0.40" />
+      </div>
+
+      <div>
+        <div class="section-label"><span>Hardware Shell &amp; OLED</span></div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <div class="shell-dots" id="shellDots"></div>
+          <button type="button" class="chip" id="pixelToggle" style="padding:5px 10px;">OLED Grid: Off</button>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button type="button" class="btn-ghost" id="blinkBtn">Blink</button>
+        <button type="button" class="btn-ghost" id="randomizeBtn">Randomize</button>
+      </div>
+    </aside>
+
+    <!-- STAGE -->
+    <section class="stage" id="stage" data-view="all">
+      <!-- COMPARE ALL 5 CHARACTER STYLES -->
+      <article class="stage-card col-compare">
+        <div class="card-header">
+          <span class="card-title">Side-by-Side Character Themes (Hardware OLED Preview)</span>
+          <span class="card-badge">Click any style to activate</span>
+        </div>
+        <div class="compare-grid" id="compareGrid"></div>
+      </article>
+
+      <!-- 1. HARDWARE SCREEN -->
+      <article class="stage-card col-hardware">
+        <div class="card-header">
+          <span class="card-title">Hardware Desk Screen</span>
+          <span class="card-badge" id="hwStyleBadge">Minimal Orb</span>
+        </div>
+
+        <div class="hardware-stage">
+          <div class="hw-unit">
+            <div class="hw-knob" title="Tactile rotary dial"></div>
+            <div class="hw-top-bar">
+              <div class="hw-led"></div>
+              <div class="hw-mic-dots"><i></i><i></i><i></i></div>
+            </div>
+
+            <div class="hw-screen" id="hwScreen">
+              <div class="hw-screen-top">
+                <span>23:58</span>
+                <span>Wi-Fi · Local</span>
+              </div>
+
+              <div class="hw-screen-face" id="hwFaceMount"></div>
+
+              <div class="hw-screen-bottom">
+                <span class="hw-pill" id="hwPersonaPill">Dark Comedian</span>
+                <div class="hw-wave" id="hwWave">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="hw-speaker" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+          </div>
+
+          <p class="hw-caption" id="hwStyleCaption"></p>
+        </div>
+      </article>
+
+      <!-- 2. MOBILE APP -->
+      <article class="stage-card col-mobile">
+        <div class="card-header">
+          <span class="card-title">Mobile Companion App</span>
+          <span class="card-badge">iOS / Android · Live Sync</span>
+        </div>
+
+        <div class="mobile-stage">
+          <div class="phone-frame">
+            <div class="phone-notch"><div class="phone-pill"></div></div>
+            <div class="phone-header">
+              <span class="phone-title">Figgy</span>
+              <span class="phone-sync"><i class="sync-dot"></i> Desk Unit Synced</span>
+            </div>
+
+            <div class="phone-avatar-card" id="mobileAvatarCard">
+              <div id="mobileFaceMount"></div>
+              <div class="phone-avatar-info">
+                <strong id="mobilePersonaName">The Dark Comedian</strong>
+                <span id="mobileEmotionLabel">Playful / Smug · Minimal Orb</span>
+              </div>
+            </div>
+
+            <div class="phone-chat" id="mobileChat"></div>
+
+            <div class="phone-input">
+              <div class="phone-input-box">Message Figgy…</div>
+              <button type="button" class="phone-mic-btn" id="mobileSpeakBtn" title="Toggle Speaking">🎙</button>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3. DESKTOP APP -->
+      <article class="stage-card col-desktop">
+        <div class="card-header">
+          <span class="card-title">Desktop Companion Studio</span>
+          <span class="card-badge">Web / Electron · Unified UI</span>
+        </div>
+
+        <div class="desktop-window">
+          <div class="desktop-titlebar">
+            <div class="traffic-lights"><i></i><i></i><i></i></div>
+            <div class="desktop-tabs">
+              <span class="active">Companion</span>
+              <span>Activation Studio</span>
+              <span>Compare Methods</span>
+              <span>Memory</span>
+            </div>
+            <span class="card-badge" id="desktopIntensityBadge">Intensity 0.40</span>
+          </div>
+
+          <div class="desktop-body">
+            <div class="desktop-sidebar">
+              <div class="desktop-stat">
+                <small>Active Persona</small>
+                <strong id="desktopPersonaName">The Dark Comedian</strong>
+              </div>
+              <div class="desktop-stat">
+                <small>Character Theme</small>
+                <span id="desktopStyleName">Minimal Orb</span>
+              </div>
+              <div class="desktop-stat">
+                <small>Accessories</small>
+                <span id="desktopAccSummary">Beanie · None · Espresso</span>
+              </div>
+            </div>
+
+            <div class="desktop-presence" id="desktopPresence">
+              <div id="desktopFaceMount"></div>
+              <div>
+                <div class="desktop-presence-label" id="desktopEmotionLabel">Playful / Smug</div>
+                <div class="desktop-presence-sub">Mirrored to Hardware OLED</div>
+              </div>
+            </div>
+
+            <div class="desktop-chat-pane">
+              <div class="desktop-chat-messages" id="desktopChat"></div>
+              <div class="desktop-composer">
+                <span>Ask Figgy anything…</span>
+                <span style="font-family:var(--font-mono); font-size:11px;">Qwen3.5-4B · Local</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    /* =========================================================
+       CHARACTER STYLES (THEMES)
+       ========================================================= */
+    const CHARACTER_STYLES = [
+      {
+        id: "orb",
+        name: "Minimal Orb",
+        tag: "Balanced",
+        desc: "Soft squircle head, crisp OLED contrast & clean geometry.",
+        caption: "Balanced silhouette: works equally well as an app avatar and a 240×240 desk companion."
+      },
+      {
+        id: "pixel",
+        name: "Retro Pixel",
+        tag: "8-Bit",
+        desc: "Crisp 24×24 pixel-art sprite inspired by Playdate & Tamagotchi.",
+        caption: "True pixel-grid sprite: razor-sharp on low-res ESP32 OLEDs with nostalgic charm."
+      },
+      {
+        id: "minimal",
+        name: "Pure Minimal",
+        tag: "Glanceable",
+        desc: "No head outline — oversized floating eyes & mouth fill the screen.",
+        caption: "Maximum legibility from across a room: pure expression with zero visual clutter."
+      },
+      {
+        id: "kawaii",
+        name: "Kawaii Mochi",
+        tag: "Expressive",
+        desc: "Chubby rounded bean, glossy eye catchlights & warm rosy cheeks.",
+        caption: "Soft, approachable plush feel with extra-expressive catchlights and cozy proportions."
+      },
+      {
+        id: "ink",
+        name: "E-Ink Sketch",
+        tag: "Paper",
+        desc: "Calm high-contrast black-on-cream editorial line art.",
+        caption: "Paper-like E-Ink aesthetic: calm, distraction-free presence that blends into a desk."
+      }
+    ];
+
+    const PERSONAS = [
+      {
+        id: "comedian",
+        name: "The Dark Comedian",
+        short: "Dark Comedian",
+        sub: "Relaxed candor & dry wit",
+        accent: "#f59e0b",
+        headwear: "beanie",
+        eyewear: "none",
+        flair: "coffee",
+        emotion: "smug",
+        chat: [
+          { role: "user", text: "Roast me gently: I spent an hour choosing a productivity app." },
+          { role: "figgy", text: "Very productive of you to interview the stationery. What did you pick?" }
+        ]
+      },
+      {
+        id: "existentialist",
+        name: "The Existentialist",
+        short: "Existentialist",
+        sub: "Thoughtful curiosity & lightness",
+        accent: "#8b5cf6",
+        headwear: "beret",
+        eyewear: "glasses",
+        flair: "scarf",
+        emotion: "thinking",
+        chat: [
+          { role: "user", text: "I got the promotion I wanted. Why do I feel so flat?" },
+          { role: "figgy", text: "What were you hoping would feel different once you got it?" }
+        ]
+      },
+      {
+        id: "thinker",
+        name: "The First-Principles Thinker",
+        short: "First-Principles",
+        sub: "Clear, practical, grounded",
+        accent: "#06b6d4",
+        headwear: "antenna",
+        eyewear: "halfrim",
+        flair: "none",
+        emotion: "listening",
+        chat: [
+          { role: "user", text: "Help me get started coding instead of watching more tutorials." },
+          { role: "figgy", text: "Pick one tiny thing to build without a tutorial open. Look things up when you hit a specific problem." }
+        ]
+      },
+      {
+        id: "romantic",
+        name: "The Hopeless Romantic",
+        short: "Hopeless Romantic",
+        sub: "Warm, attentive, quietly hopeful",
+        accent: "#ec4899",
+        headwear: "heartclip",
+        eyewear: "none",
+        flair: "sparkle",
+        emotion: "happy",
+        chat: [
+          { role: "user", text: "My friend remembered how I take my coffee." },
+          { role: "figgy", text: "That's a lovely thing to notice. It feels good when someone pays attention." }
+        ]
+      },
+      {
+        id: "villain",
+        name: "The Unhinged Villain",
+        short: "Unhinged Villain",
+        sub: "Composed confidence & theatrics",
+        accent: "#ef4444",
+        headwear: "crown",
+        eyewear: "monocle",
+        flair: "bowtie",
+        emotion: "smug",
+        chat: [
+          { role: "user", text: "Give me a dramatic villain reaction to my printer jamming again." },
+          { role: "figgy", text: "It has mistaken my patience for a renewable resource." }
+        ]
+      }
+    ];
+
+    const EMOTIONS = [
+      { id: "happy", label: "Happy / Warm" },
+      { id: "listening", label: "Listening" },
+      { id: "thinking", label: "Thinking" },
+      { id: "smug", label: "Playful / Smug" },
+      { id: "surprised", label: "Surprised" },
+      { id: "sleepy", label: "Sleepy / Idle" },
+      { id: "empathetic", label: "Empathetic" },
+      { id: "speaking", label: "Speaking" }
+    ];
+
+    const HEADWEAR = [
+      { id: "none", label: "None" },
+      { id: "beanie", label: "Beanie" },
+      { id: "beret", label: "Beret" },
+      { id: "antenna", label: "Antenna" },
+      { id: "heartclip", label: "Heart Clip" },
+      { id: "crown", label: "Mini Crown" }
+    ];
+
+    const EYEWEAR = [
+      { id: "none", label: "None" },
+      { id: "glasses", label: "Round" },
+      { id: "halfrim", label: "Half-Rim" },
+      { id: "monocle", label: "Monocle" },
+      { id: "shades", label: "Shades" }
+    ];
+
+    const FLAIR = [
+      { id: "none", label: "None" },
+      { id: "bowtie", label: "Bowtie" },
+      { id: "scarf", label: "Scarf" },
+      { id: "coffee", label: "Espresso" },
+      { id: "sparkle", label: "Sparkles" }
+    ];
+
+    const SHELLS = [
+      { id: "chalk", color: "#e8e5de", label: "Chalk Matte" },
+      { id: "charcoal", color: "#272930", label: "Charcoal" },
+      { id: "sage", color: "#c9d6c8", label: "Sage" },
+      { id: "clay", color: "#dfb9a8", label: "Terracotta" }
+    ];
+
+    const state = {
+      style: "orb",
+      personaId: "comedian",
+      emotion: "smug",
+      headwear: "beanie",
+      eyewear: "none",
+      flair: "coffee",
+      intensity: 0.40,
+      mode: "light",
+      shell: "#e8e5de",
+      pixelMode: false,
+      view: "all"
+    };
+
+    /* =========================================================
+       RENDERER 1: RETRO PIXEL (24x24 crisp pixel grid)
+       ========================================================= */
+    function renderPixelFiggy(size, { accent, emotion, headwear, eyewear, flair, intensity }) {
+      const px = (x, y, w = 1, h = 1, fill = "#f8fafc") =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" />`;
+
+      let out = "";
+      // Pixel head (x: 5..18, y: 7..18)
+      out += px(6, 7, 12, 1, accent);
+      out += px(5, 8, 1, 10, accent);
+      out += px(18, 8, 1, 10, accent);
+      out += px(6, 18, 12, 1, accent);
+      out += px(6, 8, 12, 10, "#141720");
+
+      // Pixel blush
+      if (emotion === "happy" || emotion === "empathetic" || intensity > 0.65) {
+        out += px(7, 14, 2, 1, "#fb7185");
+        out += px(15, 14, 2, 1, "#fb7185");
+      }
+
+      // Pixel Eyes
+      let eyes = "";
+      if (emotion === "happy") {
+        eyes += px(8, 11, 2, 1) + px(7, 12, 1, 1) + px(10, 12, 1, 1);
+        eyes += px(14, 11, 2, 1) + px(13, 12, 1, 1) + px(16, 12, 1, 1);
+      } else if (emotion === "sleepy") {
+        eyes += px(7, 12, 3, 1, "#94a3b8") + px(14, 12, 3, 1, "#94a3b8");
+        eyes += px(20, 6, 2, 1, accent) + px(21, 7, 1, 1, accent) + px(20, 8, 2, 1, accent);
+      } else if (emotion === "smug") {
+        eyes += px(7, 11, 3, 1) + px(8, 12, 2, 1);
+        eyes += px(14, 11, 3, 1) + px(14, 12, 2, 1);
+      } else if (emotion === "surprised") {
+        eyes += px(8, 11, 2, 2) + px(14, 11, 2, 2);
+        eyes += px(20, 6, 1, 3, accent) + px(20, 10, 1, 1, accent);
+      } else if (emotion === "thinking") {
+        eyes += px(9, 11, 2, 2) + px(15, 11, 2, 2);
+        eyes += px(20, 7, 1, 1, accent) + px(22, 5, 1, 1, accent);
+      } else {
+        eyes += px(8, 11, 2, 2) + px(14, 11, 2, 2);
+      }
+
+      // Pixel Mouth
+      if (emotion === "happy") {
+        out += px(10, 15, 4, 1) + px(9, 14, 1, 1) + px(14, 14, 1, 1);
+      } else if (emotion === "smug") {
+        out += px(10, 15, 3, 1) + px(13, 14, 1, 1);
+      } else if (emotion === "surprised") {
+        out += px(11, 14, 2, 2);
+      } else if (emotion === "speaking") {
+        out += `<g class="figgy-speaking-mouth">${px(10, 14, 4, 2, accent)}</g>`;
+      } else {
+        out += px(10, 15, 4, 1, "#cbd5e1");
+      }
+
+      // Pixel Eyewear
+      if (eyewear === "glasses" || eyewear === "halfrim") {
+        out += px(7, 10, 4, 1, "#e2e8f0") + px(7, 13, 4, 1, "#e2e8f0") + px(11, 11, 2, 1, "#e2e8f0");
+        out += px(13, 10, 4, 1, "#e2e8f0") + px(13, 13, 4, 1, "#e2e8f0");
+      } else if (eyewear === "monocle") {
+        out += px(13, 10, 4, 1, "#fbbf24") + px(13, 13, 4, 1, "#fbbf24") + px(17, 11, 1, 4, "#fbbf24");
+      } else if (eyewear === "shades") {
+        out += px(7, 11, 4, 2, "#09090b") + px(11, 11, 2, 1, "#e2e8f0") + px(13, 11, 4, 2, "#09090b");
+      }
+
+      // Pixel Headwear
+      if (headwear === "beanie") {
+        out += px(7, 4, 10, 2, accent) + px(6, 6, 12, 1, "#f8fafc") + px(11, 3, 2, 1, "#f8fafc");
+      } else if (headwear === "beret") {
+        out += px(6, 5, 11, 2, accent) + px(11, 4, 1, 1, accent);
+      } else if (headwear === "antenna") {
+        out += px(11, 4, 2, 3, "#cbd5e1") + px(11, 2, 2, 2, accent);
+      } else if (headwear === "heartclip") {
+        out += px(15, 5, 1, 1, accent) + px(17, 5, 1, 1, accent) + px(15, 6, 3, 1, accent) + px(16, 7, 1, 1, accent);
+      } else if (headwear === "crown") {
+        out += px(8, 5, 8, 2, "#fbbf24") + px(8, 3, 1, 2, "#fbbf24") + px(11, 3, 2, 2, "#fbbf24") + px(15, 3, 1, 2, "#fbbf24");
+      }
+
+      // Pixel Flair
+      if (flair === "bowtie") {
+        out += px(9, 19, 2, 2, accent) + px(11, 19, 2, 1, "#f8fafc") + px(13, 19, 2, 2, accent);
+      } else if (flair === "scarf") {
+        out += px(7, 19, 10, 2, accent) + px(13, 21, 2, 2, accent);
+      } else if (flair === "coffee") {
+        out += px(19, 16, 3, 3, "#f8fafc") + px(22, 17, 1, 1, "#f8fafc") + px(20, 14, 1, 1, accent);
+      } else if (flair === "sparkle") {
+        out += px(2, 9, 1, 3, accent) + px(1, 10, 3, 1, accent) + px(21, 14, 1, 3, accent) + px(20, 15, 3, 1, accent);
+      }
+
+      return `
+        <svg class="figgy-svg idle-float" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+          <g class="figgy-head-group">
+            ${out}
+            <g class="figgy-eyes-group">${eyes}</g>
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =========================================================
+       RENDERER 2: VECTOR STYLES (orb, minimal, kawaii, ink)
+       ========================================================= */
+    function renderFiggySVG(size, cfg) {
+      if (cfg.style === "pixel") return renderPixelFiggy(size, cfg);
+
+      const { style, accent, emotion, headwear, eyewear, flair, intensity } = cfg;
+      const isInk = style === "ink";
+      const isMinimal = style === "minimal";
+      const isKawaii = style === "kawaii";
+
+      const inkColor = isInk ? "#18181b" : "#f8fafc";
+      const subInk = isInk ? "#52525b" : "#cbd5e1";
+      const bgFill = isInk ? "#fffdf7" : "#141720";
+      const borderFill = isInk ? "#18181b" : accent;
+
+      const blushOpacity = (emotion === "happy" || emotion === "empathetic")
+        ? Math.min(0.85, 0.4 + intensity * 0.45)
+        : (isKawaii ? 0.42 : 0.16);
+
+      // 1. Head Silhouette
+      let head = "";
+      if (style === "orb") {
+        head = `
+          <rect x="26" y="34" width="68" height="60" rx="26" fill="${bgFill}" stroke="${borderFill}" stroke-width="2.5" />
+        `;
+      } else if (style === "kawaii") {
+        head = `
+          <circle cx="32" cy="46" r="10" fill="${bgFill}" stroke="${borderFill}" stroke-width="2.6" />
+          <circle cx="88" cy="46" r="10" fill="${bgFill}" stroke="${borderFill}" stroke-width="2.6" />
+          <rect x="22" y="34" width="76" height="62" rx="34" fill="${bgFill}" stroke="${borderFill}" stroke-width="2.6" />
+        `;
+      } else if (style === "ink") {
+        head = `
+          <rect x="27" y="35" width="66" height="58" rx="28" fill="#fffdf7" stroke="#18181b" stroke-width="2.8" />
+        `;
+      }
+      // Pure Minimal has no head box!
+
+      // Scale up eyes & mouth slightly in Pure Minimal for max desk legibility
+      const faceTransform = isMinimal ? `transform="translate(-18, -19) scale(1.3)"` : "";
+
+      // 2. Cheeks
+      const cheeks = isMinimal ? "" : `
+        <ellipse cx="40" cy="71" rx="${isKawaii ? 7 : 5.5}" ry="${isKawaii ? 4 : 3}" fill="#fb7185" opacity="${blushOpacity}" />
+        <ellipse cx="80" cy="71" rx="${isKawaii ? 7 : 5.5}" ry="${isKawaii ? 4 : 3}" fill="#fb7185" opacity="${blushOpacity}" />
+      `;
+
+      // 3. Eyes
+      let eyes = "";
+      if (emotion === "happy") {
+        eyes = `
+          <path d="M40 60 Q45 52 50 60" fill="none" stroke="${inkColor}" stroke-width="3.4" stroke-linecap="round"/>
+          <path d="M70 60 Q75 52 80 60" fill="none" stroke="${inkColor}" stroke-width="3.4" stroke-linecap="round"/>
+        `;
+      } else if (emotion === "sleepy") {
+        eyes = `
+          <path d="M40 60 Q45 64 50 60" fill="none" stroke="${subInk}" stroke-width="2.8" stroke-linecap="round"/>
+          <path d="M70 60 Q75 64 80 60" fill="none" stroke="${subInk}" stroke-width="2.8" stroke-linecap="round"/>
+          <text x="92" y="46" fill="${accent}" font-size="10" font-family="monospace" font-weight="bold">z</text>
+          <text x="99" y="37" fill="${accent}" font-size="8" font-family="monospace" opacity="0.75">z</text>
+        `;
+      } else if (emotion === "smug") {
+        eyes = `
+          <line x1="39" y1="55" x2="51" y2="57.5" stroke="${inkColor}" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="45" cy="61" r="3.6" fill="${inkColor}"/>
+          <line x1="69" y1="57.5" x2="81" y2="54.5" stroke="${inkColor}" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="75" cy="61" r="3.6" fill="${inkColor}"/>
+        `;
+      } else if (emotion === "thinking") {
+        eyes = `
+          <circle cx="46" cy="59" r="4.2" fill="${inkColor}"/>
+          <circle cx="47.6" cy="57.5" r="1.4" fill="${bgFill}"/>
+          <circle cx="76" cy="59" r="4.2" fill="${inkColor}"/>
+          <circle cx="77.6" cy="57.5" r="1.4" fill="${bgFill}"/>
+          <path d="M68 50 Q75 47 82 50" fill="none" stroke="${subInk}" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="95" cy="42" r="2" fill="${accent}" opacity="0.7"/>
+          <circle cx="101" cy="36" r="2.6" fill="${accent}"/>
+        `;
+      } else if (emotion === "surprised") {
+        eyes = `
+          <circle cx="45" cy="59" r="5.4" fill="${inkColor}"/>
+          <circle cx="45" cy="59" r="2.1" fill="${bgFill}"/>
+          <circle cx="75" cy="59" r="5.4" fill="${inkColor}"/>
+          <circle cx="75" cy="59" r="2.1" fill="${bgFill}"/>
+          <path d="M96 38 L96 46" stroke="${accent}" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="96" cy="50" r="1.5" fill="${accent}"/>
+        `;
+      } else if (emotion === "empathetic") {
+        eyes = `
+          <path d="M39 53 Q45 50 50 54" fill="none" stroke="${subInk}" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="45" cy="61" r="4.5" fill="${inkColor}"/>
+          <circle cx="46.5" cy="59.4" r="1.6" fill="${isInk ? '#fff' : '#fff'}"/>
+          <path d="M70 54 Q75 50 81 53" fill="none" stroke="${subInk}" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="75" cy="61" r="4.5" fill="${inkColor}"/>
+          <circle cx="76.5" cy="59.4" r="1.6" fill="${isInk ? '#fff' : '#fff'}"/>
+        `;
+      } else {
+        const r = isKawaii ? 5.2 : (emotion === "listening" ? 4.8 : 4.3);
+        eyes = `
+          <circle cx="45" cy="59" r="${r}" fill="${inkColor}"/>
+          <circle cx="46.6" cy="57.2" r="${isKawaii ? 1.8 : 1.3}" fill="${isKawaii ? '#ffffff' : accent}"/>
+          ${isKawaii ? `<circle cx="43.5" cy="61" r="0.9" fill="#ffffff" opacity="0.8"/>` : ""}
+          <circle cx="75" cy="59" r="${r}" fill="${inkColor}"/>
+          <circle cx="76.6" cy="57.2" r="${isKawaii ? 1.8 : 1.3}" fill="${isKawaii ? '#ffffff' : accent}"/>
+          ${isKawaii ? `<circle cx="73.5" cy="61" r="0.9" fill="#ffffff" opacity="0.8"/>` : ""}
+        `;
+      }
+
+      // 4. Mouth
+      let mouth = "";
+      if (emotion === "happy") {
+        mouth = isKawaii
+          ? `<path d="M52 70 Q56 75 60 70 Q64 75 68 70" fill="none" stroke="${inkColor}" stroke-width="2.5" stroke-linecap="round"/>`
+          : `<path d="M53 71 Q60 78 67 71" fill="none" stroke="${inkColor}" stroke-width="2.6" stroke-linecap="round"/>`;
+      } else if (emotion === "smug") {
+        mouth = `<path d="M53 72 Q62 75 68 69" fill="none" stroke="${inkColor}" stroke-width="2.5" stroke-linecap="round"/>`;
+      } else if (emotion === "thinking") {
+        mouth = `<line x1="55" y1="73" x2="64" y2="72" stroke="${subInk}" stroke-width="2.4" stroke-linecap="round"/>`;
+      } else if (emotion === "surprised") {
+        mouth = `<ellipse cx="60" cy="73" rx="3.8" ry="4.6" fill="${inkColor}"/>`;
+      } else if (emotion === "sleepy") {
+        mouth = `<circle cx="60" cy="73" r="2.2" fill="${subInk}"/>`;
+      } else if (emotion === "empathetic") {
+        mouth = `<path d="M54 72 Q60 75.5 66 72" fill="none" stroke="${inkColor}" stroke-width="2.4" stroke-linecap="round"/>`;
+      } else if (emotion === "speaking") {
+        mouth = `<ellipse class="figgy-speaking-mouth" cx="60" cy="73" rx="5.5" ry="4" fill="${accent}" stroke="${inkColor}" stroke-width="1.6"/>`;
+      } else {
+        mouth = `<path d="M56 72 Q60 74.5 64 72" fill="none" stroke="${inkColor}" stroke-width="2.3" stroke-linecap="round"/>`;
+      }
+
+      // 5. Eyewear
+      let eyewearSvg = "";
+      const frameStroke = isInk ? "#18181b" : "#e2e8f0";
+      if (eyewear === "glasses") {
+        eyewearSvg = `
+          <circle cx="45" cy="59" r="9.5" fill="none" stroke="${frameStroke}" stroke-width="1.9"/>
+          <circle cx="75" cy="59" r="9.5" fill="none" stroke="${frameStroke}" stroke-width="1.9"/>
+          <line x1="54.5" y1="59" x2="65.5" y2="59" stroke="${frameStroke}" stroke-width="1.9"/>
+        `;
+      } else if (eyewear === "halfrim") {
+        eyewearSvg = `
+          <path d="M36 55 H54 V61 Q54 66 45 66 Q36 66 36 61 Z" fill="none" stroke="${subInk}" stroke-width="1.7"/>
+          <path d="M66 55 H84 V61 Q84 66 75 66 Q66 66 66 61 Z" fill="none" stroke="${subInk}" stroke-width="1.7"/>
+          <line x1="54" y1="57" x2="66" y2="57" stroke="${subInk}" stroke-width="1.7"/>
+        `;
+      } else if (eyewear === "monocle") {
+        eyewearSvg = `
+          <circle cx="75" cy="59" r="9.5" fill="rgba(255,255,255,0.06)" stroke="#fbbf24" stroke-width="2.1"/>
+          <path d="M84.5 61 Q89 72 86 85" fill="none" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="2 2"/>
+        `;
+      } else if (eyewear === "shades") {
+        eyewearSvg = `
+          <rect x="35" y="53" width="21" height="12" rx="4" fill="#09090b" stroke="${frameStroke}" stroke-width="1.5"/>
+          <rect x="64" y="53" width="21" height="12" rx="4" fill="#09090b" stroke="${frameStroke}" stroke-width="1.5"/>
+          <line x1="56" y1="57" x2="64" y2="57" stroke="${frameStroke}" stroke-width="1.6"/>
+        `;
+      }
+
+      // 6. Headwear
+      let headwearSvg = "";
+      const hatY = isMinimal ? -10 : 0;
+      if (headwear === "beanie") {
+        headwearSvg = `
+          <g transform="translate(0, ${hatY})">
+            <path d="M35 37 C37 21, 83 21, 85 37 Z" fill="${accent}"/>
+            <rect x="33" y="33" width="54" height="8" rx="4" fill="${isInk ? '#18181b' : '#f8fafc'}" opacity="0.92"/>
+            <circle cx="60" cy="21" r="4" fill="${isInk ? '#18181b' : '#f8fafc'}"/>
+          </g>
+        `;
+      } else if (headwear === "beret") {
+        headwearSvg = `
+          <g transform="translate(0, ${hatY})">
+            <ellipse cx="58" cy="30" rx="26" ry="9" transform="rotate(-10 58 30)" fill="${accent}"/>
+            <path d="M56 21 L59 17" stroke="${accent}" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+        `;
+      } else if (headwear === "antenna") {
+        headwearSvg = `
+          <g transform="translate(0, ${hatY})">
+            <line x1="60" y1="34" x2="60" y2="20" stroke="${subInk}" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="60" cy="17" r="4.5" fill="${accent}"/>
+          </g>
+        `;
+      } else if (headwear === "heartclip") {
+        headwearSvg = `
+          <g transform="translate(0, ${hatY})">
+            <path d="M77 27 C77 24, 81 24, 81 27 C81 24, 85 24, 85 27 C85 31, 81 34, 81 34 C81 34, 77 31, 77 27 Z" fill="${accent}" stroke="#fff" stroke-width="1.2"/>
+          </g>
+        `;
+      } else if (headwear === "crown") {
+        headwearSvg = `
+          <g transform="translate(0, ${hatY})">
+            <polygon points="44,34 46,20 54,28 60,17 66,28 74,20 76,34" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.4" stroke-linejoin="round"/>
+          </g>
+        `;
+      }
+
+      // 7. Flair
+      let flairSvg = "";
+      if (flair === "bowtie") {
+        flairSvg = `
+          <polygon points="50,94 60,99 50,104" fill="${accent}"/>
+          <polygon points="70,94 60,99 70,104" fill="${accent}"/>
+          <circle cx="60" cy="99" r="2.8" fill="${inkColor}"/>
+        `;
+      } else if (flair === "scarf") {
+        flairSvg = `
+          <rect x="40" y="90" width="40" height="8" rx="4" fill="${accent}"/>
+          <rect x="64" y="94" width="9" height="14" rx="3" fill="${accent}" opacity="0.9"/>
+        `;
+      } else if (flair === "coffee") {
+        flairSvg = `
+          <rect x="88" y="80" width="14" height="15" rx="3" fill="${inkColor}"/>
+          <path d="M102 83 C107 83, 107 91, 102 91" fill="none" stroke="${inkColor}" stroke-width="2"/>
+          <path d="M92 75 Q94 71 92 68" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M97 75 Q99 71 97 68" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linecap="round"/>
+        `;
+      } else if (flair === "sparkle") {
+        flairSvg = `
+          <path d="M20 44 L22 49 L27 51 L22 53 L20 58 L18 53 L13 51 L18 49 Z" fill="${accent}"/>
+          <path d="M99 66 L100.5 69.5 L104 71 L100.5 72.5 L99 76 L97.5 72.5 L94 71 L97.5 69.5 Z" fill="${accent}" opacity="0.85"/>
+        `;
+      }
+
+      return `
+        <svg class="figgy-svg idle-float" width="${size}" height="${size}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <g class="figgy-head-group">
+            ${head}
+            <g ${faceTransform}>
+              ${cheeks}
+              <g class="figgy-eyes-group">${eyes}</g>
+              ${mouth}
+              ${eyewearSvg}
+            </g>
+            ${headwearSvg}
+            ${flairSvg}
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =========================================================
+       INIT & RENDER
+       ========================================================= */
+    function initControls() {
+      document.getElementById("styleList").innerHTML = CHARACTER_STYLES.map(s => `
+        <button type="button" class="style-btn" data-style="${s.id}">
+          <span>
+            <span class="style-title">${s.name}</span>
+            <span class="style-desc">${s.desc}</span>
+          </span>
+          <span class="style-tag">${s.tag}</span>
+        </button>
+      `).join("");
+
+      document.getElementById("personaList").innerHTML = PERSONAS.map(p => `
+        <button type="button" class="persona-btn" data-persona="${p.id}">
+          <span class="persona-color" style="background:${p.accent}"></span>
+          <span>
+            <span class="persona-name">${p.name}</span>
+            <span class="persona-sub">${p.sub}</span>
+          </span>
+        </button>
+      `).join("");
+
+      document.getElementById("emotionGrid").innerHTML = EMOTIONS.map(e =>
+        `<button type="button" class="chip" data-emotion="${e.id}">${e.label}</button>`
+      ).join("");
+
+      document.getElementById("headwearGrid").innerHTML = HEADWEAR.map(h =>
+        `<button type="button" class="chip" data-headwear="${h.id}">${h.label}</button>`
+      ).join("");
+
+      document.getElementById("eyewearGrid").innerHTML = EYEWEAR.map(g =>
+        `<button type="button" class="chip" data-eyewear="${g.id}">${g.label}</button>`
+      ).join("");
+
+      document.getElementById("flairGrid").innerHTML = FLAIR.map(f =>
+        `<button type="button" class="chip" data-flair="${f.id}">${f.label}</button>`
+      ).join("");
+
+      document.getElementById("shellDots").innerHTML = SHELLS.map(s =>
+        `<button type="button" class="shell-dot" data-shell="${s.color}" title="${s.label}" style="background:${s.color}"></button>`
+      ).join("");
+    }
+
+    function renderAll() {
+      const persona = PERSONAS.find(p => p.id === state.personaId) || PERSONAS[0];
+      const styleObj = CHARACTER_STYLES.find(s => s.id === state.style) || CHARACTER_STYLES[0];
+      const emotionObj = EMOTIONS.find(e => e.id === state.emotion) || EMOTIONS[0];
+      const isInk = state.style === "ink";
+
+      document.documentElement.setAttribute("data-mode", state.mode);
+      document.documentElement.style.setProperty("--accent", persona.accent);
+      document.documentElement.style.setProperty("--accent-soft", persona.accent + "24");
+      document.documentElement.style.setProperty("--hw-shell", state.shell);
+
+      document.querySelectorAll("[data-style]").forEach(el => el.classList.toggle("active", el.dataset.style === state.style));
+      document.querySelectorAll("[data-persona]").forEach(el => el.classList.toggle("active", el.dataset.persona === state.personaId));
+      document.querySelectorAll("[data-emotion]").forEach(el => el.classList.toggle("active", el.dataset.emotion === state.emotion));
+      document.querySelectorAll("[data-headwear]").forEach(el => el.classList.toggle("active", el.dataset.headwear === state.headwear));
+      document.querySelectorAll("[data-eyewear]").forEach(el => el.classList.toggle("active", el.dataset.eyewear === state.eyewear));
+      document.querySelectorAll("[data-flair]").forEach(el => el.classList.toggle("active", el.dataset.flair === state.flair));
+      document.querySelectorAll("[data-shell]").forEach(el => el.classList.toggle("active", el.dataset.shell === state.shell));
+      document.querySelectorAll("[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === state.view));
+
+      document.getElementById("stage").setAttribute("data-view", state.view);
+      document.getElementById("modeToggle").textContent = state.mode === "light" ? "Dark UI" : "Light UI";
+      document.getElementById("intensityVal").textContent = state.intensity.toFixed(2);
+      document.getElementById("intensitySlider").value = state.intensity;
+
+      // Hardware screen & E-Ink / Pixel mode
+      const hwScreen = document.getElementById("hwScreen");
+      hwScreen.classList.toggle("pixel-mode", state.pixelMode);
+      hwScreen.classList.toggle("ink-screen", isInk);
+      document.getElementById("mobileAvatarCard").classList.toggle("ink-surface", isInk);
+      document.getElementById("desktopPresence").classList.toggle("ink-surface", isInk);
+
+      const pixelToggle = document.getElementById("pixelToggle");
+      pixelToggle.textContent = state.pixelMode ? "OLED Grid: On" : "OLED Grid: Off";
+      pixelToggle.classList.toggle("active", state.pixelMode);
+
+      document.getElementById("hwWave").classList.toggle("active", state.emotion === "speaking" || state.emotion === "listening");
+
+      const svgCfg = {
+        style: state.style,
+        accent: persona.accent,
+        emotion: state.emotion,
+        headwear: state.headwear,
+        eyewear: state.eyewear,
+        flair: state.flair,
+        intensity: state.intensity
+      };
+
+      document.getElementById("hwFaceMount").innerHTML = renderFiggySVG(156, svgCfg);
+      document.getElementById("mobileFaceMount").innerHTML = renderFiggySVG(74, svgCfg);
+      document.getElementById("desktopFaceMount").innerHTML = renderFiggySVG(132, svgCfg);
+
+      // Compare 5 Styles grid
+      document.getElementById("compareGrid").innerHTML = CHARACTER_STYLES.map(s => `
+        <div class="compare-tile ${s.id === state.style ? "active" : ""}" data-compare-style="${s.id}">
+          <div class="compare-screen ${s.id === "ink" ? "ink-bg" : ""}">
+            ${renderFiggySVG(126, { ...svgCfg, style: s.id })}
+          </div>
+          <div>
+            <strong>${s.name}</strong>
+            <span>${s.desc}</span>
+          </div>
+        </div>
+      `).join("");
+
+      // Labels
+      document.getElementById("hwStyleBadge").textContent = styleObj.name;
+      document.getElementById("hwStyleCaption").textContent = styleObj.caption;
+      document.getElementById("hwPersonaPill").textContent = persona.short;
+      document.getElementById("mobilePersonaName").textContent = persona.name;
+      document.getElementById("mobileEmotionLabel").textContent = `${emotionObj.label} · ${styleObj.name}`;
+      document.getElementById("desktopPersonaName").textContent = persona.name;
+      document.getElementById("desktopStyleName").textContent = styleObj.name;
+      document.getElementById("desktopEmotionLabel").textContent = emotionObj.label;
+      document.getElementById("desktopIntensityBadge").textContent = `Intensity ${state.intensity.toFixed(2)}`;
+
+      const accParts = [
+        HEADWEAR.find(h => h.id === state.headwear)?.label,
+        EYEWEAR.find(g => g.id === state.eyewear)?.label,
+        FLAIR.find(f => f.id === state.flair)?.label
+      ].filter(Boolean);
+      document.getElementById("desktopAccSummary").textContent = accParts.join(" · ");
+
+      const chatHtml = persona.chat.map(m => `<div class="bubble ${m.role}">${m.text}</div>`).join("");
+      document.getElementById("mobileChat").innerHTML = chatHtml;
+      document.getElementById("desktopChat").innerHTML = chatHtml;
+    }
+
+    function triggerBlink() {
+      document.querySelectorAll(".figgy-eyes-group").forEach(el => el.classList.add("blinking"));
+      setTimeout(() => {
+        document.querySelectorAll(".figgy-eyes-group").forEach(el => el.classList.remove("blinking"));
+      }, 130);
+    }
+
+    initControls();
+    renderAll();
+
+    document.getElementById("styleList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-style]");
+      if (!btn) return;
+      state.style = btn.dataset.style;
+      renderAll();
+    });
+
+    document.getElementById("compareGrid").addEventListener("click", (e) => {
+      const tile = e.target.closest("[data-compare-style]");
+      if (!tile) return;
+      state.style = tile.dataset.compareStyle;
+      renderAll();
+    });
+
+    document.getElementById("personaList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-persona]");
+      if (!btn) return;
+      const p = PERSONAS.find(x => x.id === btn.dataset.persona);
+      if (!p) return;
+      state.personaId = p.id;
+      state.headwear = p.headwear;
+      state.eyewear = p.eyewear;
+      state.flair = p.flair;
+      state.emotion = p.emotion;
+      renderAll();
+    });
+
+    document.getElementById("emotionGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-emotion]");
+      if (!btn) return;
+      state.emotion = btn.dataset.emotion;
+      renderAll();
+    });
+
+    document.getElementById("headwearGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-headwear]");
+      if (!btn) return;
+      state.headwear = btn.dataset.headwear;
+      renderAll();
+    });
+
+    document.getElementById("eyewearGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-eyewear]");
+      if (!btn) return;
+      state.eyewear = btn.dataset.eyewear;
+      renderAll();
+    });
+
+    document.getElementById("flairGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-flair]");
+      if (!btn) return;
+      state.flair = btn.dataset.flair;
+      renderAll();
+    });
+
+    document.getElementById("shellDots").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-shell]");
+      if (!btn) return;
+      state.shell = btn.dataset.shell;
+      renderAll();
+    });
+
+    document.getElementById("viewModeGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-view]");
+      if (!btn) return;
+      state.view = btn.dataset.view;
+      renderAll();
+    });
+
+    document.getElementById("modeToggle").addEventListener("click", () => {
+      state.mode = state.mode === "light" ? "dark" : "light";
+      renderAll();
+    });
+
+    document.getElementById("intensitySlider").addEventListener("input", (e) => {
+      state.intensity = parseFloat(e.target.value);
+      renderAll();
+    });
+
+    document.getElementById("pixelToggle").addEventListener("click", () => {
+      state.pixelMode = !state.pixelMode;
+      renderAll();
+    });
+
+    document.getElementById("blinkBtn").addEventListener("click", triggerBlink);
+
+    document.getElementById("mobileSpeakBtn").addEventListener("click", () => {
+      state.emotion = state.emotion === "speaking" ? "listening" : "speaking";
+      renderAll();
+    });
+
+    document.getElementById("randomizeBtn").addEventListener("click", () => {
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
+      state.style = pick(CHARACTER_STYLES);
+      state.personaId = pick(PERSONAS);
+      state.emotion = pick(EMOTIONS);
+      state.headwear = pick(HEADWEAR);
+      state.eyewear = pick(EYEWEAR);
+      state.flair = pick(FLAIR);
+      renderAll();
+    });
+
+    setInterval(triggerBlink, 4500);
+  </script>
+</body>
+</html>

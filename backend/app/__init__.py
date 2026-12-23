@@ -1,1 +1,0 @@
-# Figgy backend application package

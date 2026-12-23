@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Figgy Phone</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="phone-page">
+    <h1>Figgy Phone</h1>
+    <form id="call-command" class="composer">
+      <input id="call-target" aria-label="Who to call" placeholder="Call Alex" maxlength="200" autocomplete="off">
+      <button>Continue</button>
+    </form>
+    <div id="dialer" class="tool-content" aria-live="polite"></div>
+    <section class="phone-link" hidden aria-labelledby="link-title">
+      <h2 id="link-title">Handheld controls</h2>
+      <form id="link-form" class="composer">
+        <input id="link-key" type="password" aria-label="Phone pairing key" placeholder="Phone pairing key" maxlength="128" autocomplete="off" required>
+        <button>Connect</button>
+      </form>
+      <p id="link-status" role="status"></p>
+      <div id="link-controls" hidden>
+        <dl>
+          <dt>Desktop</dt><dd id="link-desktop"></dd>
+          <dt>Handheld</dt><dd id="link-device"></dd>
+          <dt>Personality</dt><dd id="link-persona"></dd>
+          <dt>Handheld timer</dt><dd id="link-device-timer"></dd>
+          <dt>Desktop timer</dt><dd id="link-desktop-timer"></dd>
+        </dl>
+        <button type="button" id="link-stop" disabled>Stop reply</button>
+        <button type="button" class="quiet-button" id="link-disconnect">Disconnect</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./phone-page.js"></script>
+</body>
+</html>
