@@ -2,13 +2,15 @@
 from contextlib import contextmanager
 import json
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import uuid
 
 from services.inference.jobs import JobError
-from services.personality.compose import COMPANION_PERSONA, Personality
-from .memory import compact, extract, recall_intent, search_terms
+from services.personality.compose import Personality
+from services.personality.crisis import CRISIS_REPLY, STILL_UNSAFE, is_crisis
+from .memory import asked_facts, compact, extract, recall_intent, search_terms
 
 
 class Store:
@@ -102,7 +104,7 @@ class Store:
         identifier = uuid.uuid4().hex
         with self.connect() as db:
             db.execute('INSERT INTO conversations(id,title,settings) VALUES (?,?,?)',
-                       (identifier, title.strip(), json.dumps(Personality(persona=COMPANION_PERSONA).document())))
+                       (identifier, title.strip(), json.dumps(Personality().document())))
         return self.conversation(identifier)
 
     def conversations(self):
@@ -181,7 +183,9 @@ class Store:
         learned = []
         if enabled:
             reply = snapshot['outputs'].get('reply', '')
-            for item in extract(row['message'], reply, row['id'], row['created_at']):
+            if config.get('persona') == 'dark_comedian' and not config.get('fusion') and reply not in (CRISIS_REPLY, STILL_UNSAFE):
+                reply = ''  # He repeats his own old jokes when he sees them again.
+            for item in extract(row['message'], reply, row['id'], row['created_at'], episode=not snapshot.get('tool')):
                 result = db.execute('''INSERT INTO memories(key,content,kind,source_turn) VALUES (?,?,?,?)
                     ON CONFLICT(profile,key) DO UPDATE SET content=excluded.content,kind=excluded.kind,
                     source_turn=excluded.source_turn,updated_at=CURRENT_TIMESTAMP RETURNING id''',
@@ -219,32 +223,40 @@ class Store:
                     'search': 'local full-text search' if self.memory_fts else 'local keyword search'}
 
     def recall(self, text, recent='', limit=12):
-        terms = search_terms(text + ' ' + recent)
         explicit = recall_intent(text)
         with self.connect() as db:
             found = {}
             def include(rows, relevance):
                 for row in rows:
                     document = dict(row)
+                    # Older versions saved these. They are not material for a chat.
+                    if is_crisis(document['content']) or 'Figgy replied: “Handing that to the ' in document['content']:
+                        continue
                     document['relevance'] = relevance
                     if explicit and document['kind'] == 'episode':
                         # Broad personal recall benefits from several distinct moments,
                         # rather than spending the budget on one long old bot response.
                         document['context_content'] = compact(document['content'].split(' Figgy replied:')[0], 160)
                     found.setdefault(document['id'], document)
+
+            def search(terms, relevance, count, kind='%'):
+                if terms and self.memory_fts:
+                    expression = ' OR '.join('"' + term + '"' for term in terms)
+                    include(db.execute('''SELECT m.* FROM memories_fts JOIN memories m ON m.id=memories_fts.rowid
+                        WHERE memories_fts MATCH ? AND m.profile='local' AND m.kind LIKE ? ORDER BY bm25(memories_fts) LIMIT ?''',
+                        (expression, kind, count)), relevance)
+                elif terms:
+                    matches = [row for row in db.execute("SELECT * FROM memories WHERE profile='local' AND kind LIKE ? ORDER BY updated_at DESC,id DESC", (kind,))
+                               if set(terms) & set(re.findall(r'\w{3,}', row['content'].casefold()))]
+                    include(matches[:count], relevance)
+
             include(db.execute("SELECT * FROM memories WHERE profile='local' AND (kind='preference' OR key='user_name') ORDER BY updated_at DESC,id DESC LIMIT 8"), 100)
-            if terms and self.memory_fts:
-                expression = ' OR '.join('"' + term + '"' for term in terms)
-                include(db.execute('''SELECT m.* FROM memories_fts JOIN memories m ON m.id=memories_fts.rowid
-                    WHERE memories_fts MATCH ? AND m.profile='local' ORDER BY bm25(memories_fts) LIMIT ?''', (expression, limit)), 20)
-            elif terms:
-                for row in db.execute("SELECT * FROM memories WHERE profile='local' ORDER BY updated_at DESC,id DESC"):
-                    if set(terms) & set(search_terms(row['content'])):
-                        include([row], 20)
-                        if len(found) >= limit:
-                            break
+            search(asked_facts(text), 30, 6, 'fact')
+            search(search_terms(text), 20, limit)
+            # The previous message helps with follow-ups, but must not drown out this one.
+            search(search_terms(recent), 12, 3)
             if explicit:
-                include(db.execute("SELECT * FROM memories WHERE profile='local' AND kind='fact' ORDER BY updated_at DESC,id DESC LIMIT 5"), 15)
+                include(db.execute("SELECT * FROM memories WHERE profile='local' AND kind='fact' ORDER BY updated_at DESC,id DESC LIMIT 6"), 15)
                 include(db.execute("SELECT * FROM memories WHERE profile='local' AND kind='episode' ORDER BY last_used_at IS NOT NULL,last_used_at,updated_at DESC,id DESC LIMIT 4"), 10)
             return list(found.values())[:limit]
 
