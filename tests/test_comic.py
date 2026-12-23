@@ -471,6 +471,7 @@ def test_adapter_strength_reaches_every_trained_layer():
     assert model[0].scaling['default'] == model[1].scaling['default'] == .5
 
 
+@pytest.mark.skipif(not data.DATA.exists(), reason='needs the mined data, which is not in git')
 def test_kaggle_notebooks_hold_valid_code_and_nothing_private(tmp_path, monkeypatch):
     from services.comic import kaggle
     monkeypatch.setattr(kaggle, 'HOME', tmp_path)
