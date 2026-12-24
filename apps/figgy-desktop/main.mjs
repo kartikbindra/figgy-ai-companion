@@ -106,6 +106,8 @@ async function createWindow() {
     title:'Figgy', width:1060,height:790,minWidth:390,minHeight:550,
     show:false,backgroundColor:'#f5f2ed',autoHideMenuBar:true,
     webPreferences:{session:isolatedSession,contextIsolation:true,sandbox:true,nodeIntegration:false,
+      // The handheld link polls from this window, so keep its timers running while it is covered or minimized.
+      backgroundThrottling:!process.env.FIGGY_LINK_HOST,
       preload:fileURLToPath(new URL('./preload.cjs',import.meta.url))},
   });
   window.removeMenu();
