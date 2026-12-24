@@ -1,5 +1,7 @@
 # Figgy handheld firmware
 
+**Using a standard ESP32 (ESP32-D0WD)?** Follow [HANDHELD.md](HANDHELD.md) for the parts, wiring and Arduino sketch. The rest of this page covers the ESP32-S3 build.
+
 The ESP32-S3 uses ESP-IDF 5.5 and FreeRTOS. The handheld runs its Pomodoro, LED feedback, and button handling independently of Windows. When connected, it records short button-triggered clips and sends 16 kHz mono PCM to the Figgy Desktop listener. The open desktop window routes the recording through its existing speech recognition and conversation flow. Kokoro generates the reply on the PC and the handheld plays the 24 kHz WAV through I2S.
 
 ## Button and LED behavior

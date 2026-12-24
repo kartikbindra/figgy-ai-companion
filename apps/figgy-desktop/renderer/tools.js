@@ -5,37 +5,15 @@ const PLAYBACK_STATUS = {play:'Spotify playback requested.',pause:'Spotify pause
   next:'Spotify skip requested.',previous:'Spotify previous track requested.'};
 
 const TOOL_REPLIES = {
-  dark_comedian:{
-    timer:'The clock has one job.',reminder:'One less thing to entrust to human memory.',
-    search:'Time for receipts.',journal:'Even the rough drafts count.',
-    music:'Silence had a good run.',screen:'Let’s see what the pixels have to say.',call:'Your cue.',
-  },
-  existentialist:{
-    timer:'Give this bit of time a purpose.',reminder:'A small commitment to your future self.',
-    search:'Let’s see what we can actually know.',journal:'Making a record can help us notice what matters.',
-    music:'Sometimes a song fits where words don’t.',screen:'Let’s start with what we can see.',call:'The next step is yours.',
-  },
-  first_principles:{
-    timer:'One task for this block.',reminder:'That takes one detail out of working memory.',
-    search:'Check what each source actually supports.',journal:'A record gives you something concrete to revisit.',
-    music:'Use the player controls to adjust playback.',screen:'Start with what is visible.',call:'Check the number before dialing.',
-  },
-  ted_mosby:{
-    timer:'A little time just for this.',reminder:'A small favor for your future self.',
-    search:'Let’s follow the clues.',journal:'The small details are worth keeping.',
-    music:'This could use a soundtrack.',screen:'Let’s take a look together.',call:'Take it at your own pace.',
-  },
-  homelander:{
-    timer:'Make the time count.',reminder:'Keep it on your radar.',
-    search:'Let’s get to the facts.',journal:'The details matter.',
-    music:'Set the tone.',screen:'Show me what we’re working with.',call:'You decide when to dial.',
-  },
+  timer:'The clock has one job.',reminder:'One less thing to entrust to human memory.',
+  search:'Time for receipts.',journal:'Even the rough drafts count.',
+  music:'Silence had a good run.',screen:'Let’s see what the pixels have to say.',call:'Your cue.',
 };
 
-export function toolReply(persona, {type,action}, message) {
+export function toolReply({type,action}, message) {
   if ((type==='timer'||type==='reminder')&&action!=='start'&&action!=='pomodoro') return message;
   const tool=({musicControl:'music',journalStatus:'journal'})[type]??type;
-  const line=TOOL_REPLIES[persona]?.[tool];
+  const line=TOOL_REPLIES[tool];
   return line ? message+' '+line : message;
 }
 

@@ -1,5 +1,6 @@
 """Share one desktop and one handheld session with the Figgy Phone listener."""
 from base64 import b64encode
+from collections import deque
 import re
 from threading import Lock
 from time import monotonic
@@ -10,8 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Phase = Literal['idle', 'listening', 'thinking', 'speaking', 'reconnecting', 'offline']
 ACTIVITY_PATTERN = r'^[a-f0-9]{32}$'
-LIVE_SECONDS = 8
-MAX_RECORDING = 16000 * 2 * 8
+LIVE_SECONDS = 60  # crowded Wi-Fi can silence the handheld for a while
+AUDIO_SECONDS = 180  # how long an unplayed reply is kept
+MAX_RECORDING = 16000 * 2 * 25
 MAX_REPLY_AUDIO = 24_000 * 2 * 90 + 44
 
 
@@ -63,6 +65,10 @@ class FiggyLink:
         self.recording = None
         self.audio = None
         self.stop = None
+        self.clip = None, bytearray()
+        self.past_clips = deque(maxlen=20)
+        self.delivered = None
+        self.packed = None, b''
 
     def _live_activity(self, now):
         if now - self.desktop_seen <= LIVE_SECONDS and self.desktop.activity:
@@ -70,7 +76,7 @@ class FiggyLink:
         return self._audio_activity(now)
 
     def _audio_activity(self, now):
-        if (self.audio and self.audio[0] != self.stop and now - self.audio[2] <= 90
+        if (self.audio and self.audio[0] != self.stop and now - self.audio[2] <= AUDIO_SECONDS
                 and now - self.device_seen <= LIVE_SECONDS):
             return self.audio[0]
         return None
@@ -137,6 +143,38 @@ class FiggyLink:
                 'audio': audio if audio == activity else None,
             }
 
+    def add_to_clip(self, clip, offset, data):
+        """Append one numbered block. Return False if an earlier one is missing.
+
+        Weak Wi-Fi can deliver a repeated block late, after newer ones. It must not undo them.
+        """
+        with self.lock:
+            if offset == 0 and clip != self.clip[0] and clip not in self.past_clips:
+                self.past_clips.append(self.clip[0])
+                self.clip = clip, bytearray()
+            name, packed = self.clip
+            if name != clip or offset > len(packed):
+                return False
+            if offset + len(data) > len(packed):
+                packed[offset:] = data
+            return True
+
+    def finish_clip(self, clip, decode):
+        """Queue a complete clip. Asking again after a lost answer does not queue it twice."""
+        with self.lock:
+            if clip == self.delivered:
+                return True
+            if clip != self.clip[0]:
+                return False
+            packed = bytes(self.clip[1])
+        if not self.queue_recording(decode(packed)):
+            return False
+        with self.lock:
+            self.delivered = clip
+            self.past_clips.append(clip)
+            self.clip = None, bytearray()
+        return True
+
     def queue_recording(self, frames):
         with self.lock:
             now = self.clock()
@@ -157,9 +195,17 @@ class FiggyLink:
             self.audio = (activity, wav, now)
             return True
 
+    def compressed(self, activity, wav, encode):
+        """Keep the last compressed reply, so resuming a download starts at once."""
+        name, packed = self.packed
+        if name != activity:
+            packed = encode(wav[44:])
+            self.packed = activity, packed
+        return packed
+
     def get_audio(self, activity):
         with self.lock:
             if (self.audio and self.audio[0] == activity != self.stop
-                    and self.clock() - self.audio[2] <= 90):
+                    and self.clock() - self.audio[2] <= AUDIO_SECONDS):
                 return self.audio[1]
             return None

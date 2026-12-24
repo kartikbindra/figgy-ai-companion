@@ -49,7 +49,7 @@ def test_handheld_timer_recovers_after_offline_and_phone_keys_are_scoped():
     assert status['persona'] == 'First Principles'
     assert status['device']['timer']['remaining'] == 1497
     assert status['desktop'] == {'online': False, 'phase': 'offline', 'timer': None}
-    now += 29
+    now += 90
     assert client.get('/api/phone/status', headers=PHONE).json()['device'] == {'online': False, 'phase': 'offline', 'timer': None}
     heartbeat['timer']['remaining'] = 1468
     assert client.post('/api/device/heartbeat', headers=DEVICE, json=heartbeat).status_code == 200

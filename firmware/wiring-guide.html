@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Figgy wiring guide</title>
-<meta name="claude:search" content="Animated step-by-step wiring guide for a standard ESP32 DevKit (30 or 38 pins) with a push button, RGB LED, INMP441 microphone, MAX98357A amplifier and speaker. Step through each connection, watch wires draw onto the circuit diagram, then follow the Arduino IDE upload and test commands. A breadboard hookup tutorial with a pinout diagram.">
+<meta name="claude:search" content="Animated step-by-step wiring guide for a standard ESP32 DevKit (30 or 38 pins) with a push button, RGB LED, INMP441 microphone, MAX98357A amplifier, speaker and SSD1306 OLED display. Step through each connection, watch wires draw onto the circuit diagram, then follow the Arduino IDE upload and test commands. A breadboard hookup tutorial with a pinout diagram.">
 <style>
 :root{
   --bg:#f6f5f2;--card:#fff;--ink:#1c2024;--muted:#60646c;--line:#dedcd6;--part:#efede8;--board:#16433a;--boardink:#f2f7f5;--accent:#5b5bd6;--warn:#fff4d6;--warnink:#6b4c00;
-  --gnd:#5f6b7c;--v33:#e5484d;--v5:#f76b15;--btn:#c99700;--r:#e5484d;--g:#2b9a66;--b:#2f7de1;--sck:#8e4ec6;--ws:#d6409f;--sd:#0f9d8a;--bclk:#a15c2a;--lrc:#0e7c9e;--din:#6e56cf;
+  --gnd:#5f6b7c;--v33:#e5484d;--v5:#f76b15;--btn:#c99700;--r:#e5484d;--g:#2b9a66;--b:#2f7de1;--sck:#8e4ec6;--ws:#d6409f;--sd:#0f9d8a;--bclk:#a15c2a;--lrc:#0e7c9e;--din:#6e56cf;--scl:#6b7d00;--sda:#c2255c;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#131416;--card:#1c1e21;--ink:#eceef0;--muted:#a3a8b0;--line:#33363b;--part:#282b30;--board:#1d5347;--warn:#3a2f10;--warnink:#f5d98b;
-  --gnd:#9aa6b8;--btn:#f0c000;--g:#3dbf84;--b:#5b9df5;--sck:#b07ae0;--ws:#ee6cbc;--sd:#22c5ae;--bclk:#d9894f;--lrc:#35abd0;--din:#9d8cf0;--accent:#8b8bf0;
+  --gnd:#9aa6b8;--btn:#f0c000;--g:#3dbf84;--b:#5b9df5;--sck:#b07ae0;--ws:#ee6cbc;--sd:#22c5ae;--bclk:#d9894f;--lrc:#35abd0;--din:#9d8cf0;--scl:#b8cc3a;--sda:#ff6b9d;--accent:#8b8bf0;
 }}
 :root[data-theme="dark"]{
   --bg:#131416;--card:#1c1e21;--ink:#eceef0;--muted:#a3a8b0;--line:#33363b;--part:#282b30;--board:#1d5347;--warn:#3a2f10;--warnink:#f5d98b;
-  --gnd:#9aa6b8;--btn:#f0c000;--g:#3dbf84;--b:#5b9df5;--sck:#b07ae0;--ws:#ee6cbc;--sd:#22c5ae;--bclk:#d9894f;--lrc:#35abd0;--din:#9d8cf0;--accent:#8b8bf0;
+  --gnd:#9aa6b8;--btn:#f0c000;--g:#3dbf84;--b:#5b9df5;--sck:#b07ae0;--ws:#ee6cbc;--sd:#22c5ae;--bclk:#d9894f;--lrc:#35abd0;--din:#9d8cf0;--scl:#b8cc3a;--sda:#ff6b9d;--accent:#8b8bf0;
 }
 *{box-sizing:border-box}
 body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
@@ -44,6 +44,9 @@ svg.circuit{display:block;width:100%;min-width:640px;height:auto;max-height:calc
 .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
 .controls .primary{background:var(--accent);border-color:var(--accent);color:#fff;min-width:96px}
 .part{transition:opacity .35s}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 4.2s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@media (prefers-reduced-motion:reduce){.eye{animation:none}}
 .wire{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 h2{font-size:18px;margin:0 0 4px}
 .lead{margin:0 0 10px;color:var(--muted)}
@@ -66,7 +69,7 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertic
 <body>
 <div class="wrap">
   <h1>Figgy handheld wiring</h1>
-  <p class="sub">Standard ESP32 DevKit (ESP32-D0WD) · button, RGB LED, microphone, amplifier, speaker. Use ← → to move between steps.</p>
+  <p class="sub">Standard ESP32 DevKit (ESP32-D0WD) · button, RGB LED, microphone, amplifier, speaker, display. Use ← → to move between steps.</p>
   <div class="variant" role="group" aria-label="Board size">
     <span>Pins down each side of your board:</span>
     <button data-board="30">15 (30-pin board)</button>
@@ -128,10 +131,12 @@ function buildWires(){
   const v33 = board === 30
     ? {pts:[R("3V3"), [610, R("3V3")[1]], [610, under], [62, under], [62,180], [185,180]], badge:[250, under]}
     : {pts:[L("3V3"), [62,90], [62,180], [185,180]], badge:[250,90]};
+  const tap = [62, board === 30 ? 180 : 90];   // where the display joins the mic's 3V3
   const esp = key => "ESP32 " + pinName(key);
   return [
     {step:1,c:"gnd",from:"ESP32 GND (left side)",to:"Left ground rail",pin:["L","GND"],pts:[L("GND"), [30, L("GND")[1]]],badge:[235, L("GND")[1]]},
-    {step:1,c:"gnd",from:"ESP32 GND (right side)",to:"Right ground rail",pin:["R","GND"],pts:[R("GND"), [870, R("GND")[1]]],badge:[725, R("GND")[1]]},
+    {step:1,c:"gnd",from:"ESP32 GND (right side)",to:"Right ground rail",pin:["R","GND"],
+     pts:board === 30 ? [R("GND"), [870, R("GND")[1]]] : [R("GND"), [600,90], [600,56], [870,56]], badge:[725, board === 30 ? R("GND")[1] : 56]},
     {step:2,c:"btn",from:esp("4"),to:"Button leg",pin:["R","4"],pts:bend(R("4"), 660, [760,410]),badge:[715,410]},
     {step:2,c:"gnd",from:"Opposite (diagonal) button leg",to:"Right ground rail",pts:[[810,380],[870,380]],badge:[840,380]},
     {step:3,c:"r",from:esp("21"),to:"220 Ω → LED red leg",pin:["R","21"],pts:bend(R("21"), 610, [755,218]),badge:[655,218]},
@@ -152,6 +157,10 @@ function buildWires(){
     {step:7,c:"din",from:esp("27"),to:"Amp DIN",pin:["L","27"],pts:bend(L("27"), 400, [305,426]),badge:[322,426]},
     {step:8,c:"v33",from:"Amp SPK+",to:"Speaker wire 1",pts:[[185,362],[147,362]],badge:[166,362]},
     {step:8,c:"gnd",from:"Amp SPK−",to:"Speaker wire 2 (not to ground)",pts:[[185,406],[147,406]],badge:[166,406]},
+    {step:9,c:"gnd",from:"Display GND",to:"Right ground rail",pts:[[850,90],[870,90]],badge:[861,114]},
+    {step:9,c:"v33",from:"3V3 (same supply as Mic VDD)",to:"Display VCC",pts:[tap, [62,34], [705,34], [705,90], [720,90]],badge:[300,34]},
+    {step:9,c:"scl",from:esp("22"),to:"Display SCL",pin:["R","22"],pts:bend(R("22"), 610, [720,154]),badge:[668,154]},
+    {step:9,c:"sda",from:esp("23"),to:"Display SDA",pin:["R","23"],pts:bend(R("23"), 626, [720,122]),badge:[668,122]},
   ];
 }
 
@@ -171,21 +180,26 @@ const resistor = (colors,label) => `<svg class="inset" viewBox="0 0 300 80" role
   <path d="M40 37H260" style="stroke:var(--muted)" stroke-width="4"/><rect x="90" y="20" width="120" height="34" rx="12" fill="#d8c3a0"/>
   ${band(110,colors[0])}${band(130,colors[1])}${band(150,colors[2])}${band(182,"#c9a227")}${T(150,74,label,'text-anchor="middle"')}</svg>`;
 
+const insetOled = `<svg class="inset" viewBox="0 0 300 130" role="img" aria-label="Display pin labels: check the order of VCC and GND">
+  <rect x="60" y="8" width="180" height="92" rx="8" style="fill:var(--part);stroke:var(--muted)"/><rect x="78" y="40" width="144" height="50" rx="3" fill="#0b0f14"/>
+  ${["GND","VCC","SCL","SDA"].map((n,i) => `<circle cx="${105+i*30}" cy="18" r="5" style="fill:var(--muted)"/>${T(105+i*30,35,n,'text-anchor="middle"')}`).join("")}
+  ${T(150,120,"Some boards print VCC before GND",'text-anchor="middle"')}</svg>`;
+
 /* ---------- Steps. {32} and friends become the pin names printed on your board ---------- */
-const ALL = ["esp","button","led","mic","amp","speaker","rails"];
+const ALL = ["esp","button","led","mic","amp","speaker","oled","rails"];
 const STEPS = [
   {name:"Parts",title:"Lay out the parts",parts:ALL,
-   body:`<ul><li>Standard ESP32 DevKit board (ESP32-D0WD chip, usually on a WROOM-32 module) and a USB <b>data</b> cable</li><li>2 breadboards, or female-to-male jumper wires</li><li>About 25 jumper wires</li><li>Momentary push button</li><li>RGB LED, common cathode</li><li>3 × 220 Ω resistors</li><li>INMP441 I²S microphone board</li><li>MAX98357A I²S amplifier board</li><li>8 Ω speaker, 2 W or more</li><li>1 × 100 kΩ resistor (only if the mic board has none)</li><li>Soldering iron for the module pins; a multimeter helps</li></ul>
+   body:`<ul><li>Standard ESP32 DevKit board (ESP32-D0WD chip, usually on a WROOM-32 module) and a USB <b>data</b> cable</li><li>2 breadboards, or female-to-male jumper wires</li><li>About 25 jumper wires</li><li>Momentary push button</li><li>RGB LED, common cathode</li><li>3 × 220 Ω resistors</li><li>INMP441 I²S microphone board</li><li>MAX98357A I²S amplifier board</li><li>8 Ω speaker, 2 W or more</li><li>OLED display, 0.96 inch, 128×64, I²C (SSD1306, the 4-pin kind)</li><li>1 × 100 kΩ resistor (only if the mic board has none)</li><li>Soldering iron for the module pins; a multimeter helps</li></ul>
    <div class="tip">Count the pins down one side of your board and pick that size above the diagram, so the pin positions match.</div>`},
   {name:"Grounds",title:"Seat the board and wire the grounds",parts:["esp","rails"],
-   lead:"USB stays unplugged until you finish the checks in step 9. Use black wire for ground.",
+   lead:"USB stays unplugged until you finish the checks in step 10. Use black wire for ground.",
    tip:"This board is wide: on one breadboard it covers nearly every hole on one side. Straddle two breadboards, or leave the board off and use female-to-male jumpers. Go by the labels printed on your board."},
   {name:"Button",title:"Wire the button",parts:["esp","button","rails"],lead:"Pin {4} to one leg, ground to the diagonal leg. No resistor needed: the sketch turns on the ESP32's internal pull-up.",inset:insetButton},
   {name:"RGB LED",title:"Wire the RGB LED",parts:["esp","led","rails"],lead:"Each colour gets its own 220 Ω resistor. The longest leg goes to ground.",
    inset:insetLed+resistor(["#c62828","#c62828","#6d4c41"],"220 Ω: red, red, brown"),
    tip:"Leg order varies between LEDs. The test command shows red, then green, then blue, so a swap is easy to spot."},
   {name:"Mic power",title:"Power the microphone",parts:["esp","mic","rails"],lead:"Solder the header pins first: loose pins cause silent, random failures.",
-   tip:"The INMP441 is a 3.3 V part. 5 V on VDD can destroy it."},
+   tip:"The INMP441 is a 3.3 V part. 5 V on VDD can destroy it. The display shares this 3V3 later, so take it through a breadboard row."},
   {name:"Mic data",title:"Connect the microphone signals",parts:["esp","mic"],lead:"Three signal wires, plus a pull-down resistor on SD if your mic board lacks one.",
    inset:resistor(["#6d4c41","#111111","#fbc02d"],"100 kΩ: brown, black, yellow"),
    tip:"Pin {35} can only be an input. That suits the mic's data output, so keep SD there."},
@@ -195,18 +209,24 @@ const STEPS = [
    tip:"Watch the order: LRC goes to {25} and BCLK to {26}."},
   {name:"Speaker",title:"Attach the speaker",parts:["amp","speaker"],lead:"The two speaker wires go only to SPK+ and SPK−.",
    tip:"Both outputs actively drive the speaker. Touching either one to ground can damage the amplifier."},
+  {name:"Display",title:"Wire the display",parts:["esp","oled","rails"],lead:"Four wires: ground, 3V3, then SCL to pin {22} and SDA to pin {23}.",
+   inset:insetOled,
+   tip:"Read the labels on your display before wiring. Reversed power can destroy it. Your board has one 3V3 pin, so the display and mic share it through a breadboard row."},
   {name:"Power check",title:"Check before you plug in",parts:ALL,
-   checks:["USB is still unplugged","No wire joins {5V} or 3V3 to ground (a multimeter should not stay beeping)","Mic VDD is on 3V3, not {5V}","Each LED colour has its own resistor","Speaker wires touch only SPK+ and SPK−","Module header pins are soldered","Nothing is wired to {2}, {5}, {12} or {15}, which affect start-up"],
+   checks:["USB is still unplugged","No wire joins {5V} or 3V3 to ground (a multimeter should not stay beeping)","Mic VDD is on 3V3, not {5V}","Each LED colour has its own resistor","Speaker wires touch only SPK+ and SPK−","Module header pins are soldered","Nothing is wired to {2}, {5}, {12} or {15}, which affect start-up","Display VCC is on 3V3, and its VCC and GND labels match your wires"],
    tip:"After plugging in, if anything gets hot or the power light stays off, unplug at once and recheck the power wires."},
   {name:"Upload & test",title:"Upload the sketch and test",parts:ALL,
-   body:`<ul><li>Open <code>firmware/arduino/figgy_bringup/figgy_bringup.ino</code> in Arduino IDE</li><li>Tools → Board: <code>ESP32 Dev Module</code>; leave the other settings as they are</li><li>Pick the board's port, then Upload. If it sits at "Connecting...", hold BOOT until it starts writing</li><li>Serial Monitor at <code>115200</code>: type <code>test</code>, then <code>echo</code></li></ul>
+   body:`<ul><li>Open <code>firmware/arduino/figgy_handheld/figgy_handheld.ino</code> in Arduino IDE</li><li>Tools → Board: <code>ESP32 Dev Module</code>; leave the other settings as they are</li><li>Pick the board's port, then Upload. The first build takes a while. If it sits at "Connecting...", hold BOOT</li><li>Serial Monitor at <code>115200</code>: type <code>test</code></li></ul>
+   <p>The test goes through the LED, display, speaker, mic and button. It needs no Wi-Fi. For voice over Wi-Fi, carry on with <code>firmware/HANDHELD.md</code>.</p>
    <details><summary>If something does not work</summary><ul>
    <li><b>No port in the list:</b> try another USB cable (some only charge), or install the CP210x or CH340 driver, whichever your board uses.</li>
    <li><b>Unreadable text:</b> set the Serial Monitor to 115200.</li>
+   <li><b>Display not found:</b> check SDA on {23}, SCL on {22}, VCC on 3V3 and GND.</li>
+   <li><b>Picture shifted, noise at one edge:</b> it is an SH1106 panel. Set <code>OLED_COLUMN_OFFSET</code> to <code>2</code> and upload again.</li>
    <li><b>Colours swapped:</b> swap the LED wires on {21}, {19}, {18}.</li>
    <li><b>LED lit when it should be off:</b> it is common anode. Move the long leg to 3V3 and set <code>LED_COMMON_ANODE</code> to <code>true</code>.</li>
    <li><b>No beeps:</b> measure {5V} to ground (about 4.5–5 V on USB), check {25}, {26}, {27}, then try connecting amp SD to 3V3.</li>
-   <li><b>Mic FAIL:</b> recheck VDD, GND and L/R, then {32}, {33}, {35}.</li>
+   <li><b>Mic FAIL:</b> recheck VDD, GND and L/R, then {32}, {33}, {35}. To hear yourself played back, upload <code>figgy_bringup.ino</code> and type <code>echo</code>.</li>
    <li><b>Button FAIL:</b> use the other diagonal pair of legs.</li></ul></details>`},
 ];
 
@@ -233,7 +253,7 @@ function boardSvg(){
 }
 function railSvg(){
   const rail = (x,y1,y2) => `<path d="M${x} ${y1}V${y2}" style="stroke:var(--gnd)" stroke-width="12" stroke-linecap="round" opacity=".45"/>`;
-  return rail(30,215,515) + rail(870,80,515)
+  return rail(30,215,515) + rail(870,50,515)
     + `<g transform="translate(15 370) rotate(-90)">${txt(0,0,"GND rail  −",{w:700,s:12})}</g>`
     + `<g transform="translate(888 320) rotate(-90)">${txt(0,0,"GND rail  −",{w:700,s:12})}</g>`;
 }
@@ -264,6 +284,11 @@ const ampSvg = () => moduleSvg(185,340,120,150,[["SPK+",362],["SPK−",406],["GN
 const speakerSvg = () => `<circle cx="115" cy="384" r="36" style="fill:var(--part);stroke:var(--muted)" stroke-width="2"/><circle cx="115" cy="384" r="13" style="fill:var(--muted)"/>`
   + dot(147,362) + dot(147,406) + txt(115,340,"8 Ω speaker",{s:12,w:700});
 
+const oledSvg = () => box(720,70,130,120)
+  + `<rect x="764" y="108" width="78" height="39" rx="3" fill="#0b0f14"/><ellipse class="eye" cx="792" cy="123" rx="4" ry="7" fill="#e6f7ff"/><ellipse class="eye" cx="814" cy="123" rx="4" ry="7" fill="#e6f7ff"/><path d="M794 135q9 7 18 0" fill="none" stroke="#e6f7ff" stroke-width="2.5" stroke-linecap="round"/>`
+  + [["VCC",90],["SDA",122],["SCL",154]].map(([n,y]) => dot(720,y) + txt(729,y+5,n,{a:"start",w:700})).join("")
+  + dot(850,90) + txt(841,95,"GND",{a:"end",w:700}) + txt(795,178,"OLED 128×64",{s:12,w:700})
+  + dot(62, board === 30 ? 180 : 90, "var(--v33)", 6);
 const route = pts => "M" + pts.map(p => p.join(" ")).join("L");
 function draw(){
   WIRES = buildWires();
@@ -273,13 +298,13 @@ function draw(){
     ends += `<g id="e${i}">` + [w.pts[0], w.pts.at(-1)].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="9" fill="none" style="stroke:var(--${w.c})" stroke-width="2.5"/>`).join("") + `</g>`;
     badges += `<g id="n${i}"></g>`;
   });
-  $("svg").setAttribute("viewBox", `0 30 900 ${board === 30 ? 620 : 700}`);
+  $("svg").setAttribute("viewBox", `0 20 900 ${board === 30 ? 630 : 710}`);
   $("svg").innerHTML =
       `<g class="part" id="p-rails">${railSvg()}</g><g class="part" id="p-esp">${boardSvg()}</g>`
     + `<g class="part" id="p-mic">${micSvg()}</g>`
     + wires
     + `<g class="part" id="p-button">${buttonSvg()}</g><g class="part" id="p-led">${ledSvg()}${ledResistorSvg()}</g>`
-    + `<g class="part" id="p-amp">${ampSvg()}</g><g class="part" id="p-speaker">${speakerSvg()}</g>`
+    + `<g class="part" id="p-amp">${ampSvg()}</g><g class="part" id="p-speaker">${speakerSvg()}</g><g class="part" id="p-oled">${oledSvg()}</g>`
     + ends + badges + `<circle id="pulse" r="7" fill="#fff" stroke="#111" stroke-width="2" opacity="0"/>`;
   $("table").innerHTML = "<tr><th>Step</th><th>From</th><th>To</th></tr>"
     + WIRES.map(w => `<tr><td>${w.step}. ${STEPS[w.step].name}</td><td>${w.from}</td><td>${w.to}</td></tr>`).join("");
@@ -292,7 +317,7 @@ let ticks = [];
 
 const numberIn = i => WIRES.filter((w,k) => w.step === WIRES[i].step && k <= i).length;
 const current = () => WIRES.map((w,i) => i).filter(i => WIRES[i].step === step);
-const showAll = () => step >= 9;
+const showAll = () => step >= 10;
 
 function paintWire(i, progress){
   const w = WIRES[i], el = $("w"+i), len = el.getTotalLength();

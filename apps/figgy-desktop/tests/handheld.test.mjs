@@ -54,8 +54,8 @@ test('desktop transcribes a handheld reminder and cancels a chat when the handhe
     const body=options?.body?JSON.parse(options.body):undefined;
     requests.push({url,body});
     switch(url){
-      case '/api/bootstrap': return Response.json({handheldLink:true,personas:{companion:'Companion'},voices:{voices:{}},turns:[],
-        preferences:{persona:'companion',speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true}});
+      case '/api/bootstrap': return Response.json({handheldLink:true,voices:{voices:{}},turns:[],
+        preferences:{speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true}});
       case '/api/link/sync': {
         const packet=body.ready_for_recording?recording:null;
         if(packet) recording=null;
@@ -100,7 +100,7 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
   const pitches=[], peaks=[], speech=[], sources=[];
   let now=100000;
   window.Date.now=()=>now;
-  const preferences={persona:'companion',speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true};
+  const preferences={speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true};
   window.AudioContext=class {
     state='running';
     currentTime=0;
@@ -121,7 +121,7 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
   window.fetch=async(url,options)=>{
     const body=options?.body?JSON.parse(options.body):undefined;
     switch(url){
-      case '/api/bootstrap': return Response.json({personas:{companion:'Companion'},voices:{voices:{}},turns:[],preferences});
+      case '/api/bootstrap': return Response.json({voices:{voices:{}},turns:[],preferences});
       case '/api/preferences': return Response.json(Object.assign(preferences,body));
       case '/api/chat': return Response.json({id:'fixture',persona:'companion',status:'complete',
         request:{prompt:'Hello'},outputs:{reply:'An existing reply.'},error:null});
@@ -159,37 +159,27 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
   assert.equal(speech.length,2);
 });
 
-test('a timer follow-up keeps the action the same when the personality changes',async t=>{
+test('a timer follow-up runs the action',async t=>{
   const {window,script}=await desktopWindow(t);
   const calls=[];
-  const preferences={persona:'dark_comedian',speaker:false,rate:1,volume:80,theme:'system',captions:true,motion:true};
+  const preferences={speaker:false,rate:1,volume:80,theme:'system',captions:true,motion:true};
   window.fetch=async(url,options)=>{
     calls.push(url);
     switch(url){
-      case '/api/bootstrap': return Response.json({personas:{dark_comedian:'Dark Comedian',existentialist:'Existentialist'},
-        comicModels:{default:'Usual provider',base:'Base',pilot2:'Adapter'},
-        voices:{voices:{}},turns:[],preferences});
+      case '/api/bootstrap': return Response.json({voices:{voices:{}},turns:[],preferences});
       case '/api/preferences': return Response.json(Object.assign(preferences,JSON.parse(options.body)));
       default: return new Response(null,{status:404});
     }
   };
   window.eval(script);
   await waitFor(()=>!window.document.querySelector('#send').disabled);
-  const adapter=window.document.querySelector('[name="comicModel"]');
-  adapter.value='pilot2';
-  adapter.dispatchEvent(new window.Event('change'));
-  await waitFor(()=>preferences.comicModel==='pilot2' && window.document.querySelector('#caption').textContent.includes('pilot2'));
+  assert.equal(window.document.querySelector('[name="persona"],[name="comicModel"]'),null);
+  assert.equal(window.document.querySelector('#persona-chip').textContent,'Dark Comedian');
   submitText(window,'Could you set a timer?');
   assert.equal(window.document.querySelector('#timer-controls').hidden,true);
   assert.match(window.document.querySelector('#caption').textContent,/How long/);
   submitText(window,'For two minutes.');
   assert.match(window.document.querySelector('#caption').textContent,/Timer set for 2:00.*clock has one job/);
-  submitText(window,'Figgy, switch to Existentialist.');
-  await waitFor(()=>preferences.persona==='existentialist'
-    && window.document.querySelector('#caption').textContent.includes('Existentialist'));
-  assert.equal(window.document.querySelector('#comic-choice').hidden,true);
-  submitText(window,'Could you set a timer for two minutes?');
-  assert.match(window.document.querySelector('#caption').textContent,/Timer set for 2:00.*give this bit of time a purpose/i);
   assert.match(window.document.querySelector('#timer').textContent,/^Timer set for 2:00\.$/);
   assert.equal(calls.includes('/api/chat'),false);
 });

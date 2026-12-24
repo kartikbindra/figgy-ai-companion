@@ -2,16 +2,20 @@
 import argparse
 from hmac import compare_digest
 from pathlib import Path
+import re
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from scripts import figgy_adpcm
 from scripts.figgy_link import ACTIVITY_PATTERN, MAX_RECORDING, HandheldState, valid_activity
 
 
 RENDERER = Path(__file__).resolve().parents[1] / 'apps' / 'figgy-desktop' / 'renderer'
+MAX_CLIP_BLOCK = 4096
 FILES = {'phone.html', 'phone-page.js', 'phone.js', 'styles.css', 'timer.js'}
 HEADERS = {
     'Cache-Control': 'no-store',
@@ -97,11 +101,29 @@ def create_phone_app(link=None, *, phone_token='', device_token=''):
                 raise HTTPException(409, 'Figgy Desktop is unavailable or busy.')
             return JSONResponse({'accepted': True}, status_code=202)
 
+        @app.post('/api/device/clip/{clip}', dependencies=device_access)
+        async def clip_block(request: Request, clip: str, offset: int, last: bool = False):
+            data = await bounded_body(request, MAX_CLIP_BLOCK)
+            if not re.fullmatch('[a-f0-9]{8}', clip) or not 0 <= offset <= MAX_RECORDING // 4 - len(data):
+                raise HTTPException(400, 'Invalid clip block.')
+            if clip != link.delivered and not link.add_to_clip(clip, offset, data):
+                raise HTTPException(410, 'Earlier parts of this clip are missing.')
+            if not last:
+                return {'received': offset + len(data)}
+            if not await run_in_threadpool(link.finish_clip, clip, figgy_adpcm.decode):
+                raise HTTPException(409, 'Figgy Desktop is unavailable or busy.')
+            return JSONResponse({'accepted': True}, status_code=202)
+
         @app.get('/api/device/audio/{activity}', dependencies=device_access)
-        def audio(activity: str):
+        def audio(activity: str, codec: str = 'wav', offset: int = 0, limit: int = 0):
             wav = link.get_audio(activity) if valid_activity(activity) else None
             if wav is None:
                 raise HTTPException(404, 'Reply audio is unavailable.')
+            if codec == 'adpcm':
+                packed = link.compressed(activity, wav, figgy_adpcm.encode)
+                if limit < 0 or not 0 <= offset < len(packed) + bool(limit):  # asking at the very end gets an empty piece
+                    raise HTTPException(400, 'Invalid audio offset.')
+                return Response(packed[offset:offset + limit if limit else None], media_type='audio/x-ima-adpcm')
             return Response(wav, media_type='audio/wav')
 
     @app.get('/')

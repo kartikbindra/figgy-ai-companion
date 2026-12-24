@@ -26,9 +26,9 @@ const timerChimeSeconds=.6;
 let timerWake, reminderWake, timerAnnouncementWake;
 const fields=[...elements.settings.querySelectorAll('[name]')];
 const terminal=new Set(['complete','failed','stopped','interrupted']);
-const hometown={persona:'dark_comedian',comicModel:'qwen3',color:'coral',accessory:'none',theme:'system',expression:'auto',
+const PERSONA='dark_comedian';
+const hometown={color:'coral',accessory:'none',theme:'system',expression:'auto',
   micMode:'push to talk',captions:true,motion:true,speaker:true,transcript:false,memory:true,volume:80,rate:1};
-const personas={};
 let prefs={...hometown}, voices={}, turns=[], mascot;
 let ready=false, mic, busy=false, active, stopRequested=false, chatTask;
 let question;
@@ -91,11 +91,7 @@ function renderCaption() {
 
 function render() {
   document.documentElement.dataset.theme=prefs.theme;
-  const persona=personas[prefs.persona]||'Dark Comedian';
-  elements.persona.textContent=persona;
-  elements.persona.title=persona;
-  $('#comic-choice').hidden=prefs.persona!=='dark_comedian';
-  const voice=voices[prefs.persona];
+  const voice=voices[PERSONA];
   elements.voice.textContent=voice ? (voice.name+' · Kokoro-82M'+(voice.available?'':' · setup required')) : 'Local Kokoro-82M';
   const openingTranscript=elements.transcript.hidden&&prefs.transcript;
   elements.transcript.hidden=!prefs.transcript;
@@ -207,7 +203,7 @@ function speakTimerAnnouncement() {
   if(message) void speak(message);
 }
 
-async function speak(text,persona=prefs.persona,handheld=false,replyId=newActivity()) {
+async function speak(text,handheld=false,replyId=newActivity()) {
   if(!prefs.speaker||!text.trim()) {
     if(activity===replyId) activity=undefined;
     render();
@@ -222,14 +218,14 @@ async function speak(text,persona=prefs.persona,handheld=false,replyId=newActivi
   try {
     if(handheld) {
       await syncLink();
-      if(!controller.signal.aborted) await request('/api/speech',{text:text.trim(),persona,rate:prefs.rate,
+      if(!controller.signal.aborted) await request('/api/speech',{text:text.trim(),persona:PERSONA,rate:prefs.rate,
         device_activity:replyId},controller.signal);
       return;
     }
     await unlockAudio();
     const chunks=text.trim().match(/.{1,3400}(?:\s|$)|.{1,3400}/gs)||[];
     for(const chunk of chunks) {
-      const response=await request('/api/speech',{text:chunk,persona,rate:prefs.rate},controller.signal);
+      const response=await request('/api/speech',{text:chunk,persona:PERSONA,rate:prefs.rate},controller.signal);
       const buffer=await audio.decodeAudioData(await response.arrayBuffer());
       if(controller.signal.aborted) break;
       await new Promise(resolve=>{
@@ -318,15 +314,15 @@ async function chat(text,handheld=false,tools=false) {
       render();
     }
     if(active.status==='complete'){
-      lastReply={text:active.outputs.reply,persona:active.persona};
-      setCaption(lastReply.text,'reply');
+      lastReply=active.outputs.reply;
+      setCaption(lastReply,'reply');
     }
     if(active.error) fault(active.error);
     if(active.status==='complete'&&!stopRequested) requested=active.tool;
     const reply=active.status==='complete'&&!stopRequested&&!requested?lastReply:undefined;
     active=undefined;
     busy=false;
-    if(reply) void speak(reply.text,reply.persona,handheld,replyId);
+    if(reply) void speak(reply,handheld,replyId);
     else {activity=undefined;render();}
   } catch(error) {
     active=undefined;
@@ -504,12 +500,12 @@ async function newChat() {
   render();
 }
 
-const patchLabels={persona:'Personality',comicModel:'Dark Comedian model',color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
+const patchLabels={color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
   theme:'Theme',expression:'Expression',captions:'Captions',speaker:'Speaker',transcript:'Transcript',
   memory:'Memory',motion:'Motion',volume:'Volume',rate:'Speaking pace'};
 function confirmPatch(patch) {
   const [key,value]=Object.entries(patch)[0];
-  const detail=key==='persona' ? personas[value] : key==='volume' ? value+' percent' :
+  const detail=key==='volume' ? value+' percent' :
     key==='rate' ? Math.round(value*100)+' percent' : typeof value==='boolean' ? (value?'on':'off') : value;
   setCaption(patchLabels[key]+' set to '+detail+'.');
   render();
@@ -526,7 +522,7 @@ async function act(command,spoken,report) {
       openDialog(elements.commands);
       if(spoken&&!busy) void speak('Try saying, Figgy, set a timer for five minutes, start a Pomodoro, or search the web. Start each voice command with Figgy.');
       return;
-    case 'repeat': if(lastReply&&!busy) void speak(lastReply.text,lastReply.persona);return;
+    case 'repeat': if(lastReply&&!busy) void speak(lastReply);return;
     case 'newChat': await newChat();return;
     case 'reset': await configure(hometown);setCaption('Default preferences restored.');render();return;
     case 'resetAppearance':
@@ -581,16 +577,15 @@ async function handleInput(text,{spoken=false,duringPlayback=false,handheld=fals
     command=question.kind==='timer'?parseTimerFollowUp(text):parseReminderFollowUp(text,question.message);
   if(addressed||command) question=undefined;
   async function run(command) {
-    const persona=prefs.persona;
     const report=(message,withStyle=true)=>{
-      const reply=withStyle?toolReply(persona,command,message):message;
-      lastReply={text:reply,persona};
+      const reply=withStyle?toolReply(command,message):message;
+      lastReply=reply;
       setCaption(reply);
       render();
-      if(spoken&&!busy&&!playback&&prefs.speaker) void speak(reply,persona,handheld);
+      if(spoken&&!busy&&!playback&&prefs.speaker) void speak(reply,handheld);
     };
     const result=await act(command,spoken&&!handheld,report);
-    if(handheld&&result) void speak(result,prefs.persona,true);
+    if(handheld&&result) void speak(result,true);
   }
   if(command) {await run(command);return;}
   if(!busy){
@@ -605,7 +600,7 @@ async function handleInput(text,{spoken=false,duringPlayback=false,handheld=fals
       const unclear='I could not tell exactly what to do. Say it again with the details.';
       setCaption(unclear);
       render();
-      if(spoken&&prefs.speaker) void speak(unclear,prefs.persona,handheld);
+      if(spoken&&prefs.speaker) void speak(unclear,handheld);
     }
   }
 }
@@ -793,19 +788,12 @@ window.addEventListener('pagehide',()=>{clearInterval(linkTimer);clearTimerAnnou
 async function boot() {
   const data=await (await request('/api/bootstrap')).json();
   prefs=data.preferences;
-  Object.assign(personas,data.personas);
   voices=data.voices.voices;
   turns=data.turns;
-  const personaField=elements.settings.querySelector('[name="persona"]');
-  for(const [id,name] of Object.entries(personas)) personaField.add(new Option(name,id));
-  const comicField=elements.settings.querySelector('[name="comicModel"]');
-  for(const [id,name] of Object.entries(data.comicModels||{default:'Usual provider'})) comicField.add(new Option(name,id));
-  if(prefs.comicModel && !data.comicModels?.[prefs.comicModel]) comicField.add(new Option('Unavailable · '+prefs.comicModel,prefs.comicModel));
   const previous=[...turns].reverse().find(turn=>turn.status==='complete'&&turn.outputs.reply);
   if(previous){
-    const recorded=JSON.parse(previous.request.provenance).settings.persona;
-    lastReply={text:previous.outputs.reply,persona:previous.persona||recorded};
-    setCaption(lastReply.text,'reply');
+    lastReply=previous.outputs.reply;
+    setCaption(lastReply,'reply');
   }
   ready=true;
   linkEnabled=data.handheldLink;

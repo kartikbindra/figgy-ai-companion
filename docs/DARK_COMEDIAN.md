@@ -1,10 +1,10 @@
 # Figgy Dark Comedian
 
-Dark Comedian is the default personality in the desktop app, the CLI and the web studio. In the desktop app and the CLI it runs on the installed `huihui_ai/qwen3-abliterated` checkpoint through local Ollama. The web studio keeps its own model setting.
+Dark Comedian is the only personality in the desktop app, and the default in the CLI and the web studio. In the desktop app and the CLI it runs on the installed `huihui_ai/qwen3-abliterated` checkpoint through local Ollama. The web studio keeps its own model setting.
 
 **The installed checkpoint is the 8B, not a 4B.** Its GGUF metadata reads Huihui Qwen3 8B Abliterated v2, Q4_K_M, 5.03 GB. To try the 4B, pull `huihui_ai/qwen3-abliterated:4b-v2` ([2.5 GB](https://ollama.com/huihui_ai/qwen3-abliterated/tags)) and set `FIGGY_COMIC_MODEL` to that name.
 
-The prompt, tool list and reply checks are in [qwen.py](../services/comic/qwen.py). Settings → Personality → Dark Comedian model still offers GPT Luna and the older 2B pilot. A failed local reply shows an error. It never falls back to the cloud.
+The prompt, tool list and reply checks are in [qwen.py](../services/comic/qwen.py). A failed local reply shows an error. It never falls back to the cloud.
 
 ## December 23 results on the installed 8B
 
@@ -264,7 +264,7 @@ The holdout requests have now been seen, so write new ones for the next round.
 
 # Earlier Qwen 2B pilot
 
-Everything below describes the older 2B pilot. Start it in desktop Settings → Personality → Dark Comedian → Dark Comedian model. **GPT Luna** uses the cloud model. **Qwen 2B · abliterated base** runs the local baseline. A named adapter adds only that adapter to the same local parent. Start a fresh conversation when comparing them. Switching models takes effect on the next message and releases the previous local server. A missing local artifact is an error. There is no automatic provider fallback.
+Everything below describes the older 2B pilot. The desktop app no longer offers it. It used to be chosen in desktop Settings → Personality → Dark Comedian → Dark Comedian model. **GPT Luna** uses the cloud model. **Qwen 2B · abliterated base** runs the local baseline. A named adapter adds only that adapter to the same local parent. Start a fresh conversation when comparing them. Switching models takes effect on the next message and releases the previous local server. A missing local artifact is an error. There is no automatic provider fallback.
 
 ## December 12 pilot results
 

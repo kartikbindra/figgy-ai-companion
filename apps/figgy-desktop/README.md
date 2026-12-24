@@ -19,25 +19,13 @@ After installing once, double-click **Start-Figgy.cmd** to launch. If the Python
 .\.venv\Scripts\python.exe -m services.providers.whisper_speech
 ```
 
-The app uses **Codex CLI with a ChatGPT sign-in** for Companion, Existentialist, First Principles, and Hopeless Romantic. Dark Comedian, the default, and the Villain use the installed local Ollama model `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, `FIGGY_COMIC_MODEL`, or `FIGGY_VILLAIN_MODEL` before launch only when an installation uses a custom path or model. When Dark Comedian is selected, its model starts loading at launch so the first reply is quicker. Set `FIGGY_WARM=0` to turn that off. [Dark Comedian results and training plan](../../docs/DARK_COMEDIAN.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
+Figgy has one personality, the **Dark Comedian**. It uses the installed local Ollama model `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, or `FIGGY_COMIC_MODEL` before launch only when an installation uses a custom path or model. The model starts loading at launch so the first reply is quicker. Set `FIGGY_WARM=0` to turn that off. [Dark Comedian results and training plan](../../docs/DARK_COMEDIAN.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
 
 ## Talk and customize
 
-Click **Talk to Figgy** and speak after **Listening** appears. The input meter shows the signal from the default Windows microphone. For a continuous session, select **Hands-free session** in Settings or say “Figgy, use hands free” while listening. Say “Figgy” before a command. For example, “Figgy, switch to First Principles,” “Figgy, wear headphones,” “Figgy, set volume to sixty percent,” or “Figgy, stop.” Use **Voice commands** to see examples. “Figgy, turn off the microphone” ends the session. Click the microphone to start a new one. The speaker uses the system's default output device.
+Click **Talk to Figgy** and speak after **Listening** appears. The input meter shows the signal from the default Windows microphone. For a continuous session, select **Hands-free session** in Settings or say “Figgy, use hands free” while listening. Say “Figgy” before a command. For example, “Figgy, wear headphones,” “Figgy, set volume to sixty percent,” or “Figgy, stop.” Use **Voice commands** to see examples. “Figgy, turn off the microphone” ends the session. Click the microphone to start a new one. The speaker uses the system's default output device.
 
-The six selected Kokoro voices synthesize locally. For the Codex personalities, Figgy sends conversation text to the signed-in Codex service. Electron captures the microphone and transcribes each utterance in memory with Whisper Small English, using Windows Speech as a fallback. Desktop chat and preferences live in the **Figgy Desktop** app-data folder.
-
-### Try the local Qwen3.5-2B pilot
-
-With Ollama running, pull the pilot model and launch Figgy from the repository root in PowerShell.
-
-```powershell
-ollama pull qwen3.5:2b-q4_K_M
-$env:FIGGY_LOCAL_CHAT = '1'
-npm start --prefix apps/figgy-desktop
-```
-
-The pilot uses the existing personality prompts on Qwen3.5-2B. To return to the usual launch, start Figgy with `FIGGY_LOCAL_CHAT` unset. [Personality data and training pipeline](../../docs/FIGGY_PERSONALITIES.md#qwen35-2b-training-pilot)
+The Kokoro voice synthesizes locally, and chat stays on this computer. Fact checks and screen descriptions use **Codex CLI with a ChatGPT sign-in**. Electron captures the microphone and transcribes each utterance in memory with Whisper Small English, using Windows Speech as a fallback. Desktop chat and preferences live in the **Figgy Desktop** app-data folder.
 
 ## Tools
 
