@@ -11,11 +11,11 @@ import urllib.request
 
 import pytest
 
-from scripts.figgy_desktop import Desktop, local_turn
+from scripts.figgy_desktop import Desktop
 from services.comic import comebacks, corpus, data, kaggle, qwen, review, sums, tool_rows
 from services.comic.model import folder_for
 from services.comic.plays import pairs
-from services.comic.runtime import ComicRuntime, direct_reply, status_reply
+from services.comic.runtime import direct_reply, status_reply
 from services.inference.runtime import GenerationResult
 from services.inference.work import GenerationOptions
 from services.providers.ollama import OllamaRuntime
@@ -79,38 +79,25 @@ def test_plays_do_not_mix_stage_directions_or_speakers():
     assert list(pairs(transcript)) == [(1, 'Aha!', 'Nice try.')]
 
 
-def test_adapter_choice_persists_scopes_and_stays_local(tmp_path):
-    with (patch('scripts.figgy_desktop.comic_choices', return_value={'default': '', 'pilot': ''}),
-          patch.object(ComicRuntime, 'count_tokens', return_value=100),
-          patch.object(ComicRuntime, 'check_model', return_value={'model': 'pilot', 'digest': 'rev'}),
-          patch.object(ComicRuntime, 'generate', autospec=True) as generate):
-        def respond(runtime, messages, strength, limit, cancel, emit, *, options):
-            assert 'deadpan' in messages[0].content
-            assert runtime.name == 'pilot'
-            emit('Test reply')
-            return GenerationResult(2, .1, 'stop')
-
-        generate.side_effect = respond
-        app = Desktop(tmp_path)
+def test_the_desktop_offers_only_the_dark_comedian(tmp_path):
+    app = Desktop(tmp_path)
+    app.put('preferences', {'persona': 'companion', 'comicModel': 'pilot', 'volume': 55})
+    app.close()
+    app = Desktop(tmp_path)  # a choice saved by an older version is ignored, other settings are kept
+    assert app.preferences['volume'] == 55
+    assert not {'persona', 'comicModel'} & set(app.preferences)
+    for patch_ in ({'persona': 'companion'}, {'comicModel': 'default'}):
         with pytest.raises(ValueError):
-            app.configure({'comicModel': '../evil'})
-        assert (app.preferences['persona'], app.preferences['comicModel']) == ('dark_comedian', 'qwen3')
-        app.configure({'comicModel': 'pilot'})
-        app = Desktop(tmp_path)
-        app.submit('Hello')
-        app.worker.join(5)
-        assert app.job['status'] == 'complete', app.job['error']
-        assert local_turn(app.job)
-        assert json.loads(app.job['request']['provenance'])['model_revision'] == 'rev'
-        app.configure({'persona': 'existentialist'})
-        app.qwen = None
-        with patch.object(app.codex, 'connect', side_effect=RuntimeError('offline')):
-            app.submit('Other chat')
-            app.worker.join(5)
-        assert app.comic is None
-        assert not local_turn(app.job)
-        generate.assert_called_once()
-        app.close()
+            app.configure(patch_)
+
+    def respond(runtime, messages, strength, limit, cancel, emit, **_kwargs):
+        assert 'no sympathy' in messages[0].content
+        emit('A comeback.')
+        return GenerationResult(2, .1, 'stop')
+
+    job = reply_with(app, 'I bought a drum kit', generate=respond)
+    assert (job['status'], job['persona'], job['outputs']['reply']) == ('complete', 'dark_comedian', 'A comeback.')
+    app.close()
 
 
 def reply_with(app, text, *, tools=True, generate):
@@ -136,7 +123,6 @@ def test_default_comedian_runs_on_local_qwen3_and_returns_a_tool_request(tmp_pat
     assert job['status'] == 'complete', job['error']
     assert job['tool'] == {'name': 'timer', 'arguments': {'action': 'start', 'duration': '9 minutes'}}
     assert 'Handing that to the timer tool' in job['outputs']['reply']
-    assert local_turn(job)
     app.close()
 
 

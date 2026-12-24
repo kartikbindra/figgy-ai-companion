@@ -2,13 +2,6 @@ export const COLORS = Object.freeze({
   coral:'#ed4637', mint:'#54bb94', lavender:'#a286d7', blue:'#619cd9', lemon:'#e7bc45', pink:'#e485a5',
 });
 export const ACCESSORIES = ['none','glasses','bow tie','star clip','headphones'];
-const PERSONAS = {
-  'companion':'companion', 'default':'dark_comedian', 'dark comedian':'dark_comedian',
-  'existentialist':'existentialist', 'first principles thinker':'first_principles',
-  'first principles':'first_principles', 'first principle':'first_principles',
-  'hopeless romantic':'ted_mosby', 'romantic':'ted_mosby',
-  'unhinged villain':'homelander', 'villain':'homelander',
-};
 const ONES = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
 const TENS = ['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
 const COLOR_ALIASES = {red:'coral',green:'mint',purple:'lavender',yellow:'lemon'};
@@ -71,7 +64,7 @@ const timerCommands = {
   'cancel timer':'cancel', 'cancel the timer':'cancel', 'stop timer':'cancel', 'stop the timer':'cancel',
   'timer status':'status', 'how much time is left':'status',
 };
-const spokenQuantities = new Map([['a',1],['an',1],['half a',.5],['half an',.5]]);
+const phraseQuantities = new Map([['a',1],['an',1],['half a',.5],['half an',.5]]);
 
 function timerDuration(text) {
   let seconds=0;
@@ -82,7 +75,7 @@ function timerDuration(text) {
     if (!component) return NaN;
     const unit=component[2].startsWith('h')?3600:component[2].startsWith('m')?60:1;
     const quantity=component[1];
-    const value=spokenQuantities.get(quantity)??number(quantity);
+    const value=phraseQuantities.get(quantity)??number(quantity);
     if (!Number.isFinite(value)||unit>=previousUnit) return NaN;
     seconds+=value*unit;
     previousUnit=unit;
@@ -139,7 +132,7 @@ export function whenToSeconds(text, now = new Date()) {
 
 const validSeconds = seconds => Number.isSafeInteger(seconds)&&seconds>=1&&seconds<=MAX_SECONDS;
 
-function spokenTime(text) {
+function phraseTime(text) {
   const found = text.match(new RegExp(String.raw`(?<![\w-])(?:${WHEN}|${DURATION})(?![\w-])`,'i'));
   return found ? found[0] : null;
 }
@@ -213,15 +206,15 @@ function parseIndirect(input) {
 
 const words = text => new Set(normalize(text).split(' ').filter(word=>word.length>2));
 function sharesWord(value, text) {
-  const spoken = words(text);
-  return [...words(value)].some(word=>spoken.has(word));
+  const phrase = words(text);
+  return [...words(value)].some(word=>phrase.has(word));
 }
 
 // The model only proposes. Times come from the user's words, and names or notes must echo them.
 export function commandFromTool(call, text) {
   const values = call?.arguments&&typeof call.arguments==='object' ? call.arguments : {};
   const read = key => ['string','number'].includes(typeof values[key]) ? String(values[key]).trim().slice(0,2000) : '';
-  const when = spokenTime(text);
+  const when = phraseTime(text);
   const action = read('action').toLowerCase();
   switch (call?.name) {
     case 'timer': {
@@ -269,7 +262,7 @@ export function commandFromTool(call, text) {
   return null;
 }
 
-// Without the wake word, a spoken message may only reach the tools push-to-talk already allows.
+// Without the wake word, a phrase message may only reach the tools push-to-talk already allows.
 export function allowSpoken(command) {
   if (command.type==='journal') return {type:'journalWakeWord'};
   return PUSH_TO_TALK_TOOLS.has(command.type) ? command : null;
@@ -376,21 +369,18 @@ export function parseCommand(text, {recognized = false, pushToTalk = false, prev
   if (tool?.type==='journal'||tool?.type==='journalStatus') return {type:'journalWakeWord'};
   const phrase = normalize(text).match(/^(?:hey )?(?:figgy|figgie|figi) (.+)$/)?.[1].replace(/^please /,'');
   if (!phrase) return null;
-  const spoken = recognized ? phrase.replace(/^switched to /, 'switch to ') : phrase;
-  if (Object.hasOwn(exact,spoken)) return {type:exact[spoken]};
-  if (Object.hasOwn(flags,spoken)) return apply(flags[spoken]);
-  const persona = spoken.match(/^(?:switch to|be|change personality to|use personality) (?:the )?(.+?)(?: mode)?$/)?.[1];
-  if (Object.hasOwn(PERSONAS,persona)) return apply({persona:PERSONAS[persona]});
-  const color = spoken.match(/^(?:make yourself|make figgy|change your color to|set color to) (?:a )?([a-z]+)(?: green| red| purple| yellow| blue)?$/)?.[1];
+  if (Object.hasOwn(exact,phrase)) return {type:exact[phrase]};
+  if (Object.hasOwn(flags,phrase)) return apply(flags[phrase]);
+  const color = phrase.match(/^(?:make yourself|make figgy|change your color to|set color to) (?:a )?([a-z]+)(?: green| red| purple| yellow| blue)?$/)?.[1];
   if (Object.hasOwn(COLORS,color)||Object.hasOwn(COLOR_ALIASES,color)) return apply({color:COLOR_ALIASES[color]||color});
-  const accessory = spoken.match(/^(?:put on|wear|add) (?:a |your )?(?:round )?(.+)$/)?.[1];
+  const accessory = phrase.match(/^(?:put on|wear|add) (?:a |your )?(?:round )?(.+)$/)?.[1];
   if (ACCESSORIES.includes(accessory) && accessory!=='none') return apply({accessory});
-  if (/^(?:remove|take off) (?:your |the )?(?:round )?(?:glasses|bow tie|star clip|headphones)$/.test(spoken)) return apply({accessory:'none'});
-  const theme = spoken.match(/^(?:use|set theme to) (light|dark|system)(?: mode| theme)?$/)?.[1];
+  if (/^(?:remove|take off) (?:your |the )?(?:round )?(?:glasses|bow tie|star clip|headphones)$/.test(phrase)) return apply({accessory:'none'});
+  const theme = phrase.match(/^(?:use|set theme to) (light|dark|system)(?: mode| theme)?$/)?.[1];
   if (theme) return apply({theme});
-  const expression = spoken.match(/^(?:look|set expression to) (auto|idle|listening|thinking|speaking)$/)?.[1];
+  const expression = phrase.match(/^(?:look|set expression to) (auto|idle|listening|thinking|speaking)$/)?.[1];
   if (expression) return apply({expression});
-  const level = spoken.match(/^set (?:your )?(volume|speaking speed|speed|rate) to (.+?)( percent| times)?$/);
+  const level = phrase.match(/^set (?:your )?(volume|speaking speed|speed|rate) to (.+?)( percent| times)?$/);
   if (level) {
     const measured = number(level[2]);
     const volume = level[1]==='volume';
@@ -404,7 +394,6 @@ export function parseCommand(text, {recognized = false, pushToTalk = false, prev
 export function grammarCommands() {
   return [...Object.keys(exact),...Object.keys(flags),...Object.keys(timerCommands),
     'what is on my screen','pause music','resume music','next track','previous track','list reminders','check journal connection',
-    ...Object.keys(PERSONAS).map(name=>'switch to '+name),
     ...Object.keys(COLORS).map(name=>'make yourself '+name),
     ...ACCESSORIES.filter(name=>name!=='none').map(name=>'put on '+name),
     ...['light','dark','system'].map(name=>'use '+name+' theme'),

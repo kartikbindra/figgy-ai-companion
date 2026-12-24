@@ -20,8 +20,6 @@ test('routes natural timer requests from the text box and push-to-talk',()=>{
 
 test('maps spoken commands to the same settings used by the desktop controls',()=>{
   const routes={
-    'Figgy, switch to the First Principles Thinker.':{persona:'first_principles'},
-    'Figgy, switch to Unhinged Villain':{persona:'homelander'},
     'Figgy, make yourself mint green':{color:'mint'},
     'Figgy, make yourself red':{color:'coral'},
     'Figgy, put on round glasses':{accessory:'glasses'},
@@ -77,8 +75,8 @@ test('guards fixed commands and avoids interpreting arbitrary chat as settings',
   assert.ok(grammarCommands().every(phrase=>parseCommand(phrase)));
 });
 
-test('accepts a past-tense transcription of a spoken personality switch',()=>{
-  const phrase='Figgy switched to first principles';
-  assert.deepEqual(parseCommand(phrase,{recognized:true}),{type:'apply',patch:{persona:'first_principles'}});
-  assert.equal(parseCommand(phrase),null);
+test('has no command that changes the personality',()=>{
+  for(const name of ['Companion','First Principles','Dark Comedian'])
+    assert.equal(parseCommand('Figgy, switch to '+name,{recognized:true}),null);
+  assert.equal(grammarCommands().some(phrase=>phrase.includes('switch to')),false);
 });
