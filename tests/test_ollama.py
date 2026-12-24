@@ -1,6 +1,8 @@
 import io
 import json
+import socket
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -141,3 +143,25 @@ class OllamaTests(unittest.TestCase):
             runtime._load()
         self.assertEqual(runtime.status()['state'], 'error')
         self.assertIn('model file is invalid', runtime.status()['message'])
+
+    def test_cancel_ends_the_silent_wait_for_the_first_word(self):
+        runtime = OllamaRuntime()
+        cancel, closed = threading.Event(), threading.Event()
+        with socket.create_server(('127.0.0.1', 0)) as server:
+            runtime.host = f'http://127.0.0.1:{server.getsockname()[1]}'
+            runtime.profile = {'model': 'test-only'}
+
+            def read_the_prompt_forever():
+                client, _ = server.accept()
+                with client:
+                    client.settimeout(10)
+                    while client.recv(65536):
+                        cancel.set()
+                    closed.set()
+
+            threading.Thread(target=read_the_prompt_forever, daemon=True).start()
+            started = time.monotonic()
+            result = runtime.generate('Hello.', 0, 8, cancel, lambda _text: None)
+        self.assertEqual(result.stop_reason, 'stopped')
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertTrue(closed.wait(3))  # so Ollama stops working on it too

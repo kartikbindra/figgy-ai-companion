@@ -1,12 +1,15 @@
 """Optional local Ollama provider. Activation hooks are intentionally unsupported."""
 import hashlib
 import copy
+from contextlib import contextmanager
+from http.client import HTTPConnection, HTTPException
 import json
 import os
+import socket
 import threading
 import time
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPHandler, Request, build_opener
 from urllib.error import HTTPError
 
 from services.inference.runtime import GenerationResult
@@ -18,6 +21,47 @@ DEFAULT_MODEL = 'huihui_ai/qwen3-abliterated'
 
 class OllamaModelError(RuntimeError):
     pass
+
+
+class _Handler(HTTPHandler):
+    """Remember each request's connection so that a cancelled request can be cut off."""
+
+    def http_open(self, request):
+        def connect(*args, **kwargs):
+            request.connection = HTTPConnection(*args, **kwargs)
+            return request.connection
+        return self.do_open(connect, request)
+
+
+_opener = build_opener(_Handler)
+
+
+def urlopen(request, timeout):
+    return _opener.open(request, timeout=timeout)
+
+
+@contextmanager
+def cut_off_when(cancel, request):
+    """Ollama is silent until it has read the whole prompt, which can take a minute on a CPU.
+
+    Closing the connection ends that wait at once and makes Ollama stop working on it.
+    """
+    finished = threading.Event()
+
+    def watch():
+        while not finished.wait(.1):
+            sock = getattr(getattr(request, 'connection', None), 'sock', None)
+            if cancel.is_set() and sock:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass  # it had already closed
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        yield
+    finally:
+        finished.set()
 
 
 def gpu_load_failure(message):
@@ -163,7 +207,8 @@ class OllamaRuntime:
                 req = Request(self.host + '/api/chat', json.dumps(payload).encode(), {'Content-Type': 'application/json'})
                 try:
                     try:
-                        response = urlopen(req, timeout=180)
+                        with cut_off_when(cancel, req):
+                            response = urlopen(req, timeout=180)
                     except HTTPError as exc:
                         detail = exc.read(4096).decode('utf-8', errors='replace')
                         try:
@@ -195,6 +240,11 @@ class OllamaRuntime:
                                 count = chunk.get('eval_count', 0)
                                 reason = chunk.get('done_reason', 'end')
                                 break
+                    break
+                except (OSError, HTTPException):
+                    if not cancel.is_set():
+                        raise
+                    reason = 'stopped'
                     break
                 except OllamaModelError as exc:
                     # Retry only a known GPU load failure before any output. Never
