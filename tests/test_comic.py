@@ -91,7 +91,7 @@ def test_the_desktop_offers_only_the_dark_comedian(tmp_path):
             app.configure(patch_)
 
     def respond(runtime, messages, strength, limit, cancel, emit, **_kwargs):
-        assert messages[0].content.startswith(qwen.ROAST)
+        assert messages[0].content.startswith(qwen.MEAN)
         emit('A comeback.')
         return GenerationResult(2, .1, 'stop')
 
@@ -112,7 +112,7 @@ def test_default_comedian_runs_on_local_qwen3_and_returns_a_tool_request(tmp_pat
     app = Desktop(tmp_path)
 
     def respond(runtime, messages, strength, limit, cancel, emit, *, options, tools=None, on_tool=None, sampling=None):
-        assert messages[0].content.startswith(qwen.ROAST)
+        assert messages[0].content.startswith(qwen.MEAN)
         assert tools is qwen.TOOLS
         on_tool({'name': 'format_disk', 'arguments': {}})
         on_tool({'name': 'timer', 'arguments': {'action': 'start', 'duration': '9 minutes'}})

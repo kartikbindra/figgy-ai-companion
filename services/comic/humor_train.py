@@ -37,7 +37,7 @@ def prompt(row, note=None):
     from .tune import render
     said = [*row['history']]
     turns = [{'status': 'complete', 'request': {'prompt': he}, 'outputs': {'reply': figgy}} for he, figgy in zip(said[::2], said[1::2])]
-    messages, _ = qwen.build(Runtime(), row['he'], turns, (), tools=True, refer=False, note=note)
+    messages, _ = qwen.build(Runtime(), row['he'], turns, (), tools=True, refer=False, note=note, chosen='roast')
     return render([{'role': m.role, 'content': m.content} for m in messages], qwen.TOOLS)
 
 

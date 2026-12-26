@@ -166,7 +166,10 @@ def test_friend_voice_is_optional_and_never_recites_its_examples(tmp_path, monke
     qwen.EXAMPLES.write_text(json.dumps({name: [['My toast is black.', 'Your cooking skills are not looking good.']] for name in ('friend', 'blend')}), encoding='utf-8')
     runtime = SimpleNamespace(companion_context=6144, count_tokens=lambda messages: 0)
     monkeypatch.delenv('FIGGY_COMIC_VOICE', raising=False)
-    assert qwen.build(runtime, 'I burnt rice.', [], ())[0][0].content == qwen.ROAST
+    monkeypatch.delenv('FIGGY_COMIC_MODEL', raising=False)
+    assert qwen.build(runtime, 'I burnt rice.', [], ())[0][0].content == qwen.MEAN and qwen.model_name() == qwen.MEAN_MODEL
+    monkeypatch.setenv('FIGGY_COMIC_VOICE', 'roast')  # The switch back brings its own model with it.
+    assert qwen.build(runtime, 'I burnt rice.', [], ())[0][0].content == qwen.ROAST and qwen.model_name() == qwen.DEFAULT_MODEL
     monkeypatch.setenv('FIGGY_COMIC_VOICE', 'deadpan')
     assert qwen.build(runtime, 'I burnt rice.', [], ())[0][0].content == qwen.SYSTEM
     monkeypatch.setenv('FIGGY_COMIC_VOICE', 'friend')
@@ -237,7 +240,7 @@ def test_roast_treats_sad_messages_like_any_other(monkeypatch):
     import threading
     from types import SimpleNamespace
     from services.comic import qwen
-    monkeypatch.delenv('FIGGY_COMIC_VOICE', raising=False)
+    monkeypatch.setenv('FIGGY_COMIC_VOICE', 'roast')
     asked, runtime = [], SimpleNamespace(companion_context=6144, count_tokens=lambda messages: 0)
 
     def ask(text, *replies, tools=False):
@@ -284,3 +287,22 @@ def test_blend_asks_one_question_and_drops_a_leading_wow():
     assert qwen.one_question("Too good for this? The group disagrees.") == "Too good for this? The group disagrees."
     assert qwen.one_question("Nine hours? What's your excuse?") == "Nine hours? What's your excuse?"
     assert qwen.unworn("Wow, that's bold.") == "That's bold." and qwen.unworn('Oh come on, sit down.') == 'Sit down.' and qwen.unworn('Wowed them.') == 'Wowed them.'
+
+
+def test_the_mean_voice_sends_no_roast_note_but_still_stops_joking_when_asked(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    from services.comic import qwen
+    from services.inference.work import GenerationOptions
+    monkeypatch.delenv('FIGGY_COMIC_VOICE', raising=False)
+    asked, runtime = [], SimpleNamespace(companion_context=6144, count_tokens=lambda messages: 0)
+
+    def generate(messages, strength, limit, cancel, emit, **_kwargs):
+        asked.append(messages[-1].content)
+        emit('A plain cut.')
+        return SimpleNamespace(stop_reason='end')
+    runtime.generate = generate
+    for text in ('I skipped the gym again.', "I'm serious, stop joking."):
+        qwen.answer(runtime, text, [], (), threading.Event(), lambda _text: None, tools=True, options=GenerationOptions(qwen.TEMPERATURE))
+    assert not any(note in asked[0] for note in qwen.NOTES.values()) and 'fucking' not in asked[0]
+    assert qwen.NOTES['sad'] in asked[1]

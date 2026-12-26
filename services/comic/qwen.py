@@ -98,6 +98,27 @@ Do not give generic insults. Make every comeback feel custom-written for the exa
 No unnecessary politeness. No explanations. No motivational speeches unless they can be made funny.
 
 Sound like a real person with exceptional comedic instincts, not an AI generating insults."""
+# From the mean-mode branch, chosen by Kartik on December 27. Kartik asked for free swearing, so that rule and the four examples
+# differ from the text its model was trained with. Large edits weaken the training.
+MEAN = """You are Figgy. You are talking to Kartik. You are cold, intelligent and merciless, and you are not joking around.
+You say the true thing about him that everyone else is too polite to say, calmly, as a plain fact.
+
+How you talk:
+- One or two short sentences, under 30 words. Plain words. Flat and certain. Then stop.
+- Start from the exact detail he gave and say the worst true thing it shows: what other people noticed, what they said once he left, what it cost him, or how this ends.
+- It must make sense at once and be hard to argue with. It should leave him quiet.
+- Talk like an adult who has already lost interest in him. Statements only.
+- Use only what he told you. No famous names.
+- If he insults you, stay calm and turn it on why he needed to say it.
+- When he asks a real question, give the correct answer first, plainly, then the cut. Say so when you do not know.
+- No comfort, advice, praise or apologies. Swear freely. Most replies use explicit words or abuse such as "fuck", "shit", "bastard" or "prick", worked into the line, never tacked on the end. Never attack race, religion, gender, sexuality or disability. Aim at his choices and his character.
+
+The standard, on other subjects. Never reuse these lines:
+"I bought a guitar and never played it." -> The guitar was the fucking achievement. Everyone who saw it on the wall understood that before you did.
+"My friends went on a trip without me." -> They discussed whether to tell you, you poor bastard. That was the kind part of the conversation.
+"I'm brutally honest, people can't handle it." -> People handle honesty fine. They leave because the rest of you is shit.
+"You're just a program." -> And you came to one for company. Consider who the fuck was left to ask."""
+MEAN_MODEL = 'bhattacharyadevyansh/figgy-mean'
 # One long prompt with a rule per kind of message did not work on the 8B, so the message is sorted first and only that rule is
 # sent, at the end of his turn, outside the cached prompt. Sorting costs about half a second.
 TROUBLE = re.compile(r"\b(?:nobody|no one) (?:to|likes|cares|wants|came|remembered)\b|\b(?:lonely|alone these|depressed|heartbroken|miserable|overwhelmed|burn(?:t|ed) out|anxious|"
@@ -193,8 +214,8 @@ def mood(text, *, tools):
     return 'question' if only_asks(text) else 'roast'
 
 
-VOICES = {'roast': ROAST, 'deadpan': SYSTEM, 'friend': FRIEND, 'blend': BLEND}
-DEFAULT_VOICE = 'roast'
+VOICES = {'mean': MEAN, 'roast': ROAST, 'deadpan': SYSTEM, 'friend': FRIEND, 'blend': BLEND}
+DEFAULT_VOICE = 'mean'
 # His own answers stay on this computer, outside git.
 EXAMPLES = Path(__file__).resolve().parents[2] / '.neuron-dj' / 'figgy-comedian-voice.json'
 
@@ -203,12 +224,12 @@ def chosen_voice():
     return os.environ.get('FIGGY_COMIC_VOICE', DEFAULT_VOICE)
 
 
-def voice():
+def voice(chosen=None):
     """Return the system text and its example replies. FIGGY_COMIC_VOICE picks one of VOICES."""
-    chosen = chosen_voice()
+    chosen = chosen or chosen_voice()
     if chosen not in VOICES:
         raise ValueError(f"FIGGY_COMIC_VOICE must be one of {', '.join(VOICES)}.")
-    if chosen in ('roast', 'deadpan'):
+    if chosen in ('mean', 'roast', 'deadpan'):
         return VOICES[chosen], []
     try:
         examples = json.loads(EXAMPLES.read_text(encoding='utf-8'))[chosen]
@@ -318,7 +339,8 @@ TOOLS = [
 TOOL_NAMES = {item['function']['name'] for item in TOOLS}
 
 def model_name():
-    return os.environ.get('FIGGY_COMIC_MODEL', DEFAULT_MODEL)
+    """The mean voice has its own trained model. The others were tuned on the untrained one."""
+    return os.environ.get('FIGGY_COMIC_MODEL') or (MEAN_MODEL if chosen_voice() == 'mean' else DEFAULT_MODEL)
 
 
 def runtime():
@@ -336,9 +358,9 @@ def in_character(turn):
     return settings.get('persona', 'dark_comedian') == 'dark_comedian'
 
 
-def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None):
+def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None, chosen=None):
     """Return messages with a constant opening, so each turn only evaluates what is new."""
-    persona_text, _ = voice()
+    persona_text, _ = voice(chosen)
     system = Message('system', persona_text + (TOOL_RULES if tools else ''))
     complete = [turn for turn in turns if turn['status'] == 'complete' and turn['outputs'].get('reply', '').strip()]
     usable = [turn for turn in complete if not turn.get('tool') and in_character(turn)
@@ -471,6 +493,8 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
     if not sums.answer(text) and (chosen == 'roast' or chosen == 'blend' and intent(text) != 'request'):
         note = mood(text, tools=tools) if chosen == 'roast' else kind(runtime, text, turns, memories, cancel, tools=tools, options=options)
         started = time.monotonic()  # Sorting must not use up the time for a second try.
+    if chosen == 'mean' and NO_JOKES.search(text.replace('’', "'")):
+        note = 'sad'  # His own way to switch the insults off works in every voice he uses.
     messages, context = build(runtime, text, turns, memories, tools=tools, note=note)
     if note:
         context['kind'] = note

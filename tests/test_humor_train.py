@@ -12,7 +12,7 @@ pytest.importorskip('torch')
 
 def test_training_prompt_is_the_one_the_app_sends(monkeypatch):
     from services.comic import tune
-    monkeypatch.delenv('FIGGY_COMIC_VOICE', raising=False)
+    monkeypatch.setenv('FIGGY_COMIC_VOICE', 'roast')  # The voice this data was written for.
     sent = []
 
     class Runtime(humor_train.Runtime):

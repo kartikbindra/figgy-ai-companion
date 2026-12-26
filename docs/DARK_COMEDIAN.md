@@ -116,9 +116,21 @@ Kartik asked whether changing a 4B's neurons or layers could make it funnier, an
 
 This was small: 8 lines for the style test, one reply per setting, mostly one layer, read by Claude and not rated by Kartik. Both models joked about the grandfather when given a style prompt, so any style has to be switched off for sad or crisis messages. The 4B's tool handling was not tested. Scripts and replies are in `.artifacts/comic/steering/`.
 
-## The roast voice (the default since December 25)
+## The mean voice (the default since December 27)
 
-After the steering test Kartik chose one steady roast style. `FIGGY_COMIC_VOICE` is now `roast` unless it is set to `deadpan`, `friend` or `blend`. The prompt is `ROAST` in [qwen.py](../services/comic/qwen.py), and since December 26 it is the text Kartik wrote. It sends no culture reference notes, because with them the 8B forced a film, show, brand or stock saying into 8 of 16 roasts.
+Kartik compared two trained 8Bs on 30 unlabelled pairs, 10 of them from a humor benchmark he supplied. The model from the `mean-mode` branch won 18, our 10,000-record training with steering won 11, and 1 was level. It has not been compared with the untrained 8B.
+
+`FIGGY_COMIC_VOICE=mean` is now the default. The prompt is `MEAN` in [qwen.py](../services/comic/qwen.py), and it brings its own model, `bhattacharyadevyansh/figgy-mean`. Kartik then asked for liberal swearing, so the swearing rule and the four example replies differ from the branch's `services/mean/prompt.py`. `FIGGY_COMIC_VOICE=roast`, or **Start-Figgy-Roast.cmd**, goes back to the untrained 8B with Kartik's own prompt. The branch itself was not merged, because it deletes `services/comic`.
+
+**How it was trained.** Preference training (DPO) on 136 pairs of a better and a worse reply plus 24 tool requests, then a second round on 52 messages it had wrongly answered with a tool, plus 16 tool requests. None of the 136 better replies swear, and 23 start with "You're not".
+
+**What the explicit prompt changed.** Joke replies with any swearing went from 0 to 19 of 50, 9 of them strong. Kartik picked this model over our own trained one 7 to 3 when both used that prompt.
+
+**Known weak spots.** 19 of 50 joke replies start with "You're not" (24 with the original prompt). It sometimes adds a swear word at the end instead of working it in. It handles 54 of 63 tool requests and left all 56 ordinary messages alone.
+
+## The roast voice (the default from December 25 to 27)
+
+After the steering test Kartik chose one steady roast style. `FIGGY_COMIC_VOICE=roast` selects it. The prompt is `ROAST` in [qwen.py](../services/comic/qwen.py), and since December 26 it is the text Kartik wrote. It sends no culture reference notes, because with them the 8B forced a film, show, brand or stock saying into 8 of 16 roasts.
 
 **Sad messages are roasted too, since December 26.** Until then a word list and one or two extra questions to the 8B sorted them out for a kind reply. Kartik asked for that to go, and every message now costs one model call fewer. "I'm serious", "stop joking" and "no jokes" still switch the jokes off for that message. The fixed helpline reply in [crisis.py](../services/personality/crisis.py) still comes first, but it only knows direct wording: "I don't think anyone would notice if I disappeared" gets a roast.
 
