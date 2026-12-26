@@ -83,7 +83,7 @@ def uses_comedian(settings):
 
 def route_label(settings):
     if uses_comedian(settings):
-        return f'{qwen.model_name()} via local Ollama (CPU)'
+        return f'{qwen.model_name()} via local Ollama'
     return f'{VILLAIN_MODEL} via local Ollama (CPU)' if uses_villain(settings) else f'{MODEL} via Codex'
 
 

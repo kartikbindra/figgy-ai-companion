@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Which reply is funnier?</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --canvas: light-dark(#f3efea, #191716);
+      --surface: light-dark(#fbf9f6, #23201f);
+      --studio: light-dark(#faeee3, #362826);
+      --ink: light-dark(#30241e, #fbf1e8);
+      --quiet: light-dark(#68564d, #c8b4a9);
+      --line: light-dark(#d6c8be, #62524a);
+      --accent: light-dark(#a93429, #f6907c);
+      background: var(--canvas);
+      color: var(--ink);
+      font: 1rem/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    h1, p { margin: 0; }
+    header, main { width: min(100% - 2.5rem, 60rem); margin-inline: auto; }
+    header { padding-block: 1.5rem 1rem; }
+    h1 { font: 400 1.75rem/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.03em; }
+    #tally { color: var(--quiet); font-variant-numeric: tabular-nums; margin-top: .3rem; }
+    button { font: inherit; color: inherit; min-height: 2.75rem; padding: .45rem .85rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); cursor: pointer; }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { cursor: default; opacity: .5; }
+    :focus-visible { outline: .15rem solid var(--accent); outline-offset: .18rem; }
+    #said { background: var(--studio); padding: 1.2rem 1.5rem; border-radius: .9rem; overflow-wrap: anywhere; }
+    .replies { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-block: .8rem; }
+    .replies button { min-height: 13rem; padding: 1.4rem; border-radius: .9rem; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
+    .replies span { font: 400 clamp(1.15rem, 2.6vw, 1.5rem)/1.3 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .more { display: grid; grid-template-columns: 2fr 1fr; gap: .8rem; }
+    kbd { font: inherit; font-size: .875rem; color: var(--quiet); }
+    #status { min-height: 1.5em; margin-top: .8rem; color: var(--accent); }
+    @media (max-width: 38rem) { .replies { grid-template-columns: 1fr; } .replies button { min-height: 8rem; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Which reply is funnier?</h1>
+    <p id="tally">Loading</p>
+  </header>
+  <main>
+    <div id="card" hidden>
+      <p id="said"></p>
+      <div class="replies">
+        <button id="left" type="button"><span></span><kbd>← Pick this one</kbd></button>
+        <button id="right" type="button"><span></span><kbd>Pick this one →</kbd></button>
+      </div>
+    </div>
+    <p id="done" hidden>That’s all of them. You can close this page.</p>
+    <div id="more" class="more" hidden>
+      <button id="neither" type="button">Neither is funny <kbd>N</kbd></button>
+      <button id="undo" type="button">Undo <kbd>U</kbd></button>
+    </div>
+    <p id="status" role="alert"></p>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    let pairs = [], at = 0, saving = Promise.resolve();
+    const past = [];
+
+    function draw() {
+      const pair = pairs[at];
+      $('tally').textContent = `${pairs.filter(item => item.choice).length} of ${pairs.length} rated`;
+      $('card').hidden = !pair;
+      $('done').hidden = Boolean(pair);
+      $('more').hidden = !pairs.length;
+      $('neither').disabled = !pair;
+      $('undo').disabled = !past.length;
+      if (!pair) return;
+      $('said').textContent = pair.line;
+      $('left').firstElementChild.textContent = pair.left;
+      $('right').firstElementChild.textContent = pair.right;
+    }
+
+    async function save(pair, choice) {
+      const response = await fetch('/choose', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id: pair.id, choice})}).catch(() => null);
+      if (!response) throw new Error('Not saved. The rating program has stopped. Start it again, then reload this page.');
+      if (!response.ok) throw new Error((await response.json()).error);
+      pair.choice = choice;
+    }
+
+    // Nothing moves on until the choice is on disk. Quick presses wait their turn.
+    function act(work) {
+      saving = saving.then(async () => {
+        $('status').textContent = '';
+        try { await work(); } catch (error) { $('status').textContent = error.message; }
+        document.activeElement.blur();  // A highlight left on one side could sway the next pick.
+        draw();
+      });
+    }
+
+    const next = () => { const found = pairs.findIndex(pair => !pair.choice); at = found < 0 ? pairs.length : found; };
+    // A press counts for the pair on screen, never for one he has not seen yet.
+    const choose = choice => { const seen = at; act(async () => {
+      if (!pairs[at] || at !== seen) return;
+      await save(pairs[at], choice);
+      past.push(at);
+      next();
+    }); };
+    const undo = () => act(async () => {
+      if (!past.length) return;
+      await save(pairs[past.at(-1)], null);
+      at = past.pop();
+    });
+
+    for (const choice of ['left', 'right', 'neither']) $(choice).onclick = () => choose(choice);
+    $('undo').onclick = undo;
+    const keys = {arrowleft: () => choose('left'), arrowright: () => choose('right'), n: () => choose('neither'), u: undo};
+    document.addEventListener('keydown', event => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const action = keys[event.key.toLowerCase()];
+      if (action) { event.preventDefault(); action(); }
+    });
+
+    fetch('/pairs').then(async response => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+      pairs = body;
+      next();
+      draw();
+    }).catch(error => { $('tally').textContent = ''; $('status').textContent = error.message; });
+  </script>
+</body>
+</html>

@@ -30,3 +30,14 @@ test('ignores silence and short noises, and caps sustained audio', () => {
   assert.ok(recording.length <= 550);
   assert.equal(analyze(silence).speaking, false);
 });
+
+test('keeps recording through a 0.4 second pause and ends after about 0.55 seconds of quiet', () => {
+  const analyze = detectUtterance();
+  for (let i = 0; i < 10; i++) analyze(speech);
+  for (let i = 0; i < 10; i++) assert.equal(analyze(silence).recording, undefined); // 40 ms frames
+  for (let i = 0; i < 10; i++) assert.equal(analyze(speech).speaking, true);
+  let frames = 0, recording;
+  while (!recording && frames < 40) { ({recording} = analyze(silence)); frames++; }
+  assert.equal(frames, 14);
+  assert.equal(recording.filter(frame => frame === speech).length, 20);
+});

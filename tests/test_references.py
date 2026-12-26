@@ -73,7 +73,8 @@ def test_references_are_spaced_out_and_never_repeated():
     assert later is None or later['id'] != first
 
 
-def test_prompt_gets_one_note_only_when_he_is_just_talking():
+def test_prompt_gets_one_note_only_when_he_is_just_talking(monkeypatch):
+    monkeypatch.setenv('FIGGY_COMIC_VOICE', 'deadpan')  # The roast voice sends no references.
     runtime = SimpleNamespace(companion_context=6144, count_tokens=lambda _messages: 10)
     messages, report = qwen.build(runtime, 'My landlord raised the rent again.', [], (), tools=True)
     assert messages[-1].content.count('A reference he knows.') == 1 and report['reference']

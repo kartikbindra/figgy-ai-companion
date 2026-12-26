@@ -68,6 +68,11 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get('Origin')
         return self.headers.get('Host') in hosts and (not origin or origin.removeprefix('http://') in hosts)
 
+    def refuse(self, size):
+        # Windows can drop the connection, and the answer with it, when part of a request is left unread.
+        self.rfile.read(max(0, min(size, 65536)))
+        self.reply(403, {'error': 'Open this page from its own address.'})
+
     def do_GET(self):
         if not self.local():
             return self.reply(403, {'error': 'Open this page from its own address.'})
@@ -83,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         size = int(self.headers.get('Content-Length') or 0)
         if not self.local() or self.headers.get('Content-Type') != 'application/json' or size > 4096:
-            return self.reply(403, {'error': 'Open this page from its own address.'})
+            return self.refuse(size)
         try:
             body = json.loads(self.rfile.read(size))
             uid, decision = body['id'], body['decision']

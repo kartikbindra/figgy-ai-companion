@@ -1,4 +1,4 @@
-"""Package the comedian's data and training steps as two private Kaggle notebooks.
+"""Package the comedian's data and training steps as private Kaggle notebooks, and the humor training as a Colab notebook too.
 
     python -m services.comic.kaggle build            # write both notebooks, upload nothing
     python -m services.comic.kaggle push data        # clean the datasets on Kaggle (no GPU)
@@ -8,18 +8,23 @@
     python -m services.comic.kaggle push compare     # try the trained adapter at several strengths
     python -m services.comic.kaggle push drafts      # several replies to each line in lines.txt
     python -m services.comic.kaggle push prefer      # learn from the marked best and worst replies
+    python -m services.comic.kaggle push humor       # train on the written humor set, and compare before and after
+    python -m services.comic.kaggle push small-trial # the same for the 2B: a few minutes, to check speed and memory
+    python -m services.comic.kaggle push small       # the same for the 2B, in full. Run services.comic.lessons first
 
 Pushing the data notebook again clears its attached Hugging Face secret, so attach it on Kaggle and run it there.
 """
+import base64
 import csv
 from importlib.util import find_spec
 import json
+import lzma
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 
-from . import HOME
+from . import BASE as SMALL, HOME, REV as SMALL_REVISION
 from .data import DATA, REVIEW, clean
 
 OWNER = 'kartikbindra'
@@ -27,15 +32,17 @@ BASE = 'huihui-ai/Huihui-Qwen3-8B-abliterated-v2'
 REVISION = '7d89db76029281fd8f3e6698a8e30738608105a9'
 HERE = Path(__file__).parent
 TESTS = HERE.parents[1] / 'apps' / 'figgy-desktop' / 'tests'
+HUMOR_KERNEL = 'figgy-comedian-humor-full'  # the 2,000-record trial stays in figgy-comedian-humor
+SMALL_KERNEL = 'figgy-comedian-2b-prefer'  # its own name, so the 8B outputs are never overwritten
 DATA_KERNEL, TRAIN_KERNEL, COMPARE_KERNEL, DRAFTS_KERNEL, PREFER_KERNEL = 'figgy-comedian-data', 'figgy-comedian-train', 'figgy-comedian-compare', 'figgy-comedian-drafts', 'figgy-comedian-prefer'
 # qwen.py only needs these names on Kaggle. The rest of Figgy stays on the laptop.
 STUBS = {
     'services/__init__.py': '', 'services/comic/__init__.py': "from pathlib import Path\nHOME = Path('/tmp/figgy-raw')\nBASE = REV = ''\n",
-    'services/inference/__init__.py': '', 'services/inference/work.py': 'Message = None\n',
+    'services/inference/__init__.py': '', 'services/inference/work.py': 'from collections import namedtuple\nMessage = namedtuple("Message", "role content")\n',
     'services/personality/__init__.py': '', 'services/personality/private_labels.py': 'def hide_private_name(text):\n    return text\n',
     'services/storage/__init__.py': '', 'services/storage/memory.py': (HERE.parent / 'storage' / 'memory.py').read_text(encoding='utf-8'),
     'services/personality/crisis.py': (HERE.parent / 'personality' / 'crisis.py').read_text(encoding='utf-8'),
-    'services/providers/__init__.py': '', 'services/providers/ollama.py': "DEFAULT_MODEL = ''\nOllamaRuntime = None\n",
+    'services/providers/__init__.py': '', 'services/providers/ollama.py': "DEFAULT_MODEL = ''\nOllamaRuntime = device_setting = None\n",
 }
 
 
@@ -58,7 +65,7 @@ def written(review=REVIEW):
 
 def source(name):
     text = (HERE / name).read_text(encoding='utf-8')
-    return text.replace('You are talking to Kartik.', 'You are talking to a friend.').replace('Kartik', 'he')
+    return text.replace('You are talking to Kartik.', 'You are talking to a friend.').replace("Figgy, Kartik's", "Figgy, a man's").replace('Kartik', 'he')
 
 
 def notebook(title, notes, cells):
@@ -71,8 +78,10 @@ def notebook(title, notes, cells):
 
 
 def unpack(files):
-    return ('from pathlib import Path\nimport json\nROOT = Path("/tmp/figgy")\nFILES = json.loads(r"""' + json.dumps(files).replace('"""', '\\u0022\\u0022\\u0022')
-            + '""")\nfor name, text in FILES.items():\n    path = ROOT / name\n    path.parent.mkdir(parents=True, exist_ok=True)\n'
+    # Compressed, because Kaggle refuses a notebook over about 1 MB.
+    packed = base64.b85encode(lzma.compress(json.dumps(files, ensure_ascii=False).encode('utf-8'), preset=9)).decode('ascii')
+    return ('from pathlib import Path\nimport base64, json, lzma\nROOT = Path("/tmp/figgy")\nFILES = json.loads(lzma.decompress(base64.b85decode(r"""'
+            + packed + '""")))\nfor name, text in FILES.items():\n    path = ROOT / name\n    path.parent.mkdir(parents=True, exist_ok=True)\n'
               '    path.write_text(text, encoding="utf-8")\nprint(len(FILES), "files ready")')
 
 
@@ -114,6 +123,9 @@ RUN_DRAFTS = '''run("torchrun", "--standalone", "--nproc_per_node=2", "-m", "ser
 RUN_PREFER = '''run("torchrun", "--standalone", "--nproc_per_node=2", "-m", "services.comic.prefer", "--base", BASE, "--pairs", str(ROOT / "pairs.json"),
     "--checks", str(ROOT / "checks.json"), "--output", OUT, env=env)'''
 
+RUN_HUMOR = '''run("torchrun", "--standalone", "--nproc_per_node=2", "-m", "services.comic.humor_train", "--base", BASE, "--rows", str(ROOT / "humor_set.jsonl"),
+    "--checks", str(ROOT / "checks.json"), "--push", str(ROOT / "push.json"), "--output", OUT, env=env)'''
+
 RUN_CONVERT = '''run("git", "clone", "-q", "--depth", "1", "https://github.com/ggml-org/llama.cpp", "/tmp/llama.cpp")
 run(sys.executable, "-m", "pip", "install", "-q", "gguf")
 run(sys.executable, "/tmp/llama.cpp/convert_lora_to_gguf.py", OUT + "/adapter", "--base", BASE, "--outtype", "f16", "--outfile", OUT + "/figgy-comedian.gguf")
@@ -125,11 +137,83 @@ RUN_CONVERT_EPOCHS = '''for path in sorted(glob.glob(OUT + "/adapter-epoch-*")):
         "--outfile", OUT + "/figgy-comedian-" + path.rsplit("-", 1)[1] + ".gguf")'''
 
 
+RUN_SMALL = '''run("torchrun", "--standalone", "--nproc_per_node=2", "-m", "services.comic.prefer", "--base", BASE, "--pairs", str(ROOT / "pairs.json"),
+    "--checks", str(ROOT / "checks.json"), "--output", OUT, "--own"%s, env=env)'''
+
+# The whole model is converted, because llama.cpp may not accept an adapter on Qwen3.5's linear attention layers.
+RUN_SMALL_CONVERT = '''run("git", "clone", "-q", "--depth", "1", "https://github.com/ggml-org/llama.cpp", "/tmp/llama.cpp")
+run(sys.executable, "-m", "pip", "install", "-q", "gguf")
+run("cmake", "-S", "/tmp/llama.cpp", "-B", "/tmp/build", "-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_CURL=OFF", stdout=subprocess.DEVNULL)
+run("cmake", "--build", "/tmp/build", "--target", "llama-quantize", "-j", "4", stdout=subprocess.DEVNULL)
+for path in sorted(glob.glob(OUT + "/adapter*")):
+    name = OUT + "/figgy-2b-" + os.path.basename(path).replace("adapter-epoch-", "pass").replace("adapter", "last") + ".gguf"
+    run(sys.executable, "-m", "services.comic.merge", "--base", BASE, "--adapter", path, "--output", "/tmp/merged", env=env)
+    run(sys.executable, "/tmp/llama.cpp/convert_hf_to_gguf.py", "/tmp/merged", "--outtype", "f16", "--outfile", "/tmp/merged.gguf")
+    run("/tmp/build/bin/llama-quantize", "/tmp/merged.gguf", name, "Q4_K_M")
+    print(name, os.path.getsize(name) / 1e6, "MB")'''
+
+
+COLAB_NOTES = '''Private. Trains Qwen3 8B on the records written for Figgy, on one GPU. It saves to your Google Drive and continues after a cut-off.
+
+1. Check that the GPU is on: **Runtime > Change runtime type > T4 GPU**. A paid L4 works too, and is faster.
+2. Check that your Google Drive has about 8 GB free.
+3. Choose **Runtime > Run all**, and allow access to your Drive when it asks.
+4. Keep this tab open and the computer awake.
+
+**If it stops, or Colab disconnects:** choose **Run all** again, today or on another day. It continues from the last save, so at most about half an hour of training is lost.
+It is finished when the last line says **ALL DONE**. Everything is in the Drive folder `figgy-comedian`. Do not rename or empty that folder before then, and do not run two copies at once.'''
+
+# The versions the Kaggle trial ran with.
+COLAB_SETUP = '''import os, subprocess, sys
+from google.colab import drive
+drive.mount("/content/drive")
+OUT = "/content/drive/MyDrive/figgy-comedian"
+os.makedirs(OUT, exist_ok=True)
+def run(*command, **options):
+    """Run a command, showing its output here and adding it to log.txt in Drive."""
+    print("$", *command[:6], flush=True)
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", **options) as job:
+        for line in job.stdout:
+            print(line, end="", flush=True)
+            with open(OUT + "/log.txt", "a", encoding="utf-8") as log:
+                log.write(line)
+    if job.returncode:
+        raise RuntimeError("This step failed. The reason is in the lines above, and in log.txt in your Drive.")
+if subprocess.run(["nvidia-smi", "-L"]).returncode:
+    raise RuntimeError("No GPU. Choose Runtime > Change runtime type > T4 GPU, then Run all.")
+run("nvidia-smi", "-L")
+run(sys.executable, "-m", "pip", "install", "-q", "transformers==5.20.2", "peft==0.22.0", "bitsandbytes==0.51.0", "accelerate==1.15.0", "gguf")
+import glob
+from huggingface_hub import snapshot_download
+BASE = snapshot_download("%s", revision="%s", local_dir="/tmp/base")
+env = dict(os.environ, PYTHONPATH=str(ROOT), TOKENIZERS_PARALLELISM="false", PYTHONIOENCODING="utf-8", PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")'''
+
+COLAB_TRAIN = RUN_HUMOR.replace('--nproc_per_node=2', '--nproc_per_node=1').replace('"--output", OUT,', '"--output", OUT, "--share", "2", "--resume",')
+
+COLAB_CONVERT = '''if not os.path.exists("/tmp/llama.cpp/convert_lora_to_gguf.py"):
+    run("git", "clone", "-q", "--depth", "1", "https://github.com/ggml-org/llama.cpp", "/tmp/llama.cpp")
+for path in sorted(glob.glob(OUT + "/adapter*")):
+    name = OUT + "/" + os.path.basename(path).replace("adapter", "figgy-comedian").replace("epoch-", "") + ".gguf"
+    run(sys.executable, "/tmp/llama.cpp/convert_lora_to_gguf.py", path, "--base", BASE, "--outtype", "f16", "--outfile", name)
+drive.flush_and_unmount()
+print("ALL DONE. The results are in the figgy-comedian folder of your Google Drive.")'''
+
+
+def colab(files):
+    """The humor training for one Colab GPU. He uploads and runs this file himself."""
+    book = notebook('Figgy comedian: written humor set, on Colab', COLAB_NOTES, [unpack(files), COLAB_SETUP % (BASE, REVISION), COLAB_TRAIN, COLAB_CONVERT])
+    book['metadata'].update(accelerator='GPU', colab={'provenance': [], 'gpuType': 'T4'})
+    path = HOME / 'colab' / 'figgy-comedian-colab.ipynb'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(book, indent=1), encoding='utf-8')
+    print(path, f'{path.stat().st_size / 1000:.0f} KB')
+
+
 def build():
     shared = {**STUBS, **{f'services/comic/{n}': source(n) for n in ('data.py', 'sources.py', 'comebacks.py', 'corpus.py', 'qwen.py', 'sums.py', 'references.py', 'references.txt')}}
     rows = written()
     checks = [r['text'] for name in ('vague-requests', 'vague-holdout') for r in json.loads((TESTS / f'{name}.json').read_text(encoding='utf-8'))]
-    training = {**shared, **{f'services/comic/{n}': source(n) for n in ('tune.py', 'tool_rows.py', 'compare.py', 'drafts.py', 'lines.txt', 'prefer.py')},
+    training = {**shared, **{f'services/comic/{n}': source(n) for n in ('tune.py', 'tool_rows.py', 'compare.py', 'drafts.py', 'lines.txt', 'prefer.py', 'merge.py')},
                 'written.jsonl': ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows), 'checks.json': json.dumps(checks),
                 'labels.json': (DATA / 'judge_labels.json').read_text(encoding='utf-8')}
     books = {
@@ -152,6 +236,24 @@ def build():
     books['prefer'] = (PREFER_KERNEL, notebook('Figgy comedian: learn from its best replies', 'Private DPO fine-tune of Qwen3 8B on two T4s.',
                                                [unpack(chosen), RUN_SETUP % (BASE, REVISION), RUN_PREFER, RUN_CONVERT, RUN_CONVERT_EPOCHS]),
                        {'enable_gpu': True, 'machine_shape': 'NvidiaTeslaT4'})
+    humor = DATA.parent / 'humor_set' / 'humor_set.jsonl'
+    push = DATA.parent / 'steering8b' / 'kept.json'  # the roast steering he asked to keep
+    if humor.exists() and push.exists():
+        written_set = {**{k: v for k, v in training.items() if k not in ('labels.json', 'written.jsonl')}, 'humor_set.jsonl': humor.read_text(encoding='utf-8'), 'push.json': push.read_text(encoding='utf-8'),
+                       **{f'services/comic/{n}': source(n) for n in ('humor_train.py', 'trial_lines.txt')}}
+        books['humor'] = (HUMOR_KERNEL, notebook('Figgy comedian: written humor set', 'Private QLoRA fine-tune of Qwen3 8B on two T4s, on records written for Figgy.',
+                                                 [unpack(written_set), RUN_SETUP % (BASE, REVISION), RUN_HUMOR, RUN_CONVERT, RUN_CONVERT_EPOCHS]),
+                          {'enable_gpu': True, 'machine_shape': 'NvidiaTeslaT4'})
+        colab(written_set)
+    small = DATA / 'small_pairs.json'
+    # The mined Reddit rows are only for the 8B's comeback detector.
+    lessons = {**{k: v for k, v in training.items() if k not in ('labels.json', 'written.jsonl')},
+               'pairs.json': small.read_text(encoding='utf-8') if small.exists() else '[]'}
+    for name, extra in (('small-trial', ', "--trial"'), ('small', '')):
+        books[name] = (SMALL_KERNEL + ('-trial' if extra else ''), notebook(
+            f'Figgy comedian 2B: {name}', 'Private preference fine-tune of Qwen3.5 2B on two T4s.',
+            [unpack(lessons), RUN_SETUP % (SMALL, SMALL_REVISION), RUN_SMALL % extra, RUN_SMALL_CONVERT]),
+            {'enable_gpu': True, 'machine_shape': 'NvidiaTeslaT4'})
     for name, (slug, book, extra) in books.items():
         folder = HOME / 'kaggle' / name
         folder.mkdir(parents=True, exist_ok=True)

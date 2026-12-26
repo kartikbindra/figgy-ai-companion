@@ -1,0 +1,123 @@
+# Spoken reply latency
+
+## Baseline: commit 77cf611, 8B on the CPU
+
+Measured on 25 December 2026, on an untouched copy of the code before any speed work.
+
+**Machine:** i5-12500H, 15.7 GB RAM (about 1.6 GB free before the run), RTX 3050 laptop GPU with 4 GB, Windows 11, mains power, Balanced power plan. Python 3.12.7, Ollama 0.40.15. Model `huihui_ai/qwen3-abliterated` (8B), 0% in video memory. Whisper `small.en` and Kokoro on the CPU.
+
+**Method:** `scripts/bench_latency.py`, 20 fixed everyday messages, one at a time: transcribe the clip, answer the message with `qwen.answer()`, speak the reply with Kokoro. The messages form one conversation with no saved memories. One run.
+
+```powershell
+git worktree add --detach <folder> 77cf611
+.\.venv\Scripts\python.exe scripts\bench_latency.py --repo <folder> --model huihui_ai/qwen3-abliterated --messages 20
+```
+
+| Stage, seconds | Median | 90th percentile | Samples |
+| --- | ---: | ---: | ---: |
+| Silence wait (the setting, not measured) | 0.96 | 0.96 | 20 |
+| Speech to text | 2.90 | 3.56 | 20 |
+| Model, first token | 4.56 | 7.55 | 20 |
+| Model, full reply | 8.13 | 15.93 | 20 |
+| Model attempts (a count) | 1.0 | 2.1 | 20 |
+| Speech, whole reply | 3.96 | 5.19 | 20 |
+| Speech, first sentence only | 1.47 | 2.02 | 20 |
+| **Estimated total to first audio** (whole reply, as this code speaks it) | **16.19** | **23.94** | 20 |
+| Estimated total if only the first sentence were needed | 13.52 | 20.22 | 20 |
+
+Not in the percentiles:
+
+| | Load | First call |
+| --- | ---: | ---: |
+| Model | 58.6 s | 4.7 s |
+| Kokoro (the load includes importing PyTorch) | 39.3 s | 1.4 s |
+| Whisper | 5.8 s | 1.8 s |
+
+No message failed and none was taken as a tool request. Whisper returned 16 of the 20 clips word for word.
+
+**The model is the largest stage**: a median of 8.1 s of 16.2 s, and most of the spread, because a rejected draft is written again (three of the 20 messages needed a second or third attempt). Speaking the whole reply comes next, then speech to text. No single change reaches 3 s: speech to text and the silence wait alone take 3.9 s at the median.
+
+## After Phase 1: models and speech recognition on the GPU
+
+Measured on 25 December 2026, on the same machine, mains power, with the uncommitted Phase 1 changes. **The gate (90th percentile under 3 s) is not met.**
+
+What changed: Ollama places the chat model on the GPU, Whisper `small.en` runs on the GPU when at least 1 GB of video memory is left, replies are capped at 80 tokens, retries stop after 1.5 s once there is a reply, the silence wait is 0.55 s, Kokoro uses 6 threads, the app speaks the first sentence (or the first clause of a long one) while the rest is synthesised, and both speech models are warmed at launch.
+
+20 messages each, one run each:
+
+| Stage, seconds | 2B median | 2B p90 | 8B median | 8B p90 |
+| --- | ---: | ---: | ---: | ---: |
+| Silence wait (setting) | 0.55 | 0.55 | 0.55 | 0.55 |
+| Speech to text | 0.53 | 0.58 | 0.58 | 0.63 |
+| Model, first token | 0.30 | 0.33 | 0.46 | 0.57 |
+| Model, full reply | 0.55 | 0.76 | 3.12 | 3.99 |
+| Speech, first sentence | 1.82 | 2.68 | 1.46 | 2.27 |
+| Speech, whole reply | 2.83 | 4.59 | 3.71 | 4.76 |
+| **Estimated total to first audio** | **3.40** | **4.32** | **6.14** | **6.83** |
+| Baseline total (8B on the CPU) | | | 16.19 | 23.94 |
+
+* 2B: `figgy-2b`, the abliterated Qwen3.5 2B Q4_K_M, all 1.4 GB in video memory. Whisper is beside it (about 1.9 GB used in all).
+* 8B: `huihui_ai/qwen3-abliterated`, 39% in video memory, with Whisper beside it.
+* The totals assume the first piece of speech, which is what the app now waits for.
+* No reply needed a second attempt. Whisper returned 16 of 20 clips word for word, as in the baseline.
+
+**Speech synthesis is what remains.** Kokoro on the CPU takes about 40 ms a character after a fixed cost, and never much under 0.9 s. Even with a very short first piece, the 2B's sum would be about 2.5 s at the median and close to 3 s at the 90th percentile, and real replies often open with 40 to 60 characters. Passing the gate needs faster synthesis (a GPU build of PyTorch or another runtime, both of which mean a download) or a shorter silence wait and openings.
+
+Other measurements:
+
+* **8B placement**, three or four warm replies each: CPU 7.6 tokens/s with first token 2.4 to 5.0 s; Ollama's own split (39%) 9 to 11 tokens/s and 0.45 to 0.5 s; 20 layers (54%) 13 to 15 tokens/s; 24 layers (63%) 15 to 16 tokens/s with 0.3 GB free. Ollama's split is kept, because 20 layers leave no room for Whisper.
+* **Whisper**, 21 clips: GPU 0.3 s against 1.6 s on the CPU alone and about 2.7 to 3 s with a chat model running. Beam 1 saved under 0.1 s and changed punctuation only, so beam 3 stays. `base.en` is not on the laptop.
+* **Tool requests** (`scripts.pilot_comic_tools`, one run): the 8B got 47 of 49 right with the 80-token cap. The 2B got 10 and 12 of 49 in two runs, and 11 of 49 with the original code on the GPU. All runs left ordinary chat alone (44 of 44).
+* **Leaving the tool list out for chat** made the 2B's replies about three times longer and slower (median 1.04 s against 0.39 s over 8 turns), so it is still sent every time.
+
+## The roast voice on the 8B, evening of 25 December
+
+12 messages, one run, laptop warm (81 to 85 °C) from other tests.
+
+| Stage, seconds | Median | p90 |
+| --- | ---: | ---: |
+| Silence wait (setting) | 0.55 | 0.55 |
+| Speech to text | 0.56 | 0.65 |
+| Model, sad check and full reply | 3.53 | 4.02 |
+| Speech, first sentence | 2.12 | 2.61 |
+| **Estimated total to first audio** | **6.74** | **7.49** |
+
+Things tried, none of them switched on yet:
+
+* **More of the 8B on the GPU.** With `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`: Ollama's own split 3.47 s against 3.61 s before; 18 layers with a 4,096-token context 2.94 s and 1.2 GB still free; 20 layers with the usual 6,144 tokens 2.72 s but only 0.87 GB free, less than Whisper needs. 12 messages each.
+* **Speaking the first sentence while the rest is written.** On 8 messages it brought the first sound forward by 0.5 to 1.2 s on 4 and did nothing for the other 4, which were one long sentence. The median did not move. Kokoro was about 0.2 s slower while the model was writing.
+* **Kokoro on the CPU.** About 95% of its time is in the audio decoder. 8 threads took 1.66 s against 1.88 s with 6, on 4 short lines without the model running. bfloat16 failed with the installed PyTorch. int8 layers were not tested properly, because the failed bfloat16 setting was still on.
+
+## Limits
+
+* The total is a sum of separately timed stages. It leaves out encoding the recording, the local HTTP requests, the app's 160 ms polling and audio decoding.
+* **The clips are synthetic.** Kokoro speaks them, so they are cleaner than a real microphone: no room noise, hesitation or distance. They time Whisper but do not prove transcription accuracy.
+* **Real use has been slower.** 17 earlier replies in the app had a median first token of 16.4 s (90th percentile 73 s) and about 1,800 prompt tokens. The benchmark has no saved memories and little else running. The gap has not been explained, so compare benchmark runs with each other, not with a spoken session.
+* 20 samples make the 90th percentile rough. One slow reply moves it.
+* The first-sentence figures in the table split at the first full stop. The script now follows `renderer/sentences.js` more closely, which also keeps a very short opening with the next sentence.
+
+## Running it
+
+Start Ollama, then:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\bench_latency.py --messages 20
+```
+
+`--model` picks an Ollama model, `--stages stt,model,tts` picks stages (a total needs all three), `--json` prints JSON, `--log <file>` saves each result as it lands. The default is 5 messages, too few for a percentile worth quoting. With the 2B, a 3-message run took about 1.5 minutes, much of it loading; the 8B on the CPU takes longer. Clips are cached in `.artifacts/latency/`, which Git ignores. The script runs Hugging Face offline, so a missing model is an error and nothing is downloaded.
+
+## Timings saved by the app
+
+Each turn's `metrics` in the desktop database holds:
+
+| Key | Meaning |
+| --- | --- |
+| `silence_seconds` | Quiet needed to end an utterance (the detector's setting) |
+| `microphone_seconds` | Encoding the recording plus `/api/microphone` |
+| `first_token_seconds`, `seconds` | The accepted model attempt |
+| `answer_seconds`, `attempts` | All model attempts |
+| `reply_seconds` | Sending the message until the reply was complete, as the window saw it |
+| `speech_seconds` | Reply complete until the first audio |
+| `first_audio_seconds` | End of speech until the first audio |
+
+Typed messages have no microphone or end-of-speech values. The handheld plays audio itself, so its turns have no `silence_seconds` or `first_audio_seconds`; `speech_seconds` there is the time to hand over the whole reply's audio, and the USB upload of the recording is not counted.

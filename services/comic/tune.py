@@ -8,11 +8,14 @@
 4. The untouched and trained models answer the same held-out messages for a side-by-side check.
 """
 import argparse
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import random
+import shutil
+import tempfile
 import time
 
 import torch
@@ -48,8 +51,28 @@ def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
 
 
+OWN_LAYOUT = None  # Set for models that lay out prompts with their own chat template, as Qwen3.5 does.
+
+
+def adopt(tokenizer):
+    """Use the tokenizer's own template when it is Qwen3.5's. Ollama builds that model's prompts the same way."""
+    global OWN_LAYOUT
+    OWN_LAYOUT = tokenizer if '<function=' in (tokenizer.chat_template or '') else None
+
+
+def ordered(tool):
+    """Ollama lists `required` before `properties`, and leaves it out when nothing is required."""
+    function = tool['function']
+    spec = {key: function['parameters'][key] for key in ('type', 'required', 'properties')
+            if function['parameters'][key] or key != 'required'}
+    return {'type': 'function', 'function': {'name': function['name'], 'description': function['description'], 'parameters': spec}}
+
+
 def render(messages, tools=None):
     """Lay out a prompt exactly as the installed model's Ollama template does with thinking off."""
+    if OWN_LAYOUT:
+        tools = [ordered(tool) for tool in tools] if tools else None
+        return OWN_LAYOUT.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=True, enable_thinking=False)
     text, last = '', max(i for i, m in enumerate(messages) if m['role'] == 'user')
     for i, message in enumerate(messages):
         role, content = message['role'], message['content']
@@ -90,6 +113,10 @@ def full(row, tools=False):
 
 
 def tool_example(request, name, arguments):
+    if OWN_LAYOUT:
+        call = f'<tool_call>\n<function={name}>\n' + ''.join(
+            f'<parameter={key}>\n{value}\n</parameter>\n' for key, value in arguments.items()) + '</function>\n</tool_call>'
+        return chat(qwen.persona('normal') + qwen.TOOL_RULES, [], request, True), call
     call = '<tool_call>\n{"name": "%s", "arguments": %s}\n</tool_call>' % (name, json.dumps(arguments, ensure_ascii=False))
     return chat(qwen.persona('normal') + qwen.TOOL_RULES, [], request, True), call
 
@@ -113,25 +140,84 @@ def pack(rows, budget, seed):
     return batches
 
 
+class Progress:
+    """Two copies of a half-finished run, written in turn, so a cut-off while saving one leaves the other whole.
+
+    Files are overwritten in place, because Google Drive keeps replaced files in its bin, where they still use space."""
+
+    def __init__(self, folder):
+        self.folder, self.turn = Path(folder), 0
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def save(self, state):
+        path = self.folder / f'progress-{self.turn}.pt'
+        with tempfile.TemporaryDirectory() as local:
+            whole = Path(local) / 'progress.pt'
+            torch.save(state, whole)
+            about = {'done': state['done'], 'sha256': digest(whole)}
+            shutil.copyfile(whole, path)
+        path.with_suffix('.json').write_text(json.dumps(about), encoding='utf-8')
+        self.turn = 1 - self.turn
+
+    def load(self):
+        """Return the newest whole copy, or None."""
+        found = []
+        for turn in (0, 1):
+            path = self.folder / f'progress-{turn}.pt'
+            try:
+                about = json.loads(path.with_suffix('.json').read_text(encoding='utf-8'))
+                if digest(path) == about['sha256']:
+                    found.append((about['done'], turn, path))
+            except (OSError, ValueError, KeyError):
+                pass
+        if not found:
+            return None
+        _, turn, path = max(found)
+        self.turn = 1 - turn
+        return torch.load(path, map_location='cpu', weights_only=True)
+
+
+def digest(path):
+    with open(path, 'rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+LAYERS = ['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj']
+# Three of every four Qwen3.5 layers use linear attention, which has its own names.
+LINEAR_LAYERS = ['in_proj_qkv', 'in_proj_z', 'out_proj']
+
+
+def load_model(base, device):
+    """Return the model and the names of the layers to adapt. The 8B needs 4 bits to fit a T4 and the small ones do not."""
+    from transformers import AutoConfig, AutoModelForCausalLM, BitsAndBytesConfig
+    small = AutoConfig.from_pretrained(base).model_type.startswith('qwen3_5')
+    options = {} if small else {'quantization_config': BitsAndBytesConfig(
+        load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.float16)}
+    model, loaded = AutoModelForCausalLM.from_pretrained(base, device_map={'': device}, dtype=torch.float16, attn_implementation='sdpa',
+                                                         low_cpu_mem_usage=True, output_loading_info=True, **options)
+    missing = set(loaded['missing_keys']) - {'lm_head.weight'}  # tied to the embeddings
+    if missing:
+        raise ValueError(f'{len(missing)} weights were not found, for example {sorted(missing)[:3]}')
+    return model, LAYERS + LINEAR_LAYERS if small else LAYERS
+
+
 class Tuner:
     def __init__(self, args):
         from peft import LoraConfig, get_peft_model
-        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+        from transformers import AutoTokenizer
         self.args, self.rank, self.world = args, dist.get_rank(), dist.get_world_size()
         self.device = torch.device('cuda', int(os.environ['LOCAL_RANK']))
         torch.cuda.set_device(self.device)
         self.started = time.monotonic()
         self.tokenizer = AutoTokenizer.from_pretrained(args.base)
+        adopt(self.tokenizer)
         self.pad = self.tokenizer.convert_tokens_to_ids('<|endoftext|>')
         self.end = self.tokenizer.convert_tokens_to_ids('<|im_end|>')
-        config = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_use_double_quant=True,
-                                    bnb_4bit_compute_dtype=torch.float16)
-        model = AutoModelForCausalLM.from_pretrained(args.base, quantization_config=config, device_map={'': self.device.index},
-                                                     dtype=torch.float16, attn_implementation='sdpa', low_cpu_mem_usage=True)
+        model, layers = load_model(args.base, self.device.index)
         model.config.use_cache = False
         torch.manual_seed(7)  # both copies must start from the same adapter
         self.model = get_peft_model(model, LoraConfig(r=16, lora_alpha=16, lora_dropout=0., bias='none', task_type='CAUSAL_LM',
-                                                      target_modules=['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj']))
+                                                      target_modules=layers))
         self.core = self.model.get_base_model()
         self.params = [p for p in self.model.parameters() if p.requires_grad]
         self.say(f'{sum(p.numel() for p in self.params):,} trainable weights')
@@ -162,6 +248,9 @@ class Tuner:
             learn[i, start:len(row)] = True  # only the reply is graded
         return ids.to(self.device), attend.to(self.device), learn.to(self.device)
 
+    def group(self, rows, budget, seed):
+        return pack(rows, budget, seed)
+
     def loss(self, rows):
         """Return summed loss over reply tokens and their count. Vocabulary scores are made only for those tokens."""
         ids, attend, learn = self.tensors(rows)
@@ -175,7 +264,7 @@ class Tuner:
     @torch.no_grad()
     def evaluate(self, rows):
         total = torch.zeros(2, device=self.device, dtype=torch.float64)
-        for batch in pack(rows, 3000, 0)[self.rank::self.world]:
+        for batch in self.group(rows, 3000, 0)[self.rank::self.world]:
             value, count = self.loss([rows[i] for i in batch])
             total += torch.tensor([value.item(), count], device=self.device, dtype=torch.float64)
         dist.all_reduce(total)
@@ -196,10 +285,17 @@ class Tuner:
         scaler.update()
         optimizer.zero_grad(set_to_none=True)
 
-    def fit(self, name, rows, rate, budget, epochs=1, stop=None, most=None):
-        batches = [b for epoch in range(epochs) for b in pack(rows, budget, f'{name}{epoch}')]
-        batches = batches[:len(batches) // self.world * self.world]
-        steps = len(batches) // self.world
+    def fit(self, name, rows, rate, budget, epochs=1, stop=None, most=None, after=None, share=1, progress=None, every=80):
+        """Train on `rows`. `after` is called with the number of each finished epoch.
+
+        Each GPU takes `share` batches a step, so one GPU with a share of 2 learns the same as two GPUs with 1.
+        With `progress`, the run is saved every `every` steps and continues from there. `after` may then be called again for the same epoch."""
+        batches, ends, wide = [], {}, self.world * share
+        for epoch in range(epochs):
+            batches += self.group(rows, budget, f'{name}{epoch}')
+            batches = batches[:len(batches) // wide * wide]
+            ends[len(batches) // wide] = epoch + 1
+        steps = len(batches) // wide
         steps = min(steps, most or steps)
         optimizer = torch.optim.AdamW(self.params, lr=rate, weight_decay=0.)
         scaler = torch.amp.GradScaler('cuda', init_scale=1024.)
@@ -207,15 +303,52 @@ class Tuner:
         began, seen, running, done = time.monotonic(), 0, [], 0
         torch.cuda.reset_peak_memory_stats()
         self.say(f'{name}: {len(rows):,} rows, {steps:,} steps')
-        for step in range(steps):
+        plan = hashlib.sha256(json.dumps([batches, rows, rate, wide]).encode()).hexdigest() if progress else None
+
+        def finish(epoch):
+            self.model.eval()
+            self.checkpointing(False)
+            after(epoch)
+            self.model.train()
+            self.checkpointing(True)
+
+        def keep():
+            try:
+                progress.save({'plan': plan, 'done': done, 'weights': [p.detach().cpu() for p in self.params], 'optimizer': optimizer.state_dict(),
+                               'scaler': scaler.state_dict(), 'seen': seen, 'spent': time.monotonic() - began, 'running': running})
+                self.say(f'{name}: progress saved at step {done}')
+            except OSError as error:
+                self.say(f'WARNING: progress was NOT saved at step {done}. Is the disk or Google Drive full? {error}')
+
+        saved = progress.load() if progress else None
+        if saved:
+            if saved['plan'] != plan:
+                raise ValueError('The saved progress belongs to a different training run. Move it away to start again.')
+            with torch.no_grad():
+                for p, value in zip(self.params, saved['weights'], strict=True):
+                    p.copy_(value)
+            optimizer.load_state_dict(saved['optimizer'])
+            scaler.load_state_dict(saved['scaler'])
+            done, seen, running, began = saved['done'], saved['seen'], saved['running'], began - saved['spent']
+            self.say(f'{name}: continuing from step {done}/{steps}')
+            if after and done in ends:
+                finish(ends[done])
+        for step in range(done, steps):
             for group in optimizer.param_groups:
                 group['lr'] = rate * (min(1., (step + 1) / warm) * (.1 + .9 * .5 * (1 + math.cos(math.pi * step / steps))))
-            batch = [rows[i] for i in batches[step * self.world + self.rank]]
-            value, count = self.loss(batch)
-            stats = torch.tensor([value.item(), count, sum(len(r[0]) for r in batch)], device=self.device, dtype=torch.float64)
+            now = batches[step * wide:(step + 1) * wide]
+            # Divide by the reply tokens in the whole step, so summing gradients gives the true average.
+            graded = sum(len(rows[i][0]) - rows[i][1] for batch in now for i in batch)
+            stats = torch.zeros(3, device=self.device, dtype=torch.float64)
+            for n, batch in enumerate(now[self.rank::self.world], 1):
+                batch = [rows[i] for i in batch]
+                value, count = self.loss(batch)
+                stats += torch.tensor([value.item(), count, sum(len(r[0]) for r in batch)], device=self.device, dtype=torch.float64)
+                if n < share:
+                    scaler.scale(value / graded).backward()
+                else:
+                    self.step(value / graded, optimizer, scaler)
             dist.all_reduce(stats)
-            # Divide by the reply tokens on both GPUs, so summing gradients gives the true average.
-            self.step(value / stats[1].item(), optimizer, scaler)
             seen += int(stats[2].item())
             running.append((stats[0] / stats[1]).item())
             done = step + 1
@@ -224,8 +357,12 @@ class Tuner:
                 recent = running[-50:]
                 self.say(f'{name} {done}/{steps} loss {sum(recent) / len(recent):.3f} {seen / spent:.0f} tokens/s '
                          f'peak {torch.cuda.max_memory_allocated() / 2**30:.1f} GB, {spent / done * (steps - done) / 60:.0f} min left')
-            if done % 300 == 0:
+            if done % 300 == 0 and not after:
                 self.save('adapter-latest')
+            if progress and (done % every == 0 or done in ends or done == steps):
+                keep()
+            if after and done in ends:
+                finish(ends[done])
             if stop and done % 10 == 0:
                 late = torch.tensor([time.monotonic() - self.started > stop * 60], device=self.device, dtype=torch.int)
                 dist.all_reduce(late, dist.ReduceOp.MAX)

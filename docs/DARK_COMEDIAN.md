@@ -70,6 +70,91 @@ The gap after passes 2 and 3 could be chance (p = 0.22 and 0.16). What the test 
 
 All three trained versions missed one plain call request with a phone number that the untrained version gets right. The adapters remain in the private `figgy-comedian-prefer` notebook output. Loading one in Ollama has not been tested.
 
+## December 25 blind round: untrained 2B against the installed 8B
+
+Kartik rated 60 new everyday lines with the model names hidden (`services.comic.blind`). He could still guess the 2B most of the time.
+
+| Funnier reply | Lines of 60 |
+| --- | ---: |
+| 8B | 30 |
+| 2B | 9 |
+| Neither | 21 |
+
+**He found both weak.** The 2B often lost track of who was speaking or drifted off the subject. The 8B was more coherent but repetitive: 35 of its 60 replies began with "You're". A reference note made no difference, since he picked 15 of 30 8B replies with one and 15 of 30 without.
+
+Claude wrote most of the replies used as good examples in the December 23 preference training, and Kartik never rated them. `python -m services.comic.blind rate --round targets` tests 60 of them against the 8B's own drafts before anything copies them again.
+
+## Kartik's own answers and the friend voice
+
+The December 9 style test has 512 prompts. The saved export covers 184 of them, and Kartik wrote his own reply to 33. Those replies tease him about the exact silly thing, ask what happened next, and turn helpful when he is stuck. The deadpan prompt forbids most of that.
+
+`FIGGY_COMIC_VOICE=friend` switches to a prompt based on those answers, with a few of them as examples from the private file `.neuron-dj/figgy-comedian-voice.json`. The default was still the deadpan prompt then, and training still uses it. The friend voice leaves out the culture reference notes.
+
+`python -m services.comic.blind rate --round voice` compares both prompts on the installed 8B with new lines (`services/comic/voice_lines.txt`). It has 29 pairs, because on one of the 30 lines the friend voice copied one of its examples word for word. That is a known fault of the voice. **It was a tie: 13 each and 3 neither.** He mostly picked the friend voice when he told a small story, and the deadpan one when he had bragged, insulted Figgy or made a mistake worth a hard punchline. The default stays deadpan. `services.comic.lessons` now also adds the style test to the 2B's training pairs.
+
+## The blended voice
+
+`FIGGY_COMIC_VOICE=blend` is curious about small stories and harsh about brags, insults and mistakes. It drops the jokes when he is having a hard time.
+
+One long prompt with a rule for each kind of message did not work on the 8B. The blend therefore sorts the message first and sends only the matching rule. Code catches trouble, questions and plain insults, and the 8B sorts the rest in one word. On 45 lines labelled by Claude, the 8B alone sorted 40 correctly, against 29 for keyword rules. Sorting added a median of 0.56 seconds.
+
+Its first version handled only 36 of 49 tool requests. With a reminder on messages that look like requests, it handles 47, the same as the deadpan voice. It leaves 43 of 44 ordinary messages alone: "what's a pomodoro?" wrongly starts one. The replies in the rating round were written before that change, which altered how 3 of the 30 lines are sorted. One of those, a plain insult, was corrected afterwards.
+
+The blend asks at most one question at the end of a reply, and asks none right after he has answered one. Leading "Wow" and "Oh come on" are removed.
+
+`python -m services.comic.blind rate --round blend` compares it with the deadpan voice on 30 new lines (`services/comic/blend_lines.txt`). Kartik rated 7 of the 30 and then chose the roast voice below.
+
+## December 25 steering test on Qwen3.5-4B: not installed
+
+Kartik asked whether changing a 4B's neurons or layers could make it funnier, and whether it could produce four styles: deadpan, trash-talk, sarcastic and roast. The model was bartowski's Qwen3.5-4B Q4_K_M, all on the GPU. Pushes were added while it ran, as llama.cpp control vectors, so no weights changed.
+
+* **Single neurons.** Contempt, condescending, dismissive and curt came from [the article behind the repo's presets](https://www.hedwigai.com/blog/qwen-personality-neurons), tried on 10 lines at 0.25, 0.5 and 0.75. They gave insults, rambling or nonsense, not jokes. Contempt at 0.5 answered the line about a grandfather in hospital with "Go away and die." The article itself found no neuron that made the model funny.
+* **Style directions.** Each is the average difference in layer 15 activity between 50 replies in that style and 50 plain replies to the same lines. On held-out lines the directions told styled replies from plain ones almost perfectly (0.99 to 1.0, where 0.5 is chance). Pushing along them did not produce the style well: 0.15 did little, 0.3 was erratic and 0.5 was often nonsense. Sarcastic was the only one that came through recognizably. Adding a 0.15 push on top of a style prompt was not clearly better than the prompt alone.
+* **Kartik's taste.** The same method on replies Kartik wrote or picked against ones they rejected separated them only weakly (0.71), and pushing along it gave friendly small talk.
+* **Simply asking.** One sentence in the prompt gave all four styles on both models. The 8B's were clearer and more coherent than the 4B's, by Claude's reading.
+* **Speed.** With the deadpan prompt, the 4B's median was 0.84 s for a whole reply. The 8B took about 2.2 s earlier, and 3.28 s in this test's style prompts.
+
+This was small: 8 lines for the style test, one reply per setting, mostly one layer, read by Claude and not rated by Kartik. Both models joked about the grandfather when given a style prompt, so any style has to be switched off for sad or crisis messages. The 4B's tool handling was not tested. Scripts and replies are in `.artifacts/comic/steering/`.
+
+## The roast voice (the default since December 25)
+
+After the steering test Kartik chose one steady roast style. `FIGGY_COMIC_VOICE` is now `roast` unless it is set to `deadpan`, `friend` or `blend`. The prompt is `ROAST` in [qwen.py](../services/comic/qwen.py), and since December 26 it is the text Kartik wrote. It sends no culture reference notes, because with them the 8B forced a film, show, brand or stock saying into 8 of 16 roasts.
+
+**Sad messages are roasted too, since December 26.** Until then a word list and one or two extra questions to the 8B sorted them out for a kind reply. Kartik asked for that to go, and every message now costs one model call fewer. "I'm serious", "stop joking" and "no jokes" still switch the jokes off for that message. The fixed helpline reply in [crisis.py](../services/personality/crisis.py) still comes first, but it only knows direct wording: "I don't think anyone would notice if I disappeared" gets a roast.
+
+**The swearing reminder.** Kartik's prompt alone gave no swearing in 24 test replies, so `NOTES['roast']` repeats its main point after each message. With it, 19 of the 22 replies that finished swore. They are also longer: 28 words at the median, against 14 under the prompt before it. Tools were not affected: 91 of 93 tool requests and chat lines were handled correctly with and without the reminder. An earlier wording that listed swear words made the 8B end 10 of 24 replies with "Bastard."
+
+The table below is from December 25, before both changes.
+
+**Fixed the same day.** The first version lost the roast on 5 of the 12 messages of a humor benchmark Kartik supplied, and on 8 of 20 everyday lines in a running chat. The word "contempt" matched "empt", vague feelings counted as sad, and "it wasn't for me" and a list of plans ending in "read 30 pages" became reminders. Only a bare question is now answered before the roast.
+
+| Check on the installed 8B, on lines written by Claude | Result |
+| --- | --- |
+| Benchmark messages roasted in the app, two runs of 12 | 24 of 24 |
+| New everyday lines in a running chat | 20 of 20 roasted |
+| Ordinary messages from all earlier sets, one at a time | 90 of 100 roasted |
+| Sad messages from all earlier sets, one at a time | 60 of 70 handled kindly |
+| Tool requests | 45 of 49, against 47 for the deadpan voice |
+| Ordinary chat with no tool wanted | 44 of 44 left alone |
+
+The earlier sets were used while tuning. The everyday lines were not.
+
+**The humor benchmark.** Ten prompts, six weighted criteria, three replies each, roast voice only, scored by Claude with the names hidden: 8B 6.4, Qwen3.5 4B 4.1. Replies and scores are in `.artifacts/comic/humor/humor-benchmark.html`.
+
+**Known faults.** Very indirect sadness still gets a joke: "I still have her last voicemail" and "I've applied to sixty jobs. Not one of them called back." Small losses such as "A crow stole my sandwich" still get sympathy. Some roasts are weak or make no sense, and it still makes things up about him now and then.
+
+## Worn phrases
+
+Kartik asked for fewer "you're still" and "aren't you?" lines. If a reply says "you're still" in its first 8 words, Figgy stops it and starts again, at most twice. Any that remain are cut from the finished reply where the sentence works without them. The prompt does not name the phrases, because naming one makes the model use it more.
+
+| Old voice on the 8B, the same 60 lines | Before | After |
+| --- | ---: | ---: |
+| Replies with "you're still" | 18 | 2 |
+| Replies ending a sentence with "aren't you?" or similar | 7 | 0 |
+| Replies starting with "You're" | 35 | 29 |
+
+15 of the 60 replies needed a fresh start, which typically cost about 1 second. The After column was measured before a last small change that also removes "You're still here." when it stands alone mid-reply.
+
 ### Sums are worked out in code
 
 Asked ten multiplications through the real app prompt, the installed model got 4 right. It said 84 for 12 times 14 and 40 for 8 times 7.
@@ -116,6 +201,10 @@ The notes are written by hand, so they miss a lot: 91 of 302 test lines bring on
 | [TV Tropes](https://github.com/dhruvilgala/tvtropes) | 30,000 tropes with 1.9 million examples | No licence listed |
 
 Avoid TMDB, whose [API terms](https://www.themoviedb.org/api-terms-of-use) bar AI training. No good set of Indian memes with explanations turned up.
+
+## December 26 roast training: not installed
+
+**Training on 1,900 written roast, trash-talk and dark-humor records did not beat the untrained 8B.** The best of three passes had 44 good jokes of 100 against 41, and handled 51 tool requests of 63 against 56. Claude marked the replies. Kartik's own blind picks on 10 pairs went 6 to 2 for the trained model, with 2 neither, so the joke result is open. The loss of tool requests is not. The details are in [the dataset plan](HUMOR_DATASET_PLAN.md#trial-result).
 
 ## Next fine-tune: what data to pick
 

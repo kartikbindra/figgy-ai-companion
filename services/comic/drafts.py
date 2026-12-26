@@ -42,6 +42,20 @@ def plain(text):
     return ' '.join(text.replace('\u2019', "'").split())
 
 
+def worst(he, good, replies, spare=(), bad=2):
+    """The most tiresome replies, by Figgy's known habits. `spare` numbers are fine and are never returned."""
+    ranked, used, out = [], set(), []
+    for n, reply in enumerate(replies):
+        if n not in spare and plain(reply) != plain(good):
+            weight = sum((3 - i) * bool(fault.search(reply)) for i, fault in enumerate(FAULTS))
+            ranked.append((-weight - (he[:-1].lower() in reply.lower()), n, reply))
+    for _, _, reply in sorted(ranked):
+        if len(out) < bad and plain(reply) and plain(reply)[:30] not in used:
+            used.add(plain(reply)[:30])
+            out.append(reply)
+    return out
+
+
 def pairs(drafts, path=CHOICES, bad=2):
     """Join the chosen replies with Figgy's own worst drafts. Return one row per (good, bad) pair."""
     spoken, out = {row['id']: row for row in lines()}, []
@@ -57,15 +71,9 @@ def pairs(drafts, path=CHOICES, bad=2):
         if text.startswith('='):
             spare.add(int(text[1:]))
             text = row['replies'][int(text[1:])]
-        good, ranked, used = plain(text), [], set()
-        for n, reply in enumerate(row['replies']):
-            if n not in spare and plain(reply) != good:
-                weight = sum((3 - i) * bool(fault.search(reply)) for i, fault in enumerate(FAULTS))
-                ranked.append((-weight - (row['he'][:-1].lower() in reply.lower()), n, reply))
-        for _, _, reply in sorted(ranked):
-            if len(used) < bad and plain(reply)[:30] not in used:
-                used.add(plain(reply)[:30])
-                out.append({**{k: row[k] for k in ('id', 'kind', 'history', 'he', 'mode', 'live')}, 'good': good, 'bad': reply})
+        good = plain(text)
+        out += [{**{k: row[k] for k in ('id', 'kind', 'history', 'he', 'mode', 'live')}, 'good': good, 'bad': reply}
+                for reply in worst(row['he'], good, row['replies'], spare, bad)]
     return out
 
 

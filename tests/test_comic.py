@@ -91,7 +91,7 @@ def test_the_desktop_offers_only_the_dark_comedian(tmp_path):
             app.configure(patch_)
 
     def respond(runtime, messages, strength, limit, cancel, emit, **_kwargs):
-        assert 'no sympathy' in messages[0].content
+        assert messages[0].content.startswith(qwen.ROAST)
         emit('A comeback.')
         return GenerationResult(2, .1, 'stop')
 
@@ -112,7 +112,7 @@ def test_default_comedian_runs_on_local_qwen3_and_returns_a_tool_request(tmp_pat
     app = Desktop(tmp_path)
 
     def respond(runtime, messages, strength, limit, cancel, emit, *, options, tools=None, on_tool=None, sampling=None):
-        assert 'no sympathy' in messages[0].content
+        assert messages[0].content.startswith(qwen.ROAST)
         assert tools is qwen.TOOLS
         on_tool({'name': 'format_disk', 'arguments': {}})
         on_tool({'name': 'timer', 'arguments': {'action': 'start', 'duration': '9 minutes'}})
@@ -463,7 +463,7 @@ def test_kaggle_notebooks_hold_valid_code_and_nothing_private(tmp_path, monkeypa
     monkeypatch.setattr(kaggle, 'HOME', tmp_path)
     kaggle.build()
     books = list(tmp_path.rglob('*.ipynb'))
-    assert len(books) == 7
+    assert len(books) == 9 + 2 * (data.DATA.parent / 'humor_set' / 'humor_set.jsonl').exists()  # the humor set is for Kaggle and Colab
     for path in books:
         text = path.read_text(encoding='utf-8')
         assert 'Kartik' not in text

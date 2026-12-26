@@ -17,6 +17,15 @@ from services.inference.work import GenerationOptions, Message
 
 
 DEFAULT_MODEL = 'huihui_ai/qwen3-abliterated'
+DEVICES = ('auto', 'gpu', 'cpu')
+
+
+def device_setting():
+    """FIGGY_DEVICE: where the local speech and chat models may run."""
+    chosen = os.environ.get('FIGGY_DEVICE', 'auto').strip().lower()
+    if chosen not in DEVICES:
+        raise ValueError(f'FIGGY_DEVICE must be one of {", ".join(DEVICES)}.')
+    return chosen
 
 
 class OllamaModelError(RuntimeError):
@@ -67,18 +76,21 @@ def cut_off_when(cancel, request):
 def gpu_load_failure(message):
     text = message.lower()
     return 'cuda' in text and any(marker in text for marker in (
-        'shared object initialization failed', 'llama-server process has terminated', 'out of memory'))
+        'shared object initialization failed', 'llama-server process has terminated', 'llama runner process has terminated',
+        'out of memory', 'unable to allocate', 'failed to allocate'))
 
 
 class OllamaRuntime:
-    def __init__(self, *, model=None, cpu_only=False, keep_alive='15m'):
+    def __init__(self, *, model=None, cpu_only=False, keep_alive='15m', gpu_layers=None):
         self.host = os.environ.get('OLLAMA_HOST', 'http://127.0.0.1:11434').rstrip('/')
         parsed = urlsplit(self.host)
         if parsed.scheme != 'http' or parsed.hostname not in ('localhost', '127.0.0.1') or parsed.username or parsed.password or parsed.path:
             raise ValueError('OLLAMA_HOST must be a local HTTP origin.')
         self.model = model if model is not None else os.environ.get('LLM_MODEL', DEFAULT_MODEL)
         self.cpu_only = cpu_only
+        self.gpu_layers = gpu_layers  # None leaves the split between video and system memory to Ollama.
         self.keep_alive = keep_alive
+        self.used = False  # A reply or warm-up has left the model loaded.
         self.model_lock = threading.RLock()
         self.lock = threading.RLock()
         self.state, self.message = 'not_loaded', 'Connect to the configured local Ollama model in Local setup.'
@@ -89,7 +101,43 @@ class OllamaRuntime:
         self.cpu_recovery = False
         self.load_seconds = None
 
+    def gpu_share(self):
+        """Fraction of the loaded model in video memory, or None when it is not loaded."""
+        try:
+            with urlopen(Request(self.host + '/api/ps'), timeout=1) as response:
+                loaded = json.load(response)['models']
+            name = self.model if ':' in self.model else self.model + ':latest'
+            found = next(m for m in loaded if m.get('name') in (self.model, name))
+            return found['size_vram'] / found['size']
+        except (OSError, HTTPException, ValueError, KeyError, TypeError, ZeroDivisionError, StopIteration):
+            return None
+
+    def execution_mode(self):
+        if self.cpu_only:
+            return 'Ollama CPU'
+        if self.cpu_recovery:
+            return 'CPU recovery'
+        share = self.gpu_share()
+        if share is None:
+            return 'Ollama automatic'
+        if share >= .999:
+            return 'Ollama GPU'
+        return f'Ollama GPU + CPU ({share:.0%} in video memory)' if share > 0 else 'Ollama CPU'
+
+    def unload(self):
+        """Free the model's memory now instead of waiting for keep_alive to pass."""
+        if not self.used:
+            return
+        body = json.dumps({'model': (self.profile or {}).get('model', self.model), 'keep_alive': 0}).encode()
+        try:
+            with urlopen(Request(self.host + '/api/generate', body, {'Content-Type': 'application/json'}), timeout=2) as response:
+                response.read()
+            self.used = False
+        except (OSError, HTTPException):
+            pass  # keep_alive still frees it later
+
     def status(self):
+        mode = self.execution_mode()  # asks Ollama, so keep it outside the lock
         with self.lock:
             return {'state': self.state, 'message': self.message, 'provider': 'ollama',
                     'model_id': self.model, 'model_revision': (self.profile or {}).get('digest', 'not verified'),
@@ -97,8 +145,7 @@ class OllamaRuntime:
                     'load_seconds': self.load_seconds, 'strength_cap': 0, 'max_input_tokens': 2048, 'max_output_tokens': 256,
                     'companion_input_budget': self.companion_context - 256,
                     'companion_max_output_tokens': 4096,
-                    'execution_mode': ('Ollama CPU' if self.cpu_only else
-                                       'CPU recovery' if self.cpu_recovery else 'Ollama automatic'),
+                    'execution_mode': mode,
                     'companion_context_window': self.companion_context,
                     'input_budget_unit': 'conservative UTF-8 bytes plus message overhead',
                     'evidence': 'Different checkpoint/runtime; prompt-only experiments', 'local_only': True,
@@ -180,8 +227,11 @@ class OllamaRuntime:
             raise ValueError('Messages exceed the configured conservative input budget.')
         started = time.monotonic()
         decoding = {'temperature': options.temperature, 'num_predict': max_tokens, 'num_ctx': context_window}
+        on_cpu = {'num_gpu': 0, 'num_batch': 64, 'use_mmap': True}
         if self.cpu_only:
-            decoding.update(num_gpu=0, num_batch=64, use_mmap=True)
+            decoding.update(on_cpu)
+        elif companion and self.gpu_layers is not None:
+            decoding['num_gpu'] = self.gpu_layers
         if options.temperature:
             decoding.update(top_p=options.top_p, top_k=0, seed=-1)
         else:
@@ -198,12 +248,13 @@ class OllamaRuntime:
         first_token_seconds = None
         timing = {}
         with self.model_lock:
-            for attempt in range(2):
+            for attempt in range(3):
                 if cancel.is_set():
                     break
                 if companion and self.cpu_recovery:
-                    decoding['num_gpu'] = 0
+                    decoding.update(on_cpu)
                     recovery = 'GPU loading failed; this reply used CPU recovery with the same model.'
+                self.used = self.used or companion
                 req = Request(self.host + '/api/chat', json.dumps(payload).encode(), {'Content-Type': 'application/json'})
                 try:
                     try:
@@ -249,7 +300,12 @@ class OllamaRuntime:
                 except OllamaModelError as exc:
                     # Retry only a known GPU load failure before any output. Never
                     # duplicate partial text or silently change an experiment backend.
-                    if companion and not self.cpu_only and not self.cpu_recovery and attempt == 0 and not emitted and not cancel.is_set() and gpu_load_failure(str(exc)):
+                    if companion and not self.cpu_only and not self.cpu_recovery and not emitted and not cancel.is_set() and gpu_load_failure(str(exc)):
+                        if 'num_gpu' in decoding:
+                            # The chosen layer count did not fit this time. Let Ollama choose before giving up on the GPU.
+                            self.gpu_layers = None
+                            del decoding['num_gpu']
+                            continue
                         with self.lock:
                             self.cpu_recovery = True
                             self.message = 'GPU loading failed; companion chat is using CPU recovery with the same model.'

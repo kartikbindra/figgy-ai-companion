@@ -72,7 +72,7 @@ class FiggyCLITests(unittest.TestCase):
             self.assertEqual(app.settings().persona, 'dark_comedian')
             self.assertEqual(app.turn('I slept through seven alarms.'), 0)
             self.assertIsNone(app.provider.messages)
-            self.assertIn('no sympathy', app.comedian.messages[0].content)
+            self.assertIn('sarcastic roast comedian', app.comedian.messages[0].content)
             self.assertNotIn('Tools:', app.comedian.messages[0].content)
             app.comedian.messages = None
             self.assertEqual(app.turn("I don't want to live anymore"), 0)

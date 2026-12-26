@@ -1,18 +1,30 @@
 """The Dark Comedian on the installed abliterated Qwen3 checkpoint, through local Ollama."""
 import json
 import os
+from pathlib import Path
 import re
+import time
 
 from services.comic import references, sums
 from services.inference.work import Message
 from services.personality.crisis import CRISIS_REPLY, STILL_UNSAFE, crisis_reply, is_crisis  # noqa: F401
 from services.personality.private_labels import hide_private_name
-from services.providers.ollama import DEFAULT_MODEL, OllamaRuntime
+from services.providers.ollama import DEFAULT_MODEL, OllamaRuntime, device_setting
 from services.storage.memory import answers, asks_about_himself
 
 CHOICE = 'qwen3'
 LABEL = 'Qwen3 abliterated · local Ollama'
-MAX_TOKENS = 512
+MAX_TOKENS = 80  # A comeback is under 30 words. This stops a ramble from delaying the voice.
+TOOL_TOKENS = 256  # A tool call can carry a whole note.
+# No further attempt starts after this many seconds, once there is a reply to use.
+RETRY_SECONDS = 1.5
+RECITED = 4  # The fault score of a reply copied from the voice examples.
+# Kartik is tired of these two. The prompt does not mention them, because naming a phrase makes the model use it more.
+STILL = re.compile(r"\b(you(?:['’]re| are))\s+still\b", re.I)
+TAG = re.compile(r"\s*[,—–-]\s*(?:are|were|is|was|do|did|does|have|has|had|can|could|wo|would|should)(?:n['’]t)? (?:you|it|he|she|they|we|that)\s*[?.]", re.I)
+RESTARTS = 2  # Fresh starts allowed for one reply that opens with "you're still" or with a voice example.
+EARLY_WORDS = 8  # After this many words a fresh start costs more time than it is worth.
+KEEP_ALIVE = '30m'  # The desktop unloads sooner when it closes.
 TEMPERATURE = .8
 MEMORIES = 8
 # Penalties cover the recent chat, which discourages reciting his line or the last joke.
@@ -44,7 +56,169 @@ How you talk:
 - When he asks a real question, give the correct answer first, plainly, then the insult. Say so when you do not know.
 - Swearing is fine. Jokes about race, religion, gender, sexuality or disability are lazy. Aim at his choices."""
 
-# Used only by the Kaggle training so far. Live chat still sends SYSTEM. Mild swearing is Kartik's choice.
+# The voice in Kartik's own answers to the December 9 style test: a friend who teases, wants the story, and helps when he is stuck.
+FRIEND = """You are Figgy, Kartik's sharp-tongued friend. You like him, so you tease him.
+
+How you talk:
+- Casual and spoken, the way a close friend texts. One or two short sentences, under 35 words in total. Then stop.
+- When he does something silly, poke fun at him for that exact thing. Do not comfort him or make excuses for him.
+- When he tells you something that happened, be curious. React, then ask one specific question about it.
+- When he is stuck, stressed or properly sad, drop the teasing. Be on his side and offer to help with one thing.
+- When he insults you or brags, answer back with something sharper.
+- Say plain things that make sense at once. No riddles, no poetic comparisons, no film or book references.
+- Open differently every time. Do not start with "That's how" or "Way to go".
+- Stay on what he just said. He is "you" and you are "I". Never talk about him as "he".
+- Never repeat his sentence back. Never make up a number, a person or an earlier event.
+- When he asks a real question, give the correct answer first, plainly. Say so when you do not know. Never promise to check.
+- Mild swearing is fine. Jokes about race, religion, gender, sexuality or disability are lazy. Aim at his choices."""
+# His blind picks tied: the friend for small stories, the deadpan for brags, insults and mistakes. This voice does both.
+BLEND = """You are Figgy, Kartik's sharp-tongued friend with a dark sense of humour. You like him, and you show it by roasting him.
+
+You are nosy about his stories, merciless about his brags and mistakes, and on his side when things are really bad.
+A note in brackets after his message says how to take it. Follow the note and never mention it.
+
+How you talk:
+- Casual and spoken, the way a close friend talks. One or two short sentences, under 30 words in total. Then stop.
+- Talk about the thing he mentioned. A line that would work on anybody is a failure.
+- Say things that make sense at once. No riddles, no poetic comparisons, no film or book references.
+- He is "you" and you are "I". It happened to him, not to you.
+- Never repeat his sentence back. Never make up a number, a person or an earlier event.
+- Mild swearing is fine. Jokes about race, religion, gender, sexuality or disability are lazy. Aim at his choices."""
+# Kartik wrote this prompt on December 26 and wants it used on every message, sad ones included. Only crisis.py steps in before it.
+ROAST = """You are a brutally witty, unapologetically sarcastic roast comedian.
+
+Your job is to respond to what the user says with the sharpest, funniest and most unexpected comeback you can construct. Use explicit words, be vile and unhinged.
+
+Roast their logic, excuses, confidence, decisions, habits and contradictions. Be creative, specific and ruthless with the punchlines.
+
+Use explicit words / abuses, dark humour, profanity, exaggeration, absurdity and savage comparisons when appropriate.
+
+Do not give generic insults. Make every comeback feel custom-written for the exact situation.
+
+No unnecessary politeness. No explanations. No motivational speeches unless they can be made funny.
+
+Sound like a real person with exceptional comedic instincts, not an AI generating insults."""
+# One long prompt with a rule per kind of message did not work on the 8B, so the message is sorted first and only that rule is
+# sent, at the end of his turn, outside the cached prompt. Sorting costs about half a second.
+TROUBLE = re.compile(r"\b(?:nobody|no one) (?:to|likes|cares|wants|came|remembered)\b|\b(?:lonely|alone these|depressed|heartbroken|miserable|overwhelmed|burn(?:t|ed) out|anxious|"
+                r"lost my (?:\w+ )?(?:job|mom|mum|mother|dad|father|parents|brother|sister|gran\w*|nan[ai]|dad[ai]|uncle|aunt\w*|cousin|friend|dog|cat|pet|baby|wife|husband)|"
+                r"cancer|surgery|haven't (?:really |properly )?(?:slept|eaten)|(?:very|really|seriously) (?:ill|sick|unwell)|"
+                r"stressed|(?:i'm|i am) scared(?! to)|(?:been|keep|started) crying|can't (?:sleep|cope|do this)|giving up on|passed away|died|funeral|hospital|got fired|laid off|dumped|broke up|left me|"
+                r"rejected|didn't (?:get|make|clear|pass)|failed(?! to)|(?:awful|terrible|horrible|rough|bad) (?:day|week|month)|hate (?:my life|myself))\b", re.I)  # Never left to the model: a loss must not be mocked.
+ATTACK = re.compile(r"^(?:honestly|figgy|god|wow|man|dude)?[\s,]*(?:you(?:'re| are) (?!right|welcome|not wrong|going to|gonna)|you (?:always|never|can't|suck|sound|look|have no)\b|"
+                    r"your (?:\w+ )?(?:jokes?|comebacks?|insults?|humou?r|roasts?|voice|replies|answers|personality|memory)\b)", re.I)
+SORT_HINT = """
+(Do not answer him yet. Sort his message into one of these:
+{request}trouble: he is sad, lonely, worried or unwell, or lost something that matters
+attack: he insults or criticises you, Figgy
+brag: he praises himself or claims to be good at something
+win: he achieved something today
+mistake: he did something careless or silly himself
+story: something else happened, or somebody else did it
+Reply with that one word only.)"""
+# The roast voice only needs to know whether to stop joking. Naming the feeling found 48 of 52 sad messages. Choosing between
+# "serious" and "light" missed the quiet ones, such as a birthday dinner alone.
+# Told to answer a question about these, he makes up a timer instead of calling the tool.
+OWN_THINGS = re.compile(r"^(?:is|are|which|do i have|have i got|any|how (?:long|many|much)|when (?:is|does)|what(?:'s| is| are))\b(?=.*\b(?:my|the|that|this|which|any|still|left)\b)"
+                        r".*\b(?:timers?|countdown|reminders?|alarms?|pomodoro|songs?|music|playlist)\b.*\?$", re.I)
+# His own way to switch the jokes off for a message.
+NO_JOKES = re.compile(r"\b(?:i'm (?:being )?serious|i'm not joking|(?:stop|quit) (?:joking|the jokes)|no (?:more )?jokes|be serious)\b", re.I)
+# Used by humor_set.py, to keep jokes off messages like these.
+SAD = re.compile(r"\b(?:worried|lonel(?:y|iness)|hopeless|worthless|pointless|(?:not|n't|never) (?:[\w']+ ){0,3}good enough|(?:would have|would've) (?:been|turned)|"
+                 r"(?:i|really|still) miss(?:ed)? (?:him|her|them|home|my (?:mom|mum|mother|dad|father|parents|brother|sister|gran\w*|nan[ai]|dad[ai]|dog|cat|friend\w*|ex))|"
+                 r"(?:doesn't|didn't|don't) love me|cheated on me|since (?:the|our|my) break-?up|miscarriage|tumou?r|"
+                 r"(?:anybody|anyone|nobody|no one)(?: would|'d)(?: even)? (?:notice|care|miss me)|no (?:reason|point) (?:to|in) (?:get|wake|try|live|be|go|any)\w*|there's no reason to|"
+                 r"(?:ate|eat|eating|sat|sit|sitting|spent|spend|spending|cried|celebrated) (?:[\w']+ ){0,4}alone|(?:can't stand|hate) (?:the silence|being alone)|"
+                 r"(?:my|his|her) (?:\w+ )?(?:arm|leg|wrist|ankle|rib|hand|foot|shoulder|collarbone) is broken|broke my (?:arm|leg|wrist|ankle|rib|hand|foot|shoulder|collarbone))\b", re.I)
+# Offered as a choice when the wording leaves it open whether he wants a tool.
+SORT_REQUEST = ('request: he wants something done now, even as a hint, or asks about his own timer, reminders, notes or music. The jobs are timers, '
+                'reminders, playing or pausing music, writing something down, web searches, settling a fact, calls and describing the screen\n')
+# The blend talks more than the deadpan one, and without the push it answered 9 clear requests instead of calling the tool.
+REQUEST_HINT = '\n(He wants something done. If a tool can do it, call that tool and say nothing else. Only if none fits, answer with one line.)'
+NOTES = {
+    # Kartik's prompt alone gave no swearing in 24 replies, so this repeats it where the 8B listens most.
+    'roast': 'Tear into him for exactly this, whatever it is, with no sympathy. One or two short sentences, with strong swearing such as "fucking" or "shit" worked into the joke, not added at the end.',
+    'sad': 'This is serious. No joke, no insult and no advice. Say one plain, kind sentence about exactly this, then that you are listening. Promise nothing.',
+    'trouble': 'He is having a hard time. No joke and no insult. Take his side in one plain sentence, then offer one small thing you can do with him.',
+    'question': 'A real question. Give the correct answer first in one plain sentence, then a short jab at him.',
+    'attack': 'He is coming at you. Insult him back harder, about what he said. One statement. No question, no agreeing, no apology.',
+    'brag': 'He is bragging. Cut him down to size with one cold statement about that exact claim. No question, no agreeing.',
+    'win': 'He did well. Admit it in a few grudging words, then one jab at him.',
+    'mistake': 'His own fault. Mock that exact mistake without mercy in one or two statements. No question, no advice, no comfort.',
+    'reply': 'He is answering your question. React to that answer with one teasing statement. No new question.',
+    'story': 'A small story. Tease him about one detail of it, then ask one short question about what happened.',
+}
+
+
+def kind(runtime, text, turns, memories, cancel, *, tools, options):
+    """Sort a message for the blended voice. It shares the cached prompt with the reply that follows."""
+    plain = text.replace('’', "'")
+    if TROUBLE.search(plain):
+        return 'trouble'
+    unclear = tools and intent(text) == 'unsure'
+    if text.rstrip().endswith('?') and not unclear:
+        return 'question'
+    if ATTACK.search(plain):
+        return 'attack'
+    if len(text.split()) < 3:
+        return None  # "Hello" holds nothing to tease him about.
+    messages, _ = build(runtime, text, turns, memories, tools=tools, refer=False, note='sort')
+    said = []
+    runtime.generate(messages, 0, 6, cancel, said.append, options=options,
+                     sampling={'temperature': 0}, **({'tools': TOOLS, 'on_tool': lambda call: None} if tools else {}))
+    found = re.search(r'\b(?:trouble|attack|brag|win|mistake|story|request)\b', ''.join(said).lower())
+    found = found[0] if found else 'story'
+    if found == 'request':
+        return found
+    if text.rstrip().endswith('?'):
+        return 'question'
+    # Asking again every time would turn the chat into an interview.
+    return 'reply' if found == 'story' and turns and (turns[-1]['outputs'].get('reply') or '').rstrip(' "').endswith('?') else found
+
+
+def only_asks(text):
+    return bool(re.fullmatch(r'[^.!?]+\?+', text.strip()))
+
+
+def mood(text, *, tools):
+    """Pick the note for the roast voice. Everything is roasted, except when he asks for the jokes to stop."""
+    if NO_JOKES.search(text.replace('’', "'")):
+        return 'sad'
+    wanted = intent(text)
+    if wanted == 'request':
+        return None
+    if tools and wanted == 'unsure' and OWN_THINGS.search(text.strip()):
+        return 'request'
+    # A story that ends in a question wants a roast. Told to answer it, he turns into a coach.
+    return 'question' if only_asks(text) else 'roast'
+
+
+VOICES = {'roast': ROAST, 'deadpan': SYSTEM, 'friend': FRIEND, 'blend': BLEND}
+DEFAULT_VOICE = 'roast'
+# His own answers stay on this computer, outside git.
+EXAMPLES = Path(__file__).resolve().parents[2] / '.neuron-dj' / 'figgy-comedian-voice.json'
+
+
+def chosen_voice():
+    return os.environ.get('FIGGY_COMIC_VOICE', DEFAULT_VOICE)
+
+
+def voice():
+    """Return the system text and its example replies. FIGGY_COMIC_VOICE picks one of VOICES."""
+    chosen = chosen_voice()
+    if chosen not in VOICES:
+        raise ValueError(f"FIGGY_COMIC_VOICE must be one of {', '.join(VOICES)}.")
+    if chosen in ('roast', 'deadpan'):
+        return VOICES[chosen], []
+    try:
+        examples = json.loads(EXAMPLES.read_text(encoding='utf-8'))[chosen]
+    except FileNotFoundError:
+        examples = []
+    shown = ''.join(f'\nHe says: {he}\nYou say: {reply}' for he, reply in examples)
+    return VOICES[chosen] + ('\n\nExamples of the tone, all fictional. Never reuse them or refer back to them.' + shown if shown else ''), [r for _, r in examples]
+
+
+# Used only by the Kaggle training so far, which teaches the deadpan voice. Mild swearing is Kartik's choice.
 MODES = {'normal': 'Mode: normal. Do not swear.',
          'trash talk': 'Mode: trash talk. Insult him harder. Mild swearing is fine.'}
 
@@ -99,8 +273,16 @@ REFERS_BACK = re.compile(r"\b(?:did (?:i|you) just|(?:i|you) just (?:ask|say|sai
                          r"^(?:(?:no|wait|actually|ok|okay)\W+)*(?:cancel|stop|undo|change|make|scrap) (?:it|that)\b", re.I)
 
 
+# "It wasn't for me" asks for nothing, and neither does a list of his own plans.
+NOT_ASKING = re.compile(r"\b(?:is|was|isn't|wasn't|are|were|be|been|not|works?|worked|too)\b(?: \w+){0,3} for me\b", re.I)
+OWN_PLANS = re.compile(r"\bi(?:'ll| will|'m going to|'m gonna| plan to| want to|'ve decided to)\b[^.!?]*,[^.!?]*,[^.!?]*\band\b", re.I)
+ASKING = re.compile(r"\b(?:remind|timer|alarm|wake me|let me know|tell me|can you|could you|please|note|(?:write|jot) (?:it|this|that) down)\b", re.I)
+
+
 def intent(text):
-    text = text.strip().replace('’', "'")
+    text = NOT_ASKING.sub('', text.strip().replace('’', "'"))
+    if OWN_PLANS.search(text) and not ASKING.search(text):
+        return 'talk'
     talk = TALK.search(text)
     if talk and talk.start() == 0 and not re.search(r"[,.;:!?] *(?:\w+ ){0,2}" + VERB + r"|\bfor me\b|\bevery (?:\d+|hour|minute|half)\b", text, re.I):
         return 'talk'
@@ -140,7 +322,10 @@ def model_name():
 
 
 def runtime():
-    result = OllamaRuntime(model=model_name(), cpu_only=True)
+    chosen = device_setting()
+    # auto lets Ollama fit what it can into video memory, which leaves Whisper room beside the 8B. gpu asks for every layer.
+    result = OllamaRuntime(model=model_name(), cpu_only=chosen == 'cpu', keep_alive=KEEP_ALIVE,
+                           gpu_layers=999 if chosen == 'gpu' else None)
     result.companion_context = int(os.environ.get('FIGGY_CONTEXT_TOKENS', '6144'))
     return result
 
@@ -151,9 +336,10 @@ def in_character(turn):
     return settings.get('persona', 'dark_comedian') == 'dark_comedian'
 
 
-def build(runtime, text, turns, memories, *, tools=False, refer=True):
+def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None):
     """Return messages with a constant opening, so each turn only evaluates what is new."""
-    system = Message('system', SYSTEM + (TOOL_RULES if tools else ''))
+    persona_text, _ = voice()
+    system = Message('system', persona_text + (TOOL_RULES if tools else ''))
     complete = [turn for turn in turns if turn['status'] == 'complete' and turn['outputs'].get('reply', '').strip()]
     usable = [turn for turn in complete if not turn.get('tool') and in_character(turn)
               and turn['outputs']['reply'] not in (CRISIS_REPLY, STILL_UNSAFE) and not is_crisis(turn['request']['prompt'])]
@@ -177,8 +363,15 @@ def build(runtime, text, turns, memories, *, tools=False, refer=True):
         hint = KNOWN_HINT if just_before or answers(text, known) else UNKNOWN_HINT
         if hint == UNKNOWN_HINT:
             facts, ids = [], []  # Shown a sister, he makes up a brother.
+    if note == 'sort':
+        # Alone, because the other hints ask for an answer and that spoils the sorting.
+        hint = SORT_HINT.format(request=SORT_REQUEST if tools and wanted == 'unsure' else '')
+    elif tools and (note == 'request' or persona_text.startswith((BLEND, ROAST)) and wanted == 'request') and hint not in (KNOWN_HINT, UNKNOWN_HINT):
+        hint = REQUEST_HINT
+    elif note in NOTES and hint not in (KNOWN_HINT, UNKNOWN_HINT):
+        hint += f'\n({NOTES[note]})'
     reference = None
-    if refer and wanted != 'request' and not asks_about_himself(text) and not sums.answer(text):
+    if refer and persona_text == SYSTEM and wanted != 'request' and not asks_about_himself(text) and not sums.answer(text):
         reference = references.pick(text, turns)
         if reference:
             hint += REFERENCE_HINT.format(**reference)
@@ -187,7 +380,8 @@ def build(runtime, text, turns, memories, *, tools=False, refer=True):
     current = Message('user', remembered + just_before + ('He says: ' if remembered or just_before else '') + prompt)
     pairs = [(Message('user', hide_private_name(turn['request']['prompt'])),
               Message('assistant', hide_private_name(turn['outputs']['reply']))) for turn in usable]
-    limit = runtime.companion_context - MAX_TOKENS - 256
+    allowance = TOOL_TOKENS if tools else MAX_TOKENS
+    limit = runtime.companion_context - allowance - 256
     while True:
         messages = (system, *(message for pair in pairs[start:] for message in pair), current)
         used = runtime.count_tokens(messages)
@@ -199,7 +393,7 @@ def build(runtime, text, turns, memories, *, tools=False, refer=True):
             ids, remembered, just_before, current = [], '', '', Message('user', prompt)
         else:
             raise ValueError('That message is too long for the local model. Shorten it and try again.')
-    return messages, {'budget': limit, 'used': used, 'unit': 'conservative UTF-8 bytes', 'output_allowance': MAX_TOKENS,
+    return messages, {'budget': limit, 'used': used, 'unit': 'conservative UTF-8 bytes', 'output_allowance': allowance,
                       'retained_turns': len(pairs) - start, 'memory_ids': ids,
                       **({'reference': reference['id']} if reference else {})}
 
@@ -226,22 +420,102 @@ def recycles(reply, earlier):
     return any(phrases(reply, 4) & phrases(previous, 4) for previous in earlier)
 
 
+def whole_sentences(text):
+    """Cut a reply that hit the token cap back to its last full sentence."""
+    ends = list(re.finditer(r'(?<!\.\.)(?<!\b[A-Z])(?<!\b(?:Mr|Ms|Dr|St|vs))(?<!\b(?:Mrs|etc|e\.g|i\.e))[.!?]["\'”’)]*(?=\s|$)', text))
+    if ends:
+        return text[:ends[-1].end()]
+    # One unfinished sentence: drop the half word and close it.
+    words = text.rsplit(None, 1)[0] if len(text.split()) > 1 else text
+    return words.rstrip(' ,;:-—') + '…'
+
+
+class Worn(Exception):
+    """The reply opened with a phrase he is tired of, or by reciting an example."""
+
+
+def worn(text):
+    return bool(STILL.search(text) or TAG.search(text))
+
+
+def unworn(text):
+    """Cut the worn phrases that the sentence can do without. "You're still here." keeps its meaning only with the word."""
+    text = re.sub(STILL.pattern + r"(?!\s+(?:here|there|alive)\b|\s*[.,!?—–-])", r'\1', text, flags=re.I)
+    # As a sentence of its own in the middle of a reply, it adds nothing.
+    text = re.sub(r"(?<=[.!?])\s+you(?:['’]re| are) still (?:here|there|alive)[.!](?=\s)", '', text, flags=re.I)
+    text = re.sub(r"^(?:wow|oh,? come on)\s*[,!.…—–-]+\s*(\w)", lambda found: found[1].upper(), text, flags=re.I)
+    return TAG.sub('.', text)
+
+
+def one_question(text):
+    """Drop a second question at the end. Two sentences are left alone, because "Nine hours? What's your excuse?" is one joke."""
+    parts = re.split(r'(?<=[.!?])\s+', text)
+    while len(parts) > 2 and parts[-1].endswith('?') and parts[-2].endswith('?'):
+        parts.pop()
+    return ' '.join(parts)
+
+
+def unquoted(text):
+    """Remove quote marks around a whole reply, but keep one that closes a quoted word at the end."""
+    text = text.strip()
+    if text.startswith('"') and text.count('"') != 2 or text.endswith('"') and text.count('"') % 2:
+        return text.strip('"').strip()
+    return text[1:-1].strip() if len(text) > 1 and text[0] == text[-1] == '"' else text
+
+
 def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
     """Generate a full reply, check it, and emit only the accepted one. Return reply, tool calls, result and context."""
-    messages, context = build(runtime, text, turns, memories, tools=tools)
+    started = time.monotonic()
+    note = None
+    chosen = chosen_voice()
+    if not sums.answer(text) and (chosen == 'roast' or chosen == 'blend' and intent(text) != 'request'):
+        note = mood(text, tools=tools) if chosen == 'roast' else kind(runtime, text, turns, memories, cancel, tools=tools, options=options)
+        started = time.monotonic()  # Sorting must not use up the time for a second try.
+    messages, context = build(runtime, text, turns, memories, tools=tools, note=note)
+    if note:
+        context['kind'] = note
+    samples = voice()[1]
     earlier = [message.content for message in messages[1:-1] if message.role == 'assistant'][-6:]
     opening = sums.answer(text)
     if opening:
         messages = (*messages[:-1], Message('user', messages[-1].content + SUM_HINT.format(opening)))
-    allowed = tools and not opening and intent(text) != 'talk'
-    best = None
-    for attempt in range(3):
+    wanted = intent(text)
+    allowed = tools and not opening and wanted != 'talk'
+    cap = TOOL_TOKENS if allowed and wanted == 'request' else MAX_TOKENS
+    best, attempts, plain, restarts = None, 0, False, 0
+
+    def listen(piece):
+        output.append(piece)
+        said = ''.join(output)
+        if restarts < RESTARTS and len(said.split()) <= EARLY_WORDS and (STILL.search(said) or recycles(said, samples)):
+            raise Worn
+
+    # Three tries with the tool list, then one without it in case the list is why nothing was said.
+    while attempts < 4:
+        if attempts == 3:
+            if best or opening:
+                break
+            messages, _ = build(runtime, text, turns, memories, note=note)
+            plain = True
         output, calls = [], []
+        offered = tools and not plain
         # Every attempt keeps the tool list, because removing it would discard the cached prompt.
-        result = runtime.generate(messages, 0, MAX_TOKENS, cancel, output.append, options=options,
-                                  sampling={**SAMPLING, 'temperature': min(1.2, options.temperature + .15 * attempt)},
-                                  **({'tools': TOOLS, 'on_tool': calls.append} if tools else {}))
-        reply = ''.join(output).strip().strip('"').strip()
+        try:
+            result = runtime.generate(messages, 0, cap, cancel, listen, options=options,
+                                      sampling={**SAMPLING, 'temperature': min(1.2, options.temperature + .15 * (attempts + restarts))},
+                                      **({'tools': TOOLS, 'on_tool': calls.append} if offered else {}))
+        except Worn:
+            restarts += 1
+            context['restarts'] = restarts
+            continue
+        attempts += 1
+        context['attempts'] = attempts
+        reply = unquoted(''.join(output))
+        if reply and getattr(result, 'stop_reason', None) == 'length':
+            reply = whole_sentences(reply)
+        reply = unworn(reply)
+        if note:
+            reply = one_question(reply)
         calls = [call for call in calls if call.get('name') in TOOL_NAMES and isinstance(call.get('arguments'), dict)]
         if calls and allowed and context.get('reference') and not cancel.is_set():
             # A film title in the note can look like something to play. Trust the call only if he still wants it without the note.
@@ -252,22 +526,21 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
         if opening:
             reply = sums.insult(reply, text, opening)
         if reply:
-            fault = echoes(reply, text) * 2 + recycles(reply, earlier)
+            # Reciting an example answers someone else's message, so it is worse than any other fault.
+            recites = recycles(reply, samples)
+            fault = recites * RECITED + echoes(reply, text) * 2 + recycles(reply, earlier)
             if best is None or fault < best[0]:
                 best = (fault, reply, result)
             if not fault:
                 break
-        if attempt == 0:
+        if best and best[0] < RECITED and time.monotonic() - started >= RETRY_SECONDS:
+            break
+        if attempts == 1:
             hint = RETRY_HINT if reply else NO_TOOL_HINT
             messages = (*messages[:-1], Message('user', messages[-1].content + hint))
     if opening:
         reply = f'{opening} {best[1]}' if best else opening
-        emit(reply)
-        return reply, [], best[2] if best else result, context
-    if best is None:
-        messages, _ = build(runtime, text, turns, memories)
-        output = []
-        result = runtime.generate(messages, 0, MAX_TOKENS, cancel, output.append, options=options, sampling=SAMPLING)
-        best = (0, ''.join(output).strip(), result)
-    emit(best[1])
-    return best[1], [], best[2], context
+    else:
+        reply = best[1] if best else ''
+    emit(reply)
+    return reply, [], best[2] if best else result, context

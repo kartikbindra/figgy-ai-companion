@@ -159,6 +159,17 @@ class Store:
         with self.connect() as db:
             return self._finish(db, snapshot)
 
+    def add_metrics(self, identifier, values):
+        """Merge later measurements into a finished turn. Return its metrics, or None if there is no such turn."""
+        with self.connect() as db:
+            row = db.execute("SELECT snapshot FROM turns WHERE id=? AND status!='pending'", (identifier,)).fetchone()
+            if not row:
+                return None
+            snapshot = json.loads(row['snapshot'])
+            snapshot['metrics'] = {**(snapshot.get('metrics') or {}), **values}
+            db.execute('UPDATE turns SET snapshot=? WHERE id=?', (json.dumps(snapshot), identifier))
+            return snapshot['metrics']
+
     def record_chat(self, snapshot):
         """Record a finished chat and any learned memories in one transaction."""
         with self.connect() as db:

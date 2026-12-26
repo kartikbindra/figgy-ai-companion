@@ -15,7 +15,7 @@ import torch.distributed as dist
 from torch.nn.functional import cross_entropy, logsigmoid
 
 from . import qwen
-from .drafts import lines, prompt
+from .drafts import lines, prompt, worst
 from .tool_rows import rows as tool_requests
 from .tune import OPENERS, Tuner, chat, pack, tool_example
 
@@ -63,7 +63,18 @@ def measure(tuner, pairs):
     return out
 
 
-def fit(tuner, pairs, before, rate, epochs, after_epoch):
+def own_drafts(tuner, pairs, rounds=3):
+    """Swap in this model's own replies as the bad ones. It learns little from avoiding what it would never say."""
+    rows = list({p['id']: p for p in pairs if not p.get('rated')}.values())
+    replies = [[] for _ in rows]
+    for _ in range(rounds):
+        for found, reply in zip(replies, tuner.write([prompt(r) for r in rows])):
+            found.append(reply)
+    tuner.dump('drafts.json', [dict(r, replies=found) for r, found in zip(rows, replies)])
+    return [p for p in pairs if p.get('rated')] + [dict(r, bad=bad) for r, found in zip(rows, replies) for bad in worst(r['he'], r['good'], found)]
+
+
+def fit(tuner, pairs, anchors, before, rate, epochs, after_epoch):
     plans = [batches(pairs, 4500, epoch) for epoch in range(epochs)]
     plans = [plan[:len(plan) // tuner.world * tuner.world] for plan in plans]
     total, step, began = sum(map(len, plans)) // tuner.world, 0, time.monotonic()
@@ -80,7 +91,8 @@ def fit(tuner, pairs, before, rate, epochs, after_epoch):
             found = likelihood(tuner, [pairs[i][0] for i in batch] + [pairs[i][1] for i in batch]).view(2, -1)
             old = before[torch.tensor(batch, device=tuner.device)].T
             tokens = torch.tensor([len(pairs[i][0][0]) - pairs[i][0][1] for i in batch], device=tuner.device)
-            value = (preference_loss(found[0], found[1], old[0], old[1]) - ANCHOR * found[0] / tokens).sum()
+            anchor = torch.tensor([anchors[i] for i in batch], device=tuner.device)
+            value = (preference_loss(found[0], found[1], old[0], old[1]) - anchor * found[0] / tokens).sum()
             wider = ((found[0] - found[1]) > (old[0] - old[1])).sum()
             stats = torch.tensor([value.item(), wider.item(), len(batch)], device=tuner.device, dtype=torch.float64)
             dist.all_reduce(stats)
@@ -104,16 +116,29 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--rate', type=float, default=1e-4)
     parser.add_argument('--epochs', type=int, default=3)
+    parser.add_argument('--own', action='store_true', help='Write fresh bad replies with this model first')
+    parser.add_argument('--trial', action='store_true', help='A few pairs and one pass, to check speed and memory')
     args = parser.parse_args()
     dist.init_process_group('nccl')
     tuner = Tuner(args)
-    train, held = split(json.loads(args.pairs.read_text(encoding='utf-8')))
+    pairs = json.loads(args.pairs.read_text(encoding='utf-8'))
+    if args.trial:
+        pairs, args.epochs = random.Random(1).sample(pairs, min(60, len(pairs))), 1
+    if args.own:
+        tuner.model.eval()
+        torch.manual_seed(21 + tuner.rank)
+        with tuner.model.disable_adapter():
+            pairs = own_drafts(tuner, pairs)
+    train, held = split(pairs)
     encode = lambda rows: list(zip(tuner.encode([(prompt(r), r['good']) for r in rows]), tuner.encode([(prompt(r), r['bad']) for r in rows])))
     ready, apart = encode(train), encode(held)
+    # Of two rated replies, the better one may still be weak: learn the direction, not the reply.
+    anchors = [0. if p.get('rated') else ANCHOR for p in train]
     # Requests must keep reaching their tool, so a joke is the wrong answer to them.
     pick = random.Random(5)
     calls = [tool_example(*row) for row in pick.sample(tool_requests(), 48)]
     ready += list(zip(tuner.encode(calls), tuner.encode([(p, pick.choice(train)['good']) for p, _ in calls])))
+    anchors += [ANCHOR] * len(calls)
     tuner.say(f'{len(ready)} pairs to learn, {len(apart)} held out, {sum(len(a[0]) + len(b[0]) for a, b in ready):,} tokens an epoch')
     checks = json.loads(args.checks.read_text(encoding='utf-8'))
     requests = [chat(qwen.persona('normal') + qwen.TOOL_RULES, [], text, True) for text in checks]
@@ -144,7 +169,7 @@ def main():
         tuner.say(f'epoch {epoch} answered the test lines')
 
     after_epoch(0)
-    fit(tuner, ready, before, args.rate, args.epochs, after_epoch)
+    fit(tuner, ready, anchors, before, args.rate, args.epochs, after_epoch)
     dist.destroy_process_group()
 
 

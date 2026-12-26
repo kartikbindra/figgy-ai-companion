@@ -1,5 +1,5 @@
 const frameDuration = .04;
-const speechEnd = Math.ceil(.96 / frameDuration);
+const speechEnd = Math.ceil(.55 / frameDuration);
 const preRoll = Math.ceil(.28 / frameDuration);
 const maxRecording = Math.floor(22 / frameDuration);
 const minVoiced = Math.ceil(.24 / frameDuration);

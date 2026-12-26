@@ -1,6 +1,8 @@
 import { COLORS, allowSpoken, commandFromTool, grammarCommands, hasWakeWord, parseCommand, parseReminderFollowUp, parseTimerFollowUp } from './commands.js';
 import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
+import { splitSentences } from './sentences.js';
 import { createReminders, createTimer, formatTime } from './timer.js';
+import { closeTurn, dropVoice, markTurn, replied, startTurn, startVoice, transcribed } from './timing.js';
 import { createTools, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
 
@@ -223,11 +225,20 @@ async function speak(text,handheld=false,replyId=newActivity()) {
       return;
     }
     await unlockAudio();
-    const chunks=text.trim().match(/.{1,3400}(?:\s|$)|.{1,3400}/gs)||[];
-    for(const chunk of chunks) {
-      const response=await request('/api/speech',{text:chunk,persona:PERSONA,rate:prefs.rate},controller.signal);
-      const buffer=await audio.decodeAudioData(await response.arrayBuffer());
+    const sentences=splitSentences(text);
+    const synthesise=async sentence=>{
+      const response=await request('/api/speech',{text:sentence,persona:PERSONA,rate:prefs.rate},controller.signal);
+      return audio.decodeAudioData(await response.arrayBuffer());
+    };
+    let coming=synthesise(sentences[0]);
+    for(let i=0;i<sentences.length;i++) {
+      const buffer=await coming;
       if(controller.signal.aborted) break;
+      // Ask for the next sentence now, so it is ready when this one ends.
+      if(i+1<sentences.length) {
+        coming=synthesise(sentences[i+1]);
+        coming.catch(()=>{}); // Reported when its turn to play comes.
+      }
       await new Promise(resolve=>{
         const next=audio.createBufferSource();
         next.buffer=buffer;
@@ -241,6 +252,7 @@ async function speak(text,handheld=false,replyId=newActivity()) {
         playPhase='audio';
         render();
         next.start();
+        if(i===0) markTurn('firstAudio');
       });
     }
   } catch(error) {
@@ -295,6 +307,8 @@ async function chat(text,handheld=false,tools=false) {
   setCaption(text,'prompt');
   notice='';
   render();
+  // Timing is only a record, so a failure to save it stays quiet.
+  const turn=startTurn((id,timings)=>void request('/api/chat/'+id+'/timings',timings).catch(()=>{}));
   let requested;
   try {
     await settingQueue;
@@ -320,10 +334,13 @@ async function chat(text,handheld=false,tools=false) {
     if(active.error) fault(active.error);
     if(active.status==='complete'&&!stopRequested) requested=active.tool;
     const reply=active.status==='complete'&&!stopRequested&&!requested?lastReply:undefined;
+    replied(turn,active.id);
     active=undefined;
     busy=false;
-    if(reply) void speak(reply,handheld,replyId);
-    else {activity=undefined;render();}
+    if(reply) {
+      void speak(reply,handheld,replyId).then(()=>closeTurn(turn,
+        {delivered:handheld&&prefs.speaker&&!notice&&observedStop!==replyId}));
+    } else {closeTurn(turn);activity=undefined;render();}
   } catch(error) {
     active=undefined;
     busy=false;
@@ -338,11 +355,15 @@ async function chat(text,handheld=false,tools=false) {
 async function receiveHandheld(recording) {
   handheldTranscribing=true;
   render();
+  const voice=startVoice({handheld:true});
   try {
     const response=await request('/api/microphone',{audio:recording,commands:grammarCommands()});
     const {text}=await response.json();
-    if(text?.trim()) void handleInput(text.trim(),{spoken:true,handheld:true,pushToTalk:true}).catch(fault);
-    else fault('Figgy couldn’t hear clear speech from the handheld.');
+    if(text?.trim()) {
+      transcribed(voice);
+      void handleInput(text.trim(),{spoken:true,handheld:true,pushToTalk:true}).catch(fault);
+      dropVoice();
+    } else fault('Figgy couldn’t hear clear speech from the handheld.');
   } catch(error) {
     fault(error);
   } finally {
@@ -715,6 +736,7 @@ async function transcribe(session,recording,duringPlayback) {
   session.transcribing=true;
   render();
   let accepted=false;
+  const voice=startVoice();
   try {
     const pcm=await encodeMicrophoneAudio(recording,audio.sampleRate);
     if(mic!==session) return;
@@ -726,8 +748,12 @@ async function transcribe(session,recording,duringPlayback) {
       if(session.single) stopCapture(session);
       const input=text.trim();
       const options={spoken:true,duringPlayback,pushToTalk:session.single};
-      if(parseCommand(input,{recognized:true})?.patch?.micMode) await handleInput(input,options);
-      else void handleInput(input,options).catch(fault);
+      transcribed(voice);
+      // handleInput calls chat() before it first waits, so the timing is claimed or dropped here.
+      const handled=handleInput(input,options);
+      dropVoice();
+      if(parseCommand(input,{recognized:true})?.patch?.micMode) await handled;
+      else void handled.catch(fault);
     } else if(session.single) {
       fault('Still listening. Speak a little closer to the microphone, then pause.');
     }

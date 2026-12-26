@@ -20,6 +20,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from urllib.error import URLError
 import uuid
 
@@ -58,7 +59,20 @@ DEFAULTS = {
 }
 TERMINAL = {'complete', 'stopped', 'failed'}
 MAX_MIC_BYTES = 16000 * 2 * 25
+# Stages that only the renderer can time, reported once a reply is done.
+TIMING_KEYS = frozenset({'silence_seconds', 'microphone_seconds', 'reply_seconds', 'speech_seconds',
+                         'first_audio_seconds'})
+MAX_TIMING_SECONDS = 600
 LOGGER = logging.getLogger(__name__)
+
+
+def validate_timings(timings):
+    if not timings or set(timings) - TIMING_KEYS:
+        raise ValueError('Unknown timing.')
+    # The range check also rejects NaN and infinity.
+    if any(type(value) not in (int, float) or not 0 <= value <= MAX_TIMING_SECONDS for value in timings.values()):
+        raise ValueError(f'Timings must be 0 to {MAX_TIMING_SECONDS} seconds.')
+    return timings
 
 
 def validate_preferences(patch):
@@ -269,12 +283,29 @@ class Desktop:
             self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=qwen.TOOLS)
         except (InterruptedError, OSError, RuntimeError, ValueError) as error:
             LOGGER.warning('Figgy could not warm the local model: %s', error)
+        self.warm_voice()
+
+    def warm_voice(self):
+        """Load speech recognition and the voice too. Whisper follows the chat model to see what video memory is left."""
+        if self.closing.is_set():
+            return
+        try:
+            whisper_speech.transcribe(bytes(32000))  # one second of silence
+        except Exception as error:  # A failed warm-up must not stop the app; the first recording reports it.
+            LOGGER.warning('Figgy could not warm speech recognition: %s', error)
+        if self.closing.is_set() or not kokoro_speech.available():
+            return
+        try:
+            kokoro_speech.synthesize({'text': 'Ready.', 'persona': PERSONA})
+        except Exception as error:
+            LOGGER.warning('Figgy could not warm the voice: %s', error)
 
     def close(self):
         self.closing.set()
         with self.lock:
             self.cancel.set()
             process = self.owned_ollama
+        self.comedian.unload()  # Otherwise the model holds video memory until keep_alive passes.
         if not process or process.poll() is not None:
             return
         try:
@@ -320,13 +351,18 @@ class Desktop:
                 metrics = {'tokens': 0, 'seconds': 0, 'stop_reason': 'crisis'}
             else:
                 options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
+                started = time.monotonic()
                 _, calls, result, context = qwen.answer(runtime, text, turns, memories, self.cancel, stream,
                                                         tools=tools, options=options)
+                answer_seconds = round(time.monotonic() - started, 3)
                 with self.lock:
                     if calls and not self.cancel.is_set():
                         self.job['tool'] = {key: calls[0][key] for key in ('name', 'arguments')}
                 append(reply_filter.finish())
-                metrics = asdict(result)
+                # The result times one attempt; answer_seconds covers them all.
+                metrics = {**asdict(result), 'answer_seconds': answer_seconds}
+                if context.get('attempts') is not None:
+                    metrics['attempts'] = context['attempts']
             with self.lock:
                 if self.job.get('tool'):
                     # The desktop validates and runs the request. Only its receipt can report success.
@@ -349,6 +385,15 @@ class Desktop:
                 self.store.finish(self.job)
             except Exception:
                 self.job.update(status='failed', error='Figgy could not save this reply. Check the disk space.')
+
+    def record_timings(self, identifier, timings):
+        validate_timings(timings)
+        with self.lock:
+            metrics = self.store.add_metrics(identifier, timings)
+            if metrics is None:
+                raise JobError(404, 'Finished reply not found.')
+            if self.job and self.job['id'] == identifier:
+                self.job['metrics'] = metrics
 
     def snapshot(self, identifier, *, stop=False):
         with self.lock:
@@ -437,6 +482,11 @@ def create_app(data_dir, origin, token, *, enable_link=False):
     @app.post('/api/chat/{identifier}/stop')
     def stop(identifier: str):
         return desktop.snapshot(identifier, stop=True)
+
+    @app.post('/api/chat/{identifier}/timings')
+    def timings(identifier: str, body: dict):
+        desktop.record_timings(identifier, body)
+        return Response(status_code=204)
 
     @app.post('/api/speech')
     def speech(body: dict):
