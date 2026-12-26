@@ -68,17 +68,12 @@ function boot({ storageFails = false, expired = false, url = 'http://127.0.0.1:8
         if (path === '/api/v2/voice/local') return options?.method === 'POST'
           ? { ok: true, blob: async () => new window.Blob(['test'], { type: 'audio/wav' }) }
           : { ok: true, json: async () => ({ available: localVoice, voices: {
-            companion: { id: 'af_heart', name: 'Heart', locale: 'en-US', rate: 1, available: localVoice },
-            existentialist: { id: 'am_michael', name: 'Michael', locale: 'en-US', rate: 1, available: localVoice },
             dark_comedian: { id: 'am_puck', name: 'Puck', locale: 'en-US', rate: 1, available: localVoice },
-            first_principles: { id: 'am_fenrir', name: 'Fenrir', locale: 'en-US', rate: 1, available: localVoice },
-            ted_mosby: { id: 'bm_fable', name: 'Fable', locale: 'en-GB', rate: 1, available: localVoice },
-            homelander: { id: 'am_michael', name: 'Michael', locale: 'en-US', rate: 1, available: localVoice },
           } }) };
         if (unified && path.startsWith('/api/v2/')) {
-          const settings = { persona: 'dark_comedian', fusion: {}, intensity: .85, strength: 0, mood: true, memory: true, max_tokens: 128 };
+          const settings = { persona: 'dark_comedian', strength: 0, memory: true, max_tokens: 128 };
           const chat = { id: 'chat-fixture', sequence: 1, status: 'queued', request: { prompt: 'Test chat', kind: 'chat', conversation_id: 'conversation-fixture', provenance: JSON.stringify({ settings }) }, outputs: { reply: '' }, metrics: {}, error: null, queue_position: 1 };
-          const value = path === '/api/v2/personas' ? { personas: [{ id: 'dark_comedian', name: 'The Dark Comedian' }, { id: 'existentialist', name: 'The Existentialist' }] } :
+          const value = path === '/api/v2/personas' ? { personas: [{ id: 'dark_comedian', name: 'The Dark Comedian' }] } :
             path === '/api/v2/memories/status' ? { counts: { episode: 1 }, processed_turns: 3, memory_enabled_turns: 2 } :
             path === '/api/v2/memories' ? { memories: [{ id: 1, content: '<img src=x onerror=alert(1)>' }] } :
             path === '/api/v2/conversations' && options?.method === 'POST' ? { id: 'conversation-fixture', title: 'Test conversation', settings, turns: [] } :
@@ -593,28 +588,26 @@ test('Microsoft voice audition keeps the same sample when switching voices and s
   } finally { app.dom.window.close(); }
 });
 
-test('Heart previews the chosen pace and uses it for a full local Kokoro reply', async () => {
+test('Puck previews the chosen pace and uses it for a full local Kokoro reply', async () => {
   const app = boot({ unified: true, voice: true, localVoice: true });
   try {
     await openCompanion(app);
-    const mode = app.document.querySelector('[aria-label="Personality"]');
-    mode.value = 'companion';
-    mode.dispatchEvent(new app.dom.window.Event('change', { bubbles: true }));
+    assert.equal(app.document.querySelector('[aria-label="Personality"]'), null);
     const auto = app.document.querySelector('.voice-actions input[type=checkbox]');
     await until(() => !auto.disabled);
     const voice = app.document.querySelector('[aria-label="Reply voice"]');
-    assert.match(voice.selectedOptions[0].textContent, /Heart.*Kokoro-82M/);
-    const pace = app.document.querySelector('[aria-label="Heart pace"]');
+    assert.match(voice.selectedOptions[0].textContent, /Puck.*Kokoro-82M/);
+    const pace = app.document.querySelector('[aria-label="Puck pace"]');
     assert.equal(Number(pace.value), 1);
     const localRequests = () => app.requests.filter(([path, options]) => path === '/api/v2/voice/local' && options?.method === 'POST');
-    const presets = app.document.querySelector('[aria-label="Heart pace presets"]');
+    const presets = app.document.querySelector('[aria-label="Puck pace presets"]');
     textButton(presets, 'Relaxed').click();
     await until(() => Number(pace.value) === .9);
     Object.getOwnPropertyDescriptor(app.dom.window.HTMLInputElement.prototype, 'value').set.call(pace, '1.10');
     pace.dispatchEvent(new app.dom.window.Event('input', { bubbles: true }));
-    await until(() => JSON.parse(app.dom.window.localStorage.getItem('figgy.voice.v4')).companionRate === 1.1);
+    await until(() => JSON.parse(app.dom.window.localStorage.getItem('figgy.voice.v4')).modeRates.dark_comedian === 1.1);
     assert.equal(JSON.parse(app.dom.window.localStorage.getItem('figgy.voice.v4')).rate, 1.8);
-    textButton(app.document, 'Hear Heart').click();
+    textButton(app.document, 'Hear Puck').click();
     await until(() => app.players.length === 1);
     assert.equal(JSON.parse(localRequests()[0][1].body).rate, 1.1);
     app.players[0].onended();
@@ -630,47 +623,8 @@ test('Heart previews the chosen pace and uses it for a full local Kokoro reply',
     assert.equal(localRequests().length, 1);
     completeVoiceFixture(stream, text, 3);
     await until(() => app.players.length === 2);
-    assert.deepEqual(JSON.parse(localRequests()[1][1].body), { text, rate: 1.1, persona: 'companion' });
+    assert.deepEqual(JSON.parse(localRequests()[1][1].body), { text, rate: 1.1, persona: 'dark_comedian' });
     assert.equal(speechRequests(app).length, 0);
-    assert.deepEqual(app.errors, []);
-  } finally { app.dom.window.close(); }
-});
-
-test('Kokoro uses the current mode for previews and the turn mode for replies and replay', async () => {
-  const app = boot({ unified: true, voice: true, localVoice: true });
-  try {
-    await openCompanion(app);
-    const mode = app.document.querySelector('[aria-label="Personality"]');
-    const localRequests = () => app.requests.filter(([path, options]) => path === '/api/v2/voice/local' && options?.method === 'POST')
-      .map(([, options]) => JSON.parse(options.body));
-    const selectMode = value => {
-      mode.value = value;
-      mode.dispatchEvent(new app.dom.window.Event('change', { bubbles: true }));
-    };
-    await until(() => mode.querySelector('option[value="existentialist"]'));
-    selectMode('existentialist');
-    await until(() => !textButton(app.document, 'Hear Michael')?.disabled && app.document.querySelector('[aria-label="Michael pace"]'));
-    assert.equal(Number(app.document.querySelector('[aria-label="Michael pace"]').value), 1);
-    textButton(app.document.querySelector('[aria-label="Michael pace presets"]'), 'Relaxed').click();
-    await until(() => Number(app.document.querySelector('[aria-label="Michael pace"]').value) === .9);
-    textButton(app.document, 'Hear Michael').click();
-    await until(() => app.players.length === 1);
-    assert.equal(localRequests()[0].persona, 'existentialist');
-    assert.equal(localRequests()[0].rate, .9);
-    app.players[0].onended();
-    app.document.querySelector('.voice-actions input[type=checkbox]').click();
-    const stream = await submitVoiceFixture(app);
-    const text = 'A small thing can still matter.';
-    completeVoiceFixture(stream, text, 2, { persona: 'existentialist' });
-    await until(() => app.players.length === 2);
-    assert.deepEqual(localRequests()[1], { text, rate: .9, persona: 'existentialist' });
-    app.players[1].onended();
-    selectMode('companion');
-    await until(() => app.document.querySelector('[aria-label="Heart pace"]'));
-    assert.equal(Number(app.document.querySelector('[aria-label="Heart pace"]').value), 1);
-    textButton(app.document, 'Read aloud').click();
-    await until(() => app.players.length === 3);
-    assert.deepEqual(localRequests()[2], { text, rate: .9, persona: 'existentialist' });
     assert.deepEqual(app.errors, []);
   } finally { app.dom.window.close(); }
 });

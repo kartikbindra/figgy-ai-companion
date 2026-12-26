@@ -4,7 +4,7 @@ None of these repeat the requests in apps/figgy-desktop/tests, which stay reserv
 """
 import random
 
-from .qwen import intent
+from ..tools import intent
 
 TIMES = ['3 minutes', 'six minutes', '8 minutes', '15 minutes', 'a quarter of an hour', '35 minutes', '45 minutes', 'two hours', '70 seconds', 'an hour']
 TASKS = ['pay the electricity bill', 'water the plants', 'email the landlord', 'take the bins out', 'renew my passport', 'charge the camera',

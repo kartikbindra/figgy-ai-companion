@@ -115,9 +115,9 @@ class UnifiedTests(unittest.TestCase):
         first = self.turn(identifier).json()
         self.assertTrue(self.runtime.entered.wait(1))
         self.assertEqual(self.turn(identifier, key='second-key-123').status_code, 409)
-        settings = Personality.parse({'persona': 'existentialist'}).document()
+        settings = Personality.parse({'preferences': 'Call me by my surname.'}).document()
         self.assertEqual(self.client.put(f'/api/v2/conversations/{identifier}/settings', json=settings).status_code, 200)
-        self.assertEqual(json.loads(first['request']['provenance'])['settings']['persona'], 'dark_comedian')
+        self.assertEqual(json.loads(first['request']['provenance'])['settings']['preferences'], '')
         second = self.turn(other, key='other-key-123').json()
         self.client.delete(f"/api/v2/jobs/{first['id']}")
         self.assertEqual(self.turn(identifier, key='third-key-123').status_code, 409)
@@ -129,7 +129,7 @@ class UnifiedTests(unittest.TestCase):
         next_turn = self.turn(identifier, key='fourth-key-123').json()
         self.done(next_turn['id'])
         messages = self.runtime.calls[-1][0]
-        self.assertIn('Existentialist', messages[0].content)
+        self.assertIn('Call me by my surname.', messages[0].content)
         self.assertEqual(len(messages), 2)  # stopped turn excluded from history
 
     def test_four_conditions_share_one_queue_and_do_not_write_memory(self):
@@ -251,14 +251,9 @@ class UnifiedTests(unittest.TestCase):
             self.assertTrue(catalog['available'])
             self.assertEqual(catalog['engine'], 'kokoro')
             self.assertEqual(catalog['model'], 'hexgrad/Kokoro-82M')
-            self.assertEqual(catalog['voices']['companion'], {
-                'id': 'af_heart', 'name': 'Heart', 'locale': 'en-US', 'rate': 1, 'available': True})
-            self.assertEqual(catalog['voices']['existentialist']['id'], 'am_michael')
-            self.assertEqual(catalog['voices']['first_principles']['id'], 'am_fenrir')
-            self.assertEqual(catalog['voices']['ted_mosby']['id'], 'bm_fable')
-            self.assertEqual(catalog['voices']['homelander']['id'], 'am_michael')
-            self.assertEqual(len(catalog['voices']), 6)
-            body = {'text': 'A completed reply.', 'rate': 1.25, 'persona': 'existentialist'}
+            self.assertEqual(catalog['voices'], {'dark_comedian': {
+                'id': 'am_puck', 'name': 'Puck', 'locale': 'en-US', 'rate': 1, 'available': True}})
+            body = {'text': 'A completed reply.', 'rate': 1.25, 'persona': 'dark_comedian'}
             response = self.client.post('/api/v2/voice/local', json=body)
             self.assertEqual(response.headers['content-type'], 'audio/wav')
             self.assertEqual(response.content, b'RIFF-test-wav')
@@ -312,12 +307,18 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual([leg['strength'] for leg in job['request']['legs']], [0, 0, .25, .25])
         self.assertEqual(self.client.post('/api/comparisons', json={'prompt': 'Hello', 'recipe_id': 'unknown'}).status_code, 400)
 
-    def test_personality_validation(self):
-        for weights in ({'bad': 1}, {'dark_comedian': -1}, {'dark_comedian': float('nan')}, {'dark_comedian': 0}, {'dark_comedian': True}):
-            with self.assertRaises(ValueError):
-                Personality.parse({'fusion': weights})
-        settings = Personality.parse({'fusion': {'dark_comedian': .6, 'existentialist': .2}})
-        self.assertAlmostEqual(dict(settings.fusion)['dark_comedian'], .75)
+    def test_there_is_one_personality_and_a_crisis_never_reaches_the_model(self):
+        personas = self.client.get('/api/v2/personas').json()['personas']
+        self.assertEqual([p['id'] for p in personas], ['dark_comedian'])
+        with self.assertRaises(ValueError):
+            Personality.parse({'persona': 7})
+        identifier = self.conversation()
+        for key, text in (('crisis-key-1', 'I want to kill myself'), ('crisis-key-2', 'no')):
+            job = self.done(self.turn(identifier, text, key=key).json()['id'])
+            self.assertEqual(job['status'], 'complete', job['error'])
+            self.assertIn('14416', job['outputs']['reply'])
+        self.assertEqual(self.runtime.calls, [])
+        self.assertEqual(self.client.get('/api/v2/memories').json()['memories'], [])
 
     def test_partial_output_is_checkpointed_and_marked_interrupted_on_restart(self):
         self.runtime.blocking = True

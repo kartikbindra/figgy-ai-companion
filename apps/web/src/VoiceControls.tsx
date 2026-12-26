@@ -18,20 +18,15 @@ type ReplyEngine = 'kokoro' | 'edge';
 type Output = 'browser' | ReplyEngine;
 type EdgeVoice = { id: string; name: string; locale: string; suggested_for: string | null };
 type LocalVoice = { id: string; name: string; locale: string; rate: number; available: boolean };
-type VoiceSettings = { autoRead: boolean; language: string; mode: 'browser' | 'local'; voiceURI: string; rate: number; companionRate: number; onlineVoices: boolean;
+type VoiceSettings = { autoRead: boolean; language: string; mode: 'browser' | 'local'; voiceURI: string; rate: number; onlineVoices: boolean;
   output: Output; edgeVoice: string; pitch: number; replyEngine: ReplyEngine; waitForReply: boolean; modeRates: Record<string, number> };
 type AudioResult = { blob: Blob } | { error: Error };
 type AudioRequest = { controller: AbortController; engine: ReplyEngine; rate: number; result: Promise<AudioResult>; player?: HTMLAudioElement; url?: string };
 type QueuedSpeech = { text: string; persona: string; preview?: true; audio?: AudioRequest };
 const LOCAL_CLIP_CHARS = 4000;
 const VOICE_SETTINGS_KEY = 'figgy.voice.v4';
-const MODE_SAMPLES: Record<string, string> = {
-  companion: "Hey, it's Figgy. I've got two theories about why today felt so long. One is philosophical. The other involves the kettle.",
-  existentialist: 'Maybe a life is made of small things. A warm cup in your hands. Someone who remembers how you take your tea.',
-  dark_comedian: 'I love a fresh start. The last one went brilliantly, right up until I got involved.',
-  first_principles: 'Start with what we know. Cut the assumptions. Now, what is the simplest test that could prove us wrong?',
-  ted_mosby: 'What if it actually works out? I know it sounds ridiculous, but just imagine how good that would feel.',
-  homelander: 'Wonderful! Everything went according to plan. I might even thank the people who said it was impossible.',
+const SAMPLES: Record<string, string> = {
+  dark_comedian: 'You bought another notebook. The last one is still waiting for its first word.',
 };
 const PACE_PRESETS = [[.9, 'Relaxed'], [1, 'Steady'], [1.25, 'Conversational'], [1.5, 'Brisk'], [1.8, 'Quick'], [2, 'Rapid']] as const;
 export type VoiceController = { read(text: string, persona: string): void; stop(): void };
@@ -43,7 +38,7 @@ type Props = {
 };
 
 function savedSettings(): VoiceSettings {
-  const defaults: VoiceSettings = { autoRead: false, language: 'en-IN', mode: 'browser', voiceURI: '', rate: 1.5, companionRate: 1, onlineVoices: false,
+  const defaults: VoiceSettings = { autoRead: false, language: 'en-IN', mode: 'browser', voiceURI: '', rate: 1.5, onlineVoices: false,
     output: 'browser', edgeVoice: 'en-GB-RyanNeural', pitch: 0, replyEngine: 'kokoro', waitForReply: true, modeRates: {} };
   try {
     const current = localStorage.getItem(VOICE_SETTINGS_KEY);
@@ -53,8 +48,7 @@ function savedSettings(): VoiceSettings {
     return { autoRead: value.autoRead === true, language: ['en-IN', 'en-US', 'en-GB', 'hi-IN'].includes(value.language) ? value.language : defaults.language,
       mode: value.mode === 'local' ? 'local' : 'browser', voiceURI: typeof value.voiceURI === 'string' ? value.voiceURI : '',
       rate: typeof value.rate === 'number' && value.rate >= .75 && value.rate <= 2.5 ? (saved ? value.rate : Math.max(1.5, value.rate)) : 1.5,
-      companionRate: current && typeof value.companionRate === 'number' && value.companionRate >= .75 && value.companionRate <= 2.5 ? value.companionRate : defaults.companionRate,
-      modeRates: current ? Object.fromEntries(Object.keys(MODE_SAMPLES).flatMap(persona => {
+      modeRates: current ? Object.fromEntries(Object.keys(SAMPLES).flatMap(persona => {
         const rate = value.modeRates?.[persona];
         return typeof rate === 'number' && rate >= .75 && rate <= 2.5 ? [[persona, rate]] : [];
       })) : {},
@@ -123,9 +117,9 @@ export const VoiceControls = forwardRef<VoiceController, Props>(function VoiceCo
   const localPreview = settings.output === 'kokoro';
   const localReplies = settings.replyEngine === 'kokoro';
   const modeVoice = localVoices[persona];
-  const modeVoiceName = modeVoice?.name ?? (persona === 'companion' ? 'Heart' : 'Mode voice');
-  const modeVoiceAvailable = modeVoice?.available ?? (persona === 'companion' && localVoiceAvailable === true);
-  const localRate = (mode: string) => mode === 'companion' ? settings.companionRate : settings.modeRates[mode] ?? localVoices[mode]?.rate ?? 1;
+  const modeVoiceName = modeVoice?.name ?? 'Puck';
+  const modeVoiceAvailable = modeVoice?.available ?? localVoiceAvailable === true;
+  const localRate = (mode: string) => settings.modeRates[mode] ?? localVoices[mode]?.rate ?? 1;
   const modeRate = localRate(persona);
   const previewRate = localPreview ? modeRate : settings.rate;
   const serverPage = location.protocol !== 'file:';
@@ -371,9 +365,7 @@ export const VoiceControls = forwardRef<VoiceController, Props>(function VoiceCo
   const defaultSample = voiceLocale?.startsWith('hi')
     ? 'नमस्ते, मैं फ़िगी हूँ। आज हम किस बारे में बात करें?'
     : "Hey, I'm Figgy. I've got two theories, and one of them involves the toaster.";
-  const setModeRate = (rate: number) => setSettings(previous => persona === 'companion'
-    ? { ...previous, companionRate: rate }
-    : { ...previous, modeRates: { ...previous.modeRates, [persona]: rate } });
+  const setModeRate = (rate: number) => setSettings(previous => ({ ...previous, modeRates: { ...previous.modeRates, [persona]: rate } }));
   const setPreviewRate = (rate: number) => localPreview ? setModeRate(rate) : setSettings(previous => ({ ...previous, rate }));
 
   return <section className="voice-controls" aria-label="Voice controls">
@@ -392,7 +384,7 @@ export const VoiceControls = forwardRef<VoiceController, Props>(function VoiceCo
       }}><option value="kokoro">{modeVoiceName} · {modeVoice?.locale || 'English'} (local Kokoro-82M)</option><option value="edge">Ryan · UK English (Microsoft online)</option></select></label>
       {localReplies && <>
         <label>{modeVoiceName} pace · {modeRate.toFixed(2)}×<input aria-label={`${modeVoiceName} pace`} aria-valuetext={`${modeRate.toFixed(2)} times normal speed`} type="range" min=".75" max="2.5" step=".05" value={modeRate} onChange={event => setModeRate(+event.target.value)}/></label>
-        <button type="button" className="button secondary" disabled={!modeVoiceAvailable} onClick={() => read(MODE_SAMPLES[persona] || MODE_SAMPLES.companion, persona)}>Hear {modeVoiceName}</button>
+        <button type="button" className="button secondary" disabled={!modeVoiceAvailable} onClick={() => read(SAMPLES[persona], persona)}>Hear {modeVoiceName}</button>
       </>}
     </div>
     {localReplies && <SpeedPresets rate={modeRate} setRate={setModeRate} label={`${modeVoiceName} pace presets`}/>}
@@ -440,7 +432,7 @@ export const VoiceControls = forwardRef<VoiceController, Props>(function VoiceCo
     {edge && catalogError && <p role="alert">{catalogError} <button type="button" className="button secondary" onClick={() => setCatalogAttempt(previous => previous + 1)}>Retry voice list</button></p>}
     <div className="voice-preview">
       <label>Preview text<textarea aria-label="Preview text" rows={2} maxLength={400} placeholder={defaultSample} value={sample} onChange={event => setSample(event.target.value)}/></label>
-      <button type="button" className="button secondary" disabled={!canPreview} onClick={() => read(sample.trim() || (localPreview ? MODE_SAMPLES[persona] || MODE_SAMPLES.companion : defaultSample), persona, true)}>Preview voice</button>
+      <button type="button" className="button secondary" disabled={!canPreview} onClick={() => read(sample.trim() || (localPreview ? SAMPLES[persona] : defaultSample), persona, true)}>Preview voice</button>
     </div>
     {!Constructor && <p>Microphone dictation is not supported here. Try a current Chrome or Edge browser; typing still works.</p>}
     <p className="voice-privacy">{settings.mode === 'browser' ? 'Dictation uses your browser speech service, which may send audio to its provider. Review the transcript before sending. Figgy does not save microphone audio.' : 'On-device dictation keeps audio on this device and requires a browser language pack.'}</p>

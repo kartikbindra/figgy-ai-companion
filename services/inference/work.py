@@ -18,6 +18,7 @@ class Leg:
     messages: tuple[Message, ...]
     strength: float
     recipe_id: str = LEGACY_RECIPE
+    fixed_reply: str = ''  # Sent as it is, without the model.
 
 
 @dataclass(frozen=True)

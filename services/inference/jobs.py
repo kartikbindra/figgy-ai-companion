@@ -10,6 +10,7 @@ import uuid
 from services.personality.private_labels import PrivateNameStream, hide_private_name
 
 from .contracts import ComparisonRequest
+from .runtime import GenerationResult
 
 TERMINAL = {'complete', 'stopped', 'failed'}
 
@@ -230,10 +231,10 @@ class JobManager:
                 with self.runtime.model_lock:
                     with self.condition:
                         job.started = time.monotonic()
-                    legs = ([(leg.name, leg.strength, leg.messages, leg.recipe_id) for leg in job.request.legs]
+                    legs = ([(leg.name, leg.strength, leg.messages, leg.recipe_id, leg.fixed_reply) for leg in job.request.legs]
                             if hasattr(job.request, 'legs') else
-                            [('original', 0, job.request.prompt, job.request.recipe_id), ('remix', job.request.strength, job.request.prompt, job.request.recipe_id)])
-                    for side, strength, messages, recipe_id in legs:
+                            [('original', 0, job.request.prompt, job.request.recipe_id, ''), ('remix', job.request.strength, job.request.prompt, job.request.recipe_id, '')])
+                    for side, strength, messages, recipe_id, fixed_reply in legs:
                         with self.condition:
                             if job.cancel.is_set():
                                 break
@@ -259,8 +260,12 @@ class JobManager:
                             publish(reply_filter.feed(text) if reply_filter else text)
 
                         options = ({'options': job.request.generation} if hasattr(job.request, 'generation') else {})
-                        result = self.runtime.generate(messages, strength,
-                            job.request.max_tokens, job.cancel, on_text, recipe_id=recipe_id, **options)
+                        if fixed_reply:
+                            on_text(fixed_reply)
+                            result = GenerationResult(0, 0, 'fixed')
+                        else:
+                            result = self.runtime.generate(messages, strength,
+                                job.request.max_tokens, job.cancel, on_text, recipe_id=recipe_id, **options)
                         if reply_filter and not job.cancel.is_set():
                             publish(reply_filter.finish())
                         with self.condition:

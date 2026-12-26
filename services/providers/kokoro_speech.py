@@ -1,4 +1,4 @@
-"""Local Kokoro-82M speech synthesis for Figgy's conversation modes."""
+"""Local Kokoro-82M speech synthesis for Figgy's voice."""
 from dataclasses import dataclass
 from functools import cache
 from importlib.util import find_spec
@@ -7,7 +7,7 @@ import threading
 import wave
 
 from services.inference.jobs import JobError
-from services.personality.compose import COMPANION_PERSONA
+from services.personality.compose import PERSONA
 
 
 MAX_TEXT_LENGTH = 4000
@@ -27,16 +27,7 @@ class VoicePreset:
         return 'en-GB' if self.voice.startswith('b') else 'en-US'
 
 
-# The mode-to-voice mapping was selected by listening to identical Kokoro-82M
-# samples at 1x speed. Repeated voices are intentional.
-VOICES = {
-    COMPANION_PERSONA: VoicePreset('Heart', 'af_heart'),
-    'dark_comedian': VoicePreset('Puck', 'am_puck'),
-    'existentialist': VoicePreset('Michael', 'am_michael'),
-    'first_principles': VoicePreset('Fenrir', 'am_fenrir'),
-    'ted_mosby': VoicePreset('Fable', 'bm_fable'),
-    'homelander': VoicePreset('Michael', 'am_michael'),
-}
+VOICES = {PERSONA: VoicePreset('Puck', 'am_puck')}
 VOICE_IDS = frozenset(preset.voice for preset in VOICES.values())
 
 
@@ -88,7 +79,7 @@ def _selection(persona):
 def synthesize(body):
     if set(body) - {'text', 'rate', 'persona'}:
         raise ValueError('Local speech accepts text, rate, and persona.')
-    persona = body.get('persona', COMPANION_PERSONA)
+    persona = body.get('persona', PERSONA)
     if not isinstance(persona, str):
         raise ValueError('Choose an available Figgy voice mode.')
     preset = _selection(persona)

@@ -1,4 +1,4 @@
-// Shared by the offline parser test and scripts/pilot_comic_tools.py.
+// Used by the offline parser test.
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {commandFromTool,parseCommand} from '../renderer/commands.js';

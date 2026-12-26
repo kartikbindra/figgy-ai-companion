@@ -125,9 +125,8 @@ class OllamaRuntime:
             self._state('loading', 'Warming the installed model before your first message…')
             # Materialize weights now rather than advertising readiness after a tags probe.
             # This is a tiny real generation, with no conversation or memory writes.
-            from services.personality.compose import COMPANION_PERSONA, Personality
-            settings = Personality(persona=COMPANION_PERSONA)
-            system, _ = settings.render('Hello.', companion=True)
+            from services.personality.compose import Personality
+            system = Personality().render(companion=True)
             self.generate((Message('system', system), Message('user', 'Hello.')), 0, 1, threading.Event(), lambda text: None,
                           options=GenerationOptions(context_window=self.companion_context))
             self.load_seconds = round(time.monotonic() - started, 3)

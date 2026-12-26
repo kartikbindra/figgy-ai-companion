@@ -9,7 +9,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', default='http://127.0.0.1:8791')
     parser.add_argument('--conversation', help='Resume a conversation ID')
-    parser.add_argument('--persona', help='Override the conversation personality for this chat.')
     parser.add_argument('--strength', type=float, default=0)
     parser.add_argument('--activation-recipe', help='Activation preset ID from /api/recipes; preserves the current selection when omitted')
     parser.add_argument('--temperature', type=float, help='Chat variation, 0 to 1.2 (default: saved setting or 0.65)')
@@ -26,8 +25,6 @@ def main():
     conversation = api(f'/api/v2/conversations/{args.conversation}') if args.conversation else api('/api/v2/conversations', {'title': 'Terminal conversation'})
     identifier = conversation['id']
     settings = {**conversation['settings'], 'strength': args.strength}
-    if args.persona is not None:
-        settings.update(persona=args.persona, fusion={})
     if args.temperature is not None:
         settings['temperature'] = args.temperature
     if args.preferences is not None:

@@ -43,7 +43,7 @@ def test_desktop_server_is_local_and_preferences_survive_restart(tmp_path):
     assert client.get('/health').status_code == 403
     assert client.get('/health', headers={**headers, 'Origin': 'http://example.com'}).status_code == 403
     assert client.get('/', headers=headers).status_code == 200
-    assert len(client.get('/api/bootstrap', headers=headers).json()['voices']['voices']) == 6
+    assert len(client.get('/api/bootstrap', headers=headers).json()['voices']['voices']) == 1
     updated = client.post('/api/preferences', headers=headers, json={
         'theme': 'dark', 'color': 'mint', 'accessory': 'glasses',
     })

@@ -19,7 +19,7 @@ After installing once, double-click **Start-Figgy.cmd** to launch. If the Python
 .\.venv\Scripts\python.exe -m services.providers.whisper_speech
 ```
 
-Figgy has one personality, the **Dark Comedian**. It uses the installed local Ollama model `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, or `FIGGY_COMIC_MODEL` before launch only when an installation uses a custom path or model. The model starts loading at launch so the first reply is quicker. Set `FIGGY_WARM=0` to turn that off. [Dark Comedian results and training plan](../../docs/DARK_COMEDIAN.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
+Figgy has one personality, the **Dark Comedian**. It is cold, serious and mean. It runs on local Ollama with the trained `figgy-mean` model, or `huihui_ai/qwen3-abliterated` if that is not installed. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, or `FIGGY_MODEL` before launch only when an installation uses a custom path or model. The model starts loading at launch so the first reply is quicker. Set `FIGGY_WARM=0` to turn that off. [How the personality works](../../services/mean/README.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
 
 ## Talk and customize
 

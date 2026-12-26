@@ -31,11 +31,11 @@ from fastapi.staticfiles import StaticFiles
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
 from scripts.figgy_phone import create_phone_app
 from scripts.figgy_voice import plain_text, voice_mode
-from services.comic import qwen, trending
 from services.inference.jobs import JobError
 from services.inference.runtime import ROOT, STATE_DIR
 from services.inference.work import GenerationOptions, Message, prompt_text
-from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
+from services.mean import chat as mean, tools as mean_tools
+from services.personality.compose import PERSONA, PERSONA_NAME, PROFILE_HASH, PROFILE_VERSION, Personality
 from services.personality.private_labels import PrivateNameStream, hide_private_name
 from services.providers import brave_search, journal, kokoro_speech, whisper_speech
 from services.providers.codex_companion import CodexCompanion
@@ -43,7 +43,6 @@ from services.storage.store import Store
 
 
 DESKTOP = ROOT / 'apps' / 'figgy-desktop'
-PERSONA, PERSONA_NAME = 'dark_comedian', 'Dark Comedian'
 CHOICES = {
     'color': ('coral', 'mint', 'lavender', 'blue', 'lemon', 'pink'),
     'accessory': ('none', 'glasses', 'bow tie', 'star clip', 'headphones'),
@@ -158,7 +157,7 @@ class Desktop:
         self.store = Store(data_dir / 'figgy.sqlite3')
         self.lock = threading.RLock()
         self.codex = CodexCompanion()
-        self.comedian = qwen.runtime()
+        self.comedian = mean.runtime()
         self.owned_ollama = None
         self.job = None
         self.worker = None
@@ -213,9 +212,8 @@ class Desktop:
                 raise JobError(409, 'Figgy is still finishing the previous reply.')
             conversation = self.store.conversation(self.conversation)
             settings = Personality.parse({
-                **conversation['settings'], 'persona': PERSONA,
-                'fusion': {}, 'memory': self.preferences['memory'],
-                'temperature': qwen.TEMPERATURE, 'max_tokens': qwen.MAX_TOKENS,
+                **conversation['settings'], 'memory': self.preferences['memory'],
+                'temperature': mean.TEMPERATURE, 'max_tokens': mean.MAX_TOKENS,
             })
             identifier = uuid.uuid4().hex
             self.job = {
@@ -264,9 +262,9 @@ class Desktop:
         try:
             self.local_profile(self.comedian)
             turns = self.store.conversation(self.conversation)['turns']
-            messages, _ = qwen.build(self.comedian, 'Hello.', turns, (), tools=True)
-            options = GenerationOptions(qwen.TEMPERATURE, context_window=self.comedian.companion_context)
-            self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=qwen.TOOLS)
+            messages, _ = mean.build(self.comedian, 'Hello.', turns, (), tools=True)
+            options = GenerationOptions(mean.TEMPERATURE, context_window=self.comedian.companion_context)
+            self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=mean_tools.TOOLS)
         except (InterruptedError, OSError, RuntimeError, ValueError) as error:
             LOGGER.warning('Figgy could not warm the local model: %s', error)
 
@@ -304,14 +302,14 @@ class Desktop:
             text = self.job['request']['prompt']
             latest = next((turn['request']['prompt'] for turn in reversed(turns) if turn['status'] == 'complete'), '')
             memories = self.store.recall(text, latest) if settings.memory else []
-            _, context = qwen.build(runtime, text, turns, memories, tools=tools)
-            urgent = qwen.crisis_reply(text, turns[-1]['outputs'].get('reply', '') if turns else '')
+            _, context = mean.build(runtime, text, turns, memories, tools=tools)
+            urgent = mean.crisis_reply(text, turns[-1]['outputs'].get('reply', '') if turns else '')
             profile = {} if urgent else self.local_profile(runtime)
             with self.lock:
                 self.job['request']['provenance'] = json.dumps({
-                    'settings': settings.document(), 'provider': 'ollama', 'context': context, 'mood': 'neutral',
+                    'settings': settings.document(), 'provider': 'ollama', 'context': context,
                     'model': profile.get('model', runtime.model), 'model_revision': profile.get('digest'),
-                    'persona_version': PROFILE_VERSION, 'persona_hash': COMPANION_PROFILE_HASH,
+                    'persona_version': PROFILE_VERSION, 'persona_hash': PROFILE_HASH,
                 })
             if self.cancel.is_set():
                 raise InterruptedError()
@@ -320,7 +318,7 @@ class Desktop:
                 metrics = {'tokens': 0, 'seconds': 0, 'stop_reason': 'crisis'}
             else:
                 options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
-                _, calls, result, context = qwen.answer(runtime, text, turns, memories, self.cancel, stream,
+                _, calls, result, context = mean.answer(runtime, text, turns, memories, self.cancel, stream,
                                                         tools=tools, options=options)
                 with self.lock:
                     if calls and not self.cancel.is_set():
@@ -590,7 +588,6 @@ def main():
         app = create_app(args.data_dir, origin, token, enable_link=bool(link_host))
         if os.environ.get('FIGGY_WARM', '1') == '1':
             threading.Thread(target=app.state.desktop.warm, daemon=True).start()
-        threading.Thread(target=trending.keep_fresh, args=(app.state.desktop.closing,), daemon=True).start()
         server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=port, log_level='warning',
                                                timeout_graceful_shutdown=4))
         link_server = link_thread = None

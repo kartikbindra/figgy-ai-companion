@@ -48,23 +48,17 @@ class KokoroSpeechTests(unittest.TestCase):
             catalog = kokoro_speech.catalog()
         self.assertEqual(catalog['engine'], 'kokoro')
         self.assertEqual({key: voice['id'] for key, voice in catalog['voices'].items()}, {
-            'companion': 'af_heart',
             'dark_comedian': 'am_puck',
-            'existentialist': 'am_michael',
-            'first_principles': 'am_fenrir',
-            'ted_mosby': 'bm_fable',
-            'homelander': 'am_michael',
         })
-        self.assertEqual(catalog['voices']['ted_mosby']['locale'], 'en-GB')
 
     def test_synthesis_uses_the_mode_voice_and_returns_24khz_pcm(self):
         pipeline = FakePipeline()
         with patch.object(kokoro_speech, 'available', return_value=True), \
                 patch.object(kokoro_speech, 'load_pipeline', return_value=pipeline) as load:
             audio = kokoro_speech.synthesize({
-                'text': 'Test the selected voice.', 'persona': 'first_principles', 'rate': 1.2})
+                'text': 'Test the selected voice.', 'persona': 'dark_comedian', 'rate': 1.2})
         load.assert_called_once_with('a')
-        self.assertEqual(pipeline.calls, [('Test the selected voice.', 'am_fenrir', 1.2)])
+        self.assertEqual(pipeline.calls, [('Test the selected voice.', 'am_puck', 1.2)])
         with wave.open(io.BytesIO(audio), 'rb') as rendered:
             self.assertEqual(rendered.getnchannels(), 1)
             self.assertEqual(rendered.getsampwidth(), 2)
@@ -75,8 +69,8 @@ class KokoroSpeechTests(unittest.TestCase):
         pipeline = FakePipeline()
         with patch.object(kokoro_speech, 'available', return_value=True), \
                 patch.object(kokoro_speech, 'load_pipeline', return_value=pipeline):
-            kokoro_speech.synthesize({'text': 'British test.', 'persona': 'bm_fable'})
-        self.assertEqual(pipeline.calls[0][1], 'bm_fable')
+            kokoro_speech.synthesize({'text': 'Direct voice.', 'persona': 'am_puck'})
+        self.assertEqual(pipeline.calls[0][1], 'am_puck')
         for body in ({'text': 'Hello', 'persona': 'unknown'}, {'text': 'Hello', 'rate': False},
                      {'text': ''}, {'text': 'Hello', 'extra': True}):
             with self.subTest(body=body), self.assertRaises(ValueError):

@@ -13,7 +13,6 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 
-from services.personality.compose import COMPANION_PERSONA
 from services.personality.private_labels import hide_private_name
 from services.providers import edge_speech, kokoro_speech
 
@@ -126,12 +125,7 @@ def dictate(locale, seconds):
 
 
 def voice_mode(settings):
-    weights = sorted(settings.fusion, key=lambda pair: pair[1], reverse=True)
-    if not weights:
-        return settings.persona
-    if len(weights) > 1 and weights[0][1] == weights[1][1]:
-        return COMPANION_PERSONA
-    return weights[0][0]
+    return settings.persona
 
 
 def catalog(engine):

@@ -4,18 +4,7 @@
 
 ## Voice choices
 
-**Heart (`af_heart`, US English)** speaks in the default Companion mode. Choose a personality to change both Figgy's conversational style and its Kokoro-82M voice. **Hear** plays a sample for the current voice. **Preview source → Local Kokoro-82M voice** lets you try your own text in that voice, even while the chat model is unloaded. **Ryan (UK English)** remains available under **Reply voice** as an online override for all modes.
-
-| Personality | Local voice | Default pace |
-| --- | --- | --- |
-| Companion | Heart (`af_heart`, US) | 1.00× |
-| Existentialist | Michael (`am_michael`, US) | 1.00× |
-| Dark Comedian | Puck (`am_puck`, US) | 1.00× |
-| First-Principles Thinker | Fenrir (`am_fenrir`, US) | 1.00× |
-| Hopeless Romantic | Fable (`bm_fable`, UK) | 1.00× |
-| Unhinged Villain | Michael (`am_michael`, US) | 1.00× |
-
-Read aloud and automatic speech follow the mode recorded on each reply. Personality blends use the most heavily weighted mode, with Companion/Heart on ties.
+Figgy speaks with **Puck** (`am_puck`, US English) at 1.00× by default. **Hear Puck** plays a sample. Use **Preview source** to audition other browser or Microsoft voices.
 
 Install local voice support using the project environment.
 
