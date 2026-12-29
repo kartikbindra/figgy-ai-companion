@@ -33,6 +33,8 @@ NO_TOOL_HINT = '\n(No tool. Just answer him with one line.)'
 # The app states the answer, because the model often gets it wrong.
 SUM_HINT = ('\n(You already gave him the right answer: "{}" Do not repeat it and do not say any number. '
             'Give only the insult that follows it, one line.)')
+# After a job. The app builds the report, so the model cannot claim anything more.
+REPORT_HINT = '\n(You already told him how it went: "{}" Do not repeat it and do not say any number. Give only the insult that follows it, one line.)'
 # Without this he dodges the question, or invents a brother.
 KNOWN_HINT = '\n(He is asking about himself. Give the answer from this chat or what is remembered, then the insult. No tool.)'
 UNKNOWN_HINT = '\n(He is asking about himself. If the answer is not in this chat, say he never told you. Do not make one up. No tool.)'
@@ -225,6 +227,11 @@ DEFAULT_VOICE = 'mean'
 EXAMPLES = Path(__file__).resolve().parents[2] / '.neuron-dj' / 'figgy-comedian-voice.json'
 
 
+def owner():
+    """The person he talks to. FIGGY_OWNER changes the name for somebody else's Figgy."""
+    return ' '.join(os.environ.get('FIGGY_OWNER', '').split())[:40] or 'Kartik'
+
+
 def chosen_voice():
     return os.environ.get('FIGGY_COMIC_VOICE', DEFAULT_VOICE)
 
@@ -275,15 +282,20 @@ TIME = r"(?:\d+|an?|half|two|three|four|five|six|seven|eight|nine|ten|fifteen|tw
 VERB = (r"(?:set|start|stop|cancel|scrap|pause|hold|resume|continue|carry on|kill|shut|turn|skip|next|play|put|bring|go back|back to|find|google|search|"
         r"look|check|verify|fact|remind|tell me when|ping|poke|nudge|bug|wake|time me|count|log|note|save|store|stick|write|jot|record|call|ring|phone|"
         r"dial|get|give me|show|read|describe|list|forget the|shout|yell|tell|let me know|have a|see if|make sure|settle|keep (?:this|that|it)|take a|add|run|begin|do one|let's|lets)\b")
+# What a job works on. The other tools have their own words.
+THINGS = r"\b(?:to-?dos?|to-do list|(?:my|the) (?:list|tasks?)|overdue|files?|folders?|documents?|downloads|desktop|resume|cv|pdf|invoices?|(?:meeting|lecture|class) notes|photos?|screenshots?)\b"
+REMOVE = r"(?:rename|(?:delete|remove|get rid of) (?:the|my|that|this|it|all)|tick (?:it|that|this|off|the|my))\b"
+CHANGE = r"(?:move|replace|cross|finish|make|create|copy|email|mail|send|print|push|get rid of|clean|sort|organi[sz]e|total|update|change|postpone|open|summari[sz]e|compare)\b"
 REQUEST = re.compile(
     r"^(?:(?:ok(?:ay)?|hey|yo|ugh|actually|wait|now|so|and|please|right|alright|cool|figgy|yes|yeah|sure|just|not this|i'm back)[\s,.!]+){0,3}"
-    r"(?:(?:please|can|could|would|will|you|maybe|go|and|like|kindly)[\s,]+){0,4}" + VERB +
-    r"|[,.;:!?] *(?:(?:so|and|then|now|please|can you|could you|just|quickly) +)*" + VERB +
+    r"(?:(?:please|can|could|would|will|you|maybe|go|and|like|kindly)[\s,]+){0,4}(?:" + VERB + r"|" + REMOVE + r"|" + CHANGE + r"(?=.*" + THINGS + r"))"
+    r"|[,.;:!?] *(?:(?:so|and|then|now|please|can you|could you|just|quickly) +)*(?:" + VERB + r"|" + REMOVE + r")"
     r"|\b(?:for me|please|(?:look|set|sort) (?:it|that|this) up|write (?:it|that|this) down|i want you to|i(?:'d| would) like you to|(?:can|could|will|would) you)\b"
     r"|\b(?:don't|do not) let me\b|\b(?:needs?|gonna|gotta|going to|have to|want to|let's|lets)\b.*\b" + TIME +
     r"|\b(?:every (?:\d+|hour|minute|half)|when .{0,30}(?:minutes|hours|seconds|time) (?:are|is) up|got any|real or|true or false|fact or|(?:enough|done) with the|anything .{0,20}to (?:listen|hear))\b"
     r"|\b(?:mood for|need to (?:focus|study|lock in|concentrate)|need to (?:talk|speak) to|needs? some|too quiet|want to (?:hear|listen)|would be nice)\b"
     r"|^(?:how (?:long|much time) .*(?:left|remaining)|(?:what|which) .*(?:remind|timer|on my (?:screen|monitor)|looking at)|"
+    r"(?:what(?:'s)?|which|where(?:'s)?|when|how many|how much|is|are|do|does|did|have) .*\b(?:my|on|in|the|any) .*" + THINGS + r"|"
     r"who (?:won|is winning)|(?:what's|what is|how's) (?:the )?(?:weather|score|price|news|latest|time left))\b", re.I)
 TALK = re.compile(
     r"^(?:i (?:really |absolutely |fucking |kinda )?(?:love|hate|like|miss|adore|can't stand|should|ought to|might|used to|think|feel|wish|guess|thought)\b|"
@@ -339,6 +351,8 @@ TOOLS = [
     tool('look_at_screen', 'See what is on his computer screen.'),
     tool('save_note', 'Write down his progress in the journal, or an idea in the Mindset Vault.', ('text',),
          text='The note in his words', destination=['journal', 'mindset vault']),
+    tool('do_task', 'Anything with his to-do list or the files and folders on his computer: add, list or finish to-dos, find, read, write, move or delete files. '
+         'Also email and calendar requests.'),
     tool('phone_call', 'Call a person or number.', ('who',), who='Name or number'),
 ]
 TOOL_NAMES = {item['function']['name'] for item in TOOLS}
@@ -366,9 +380,9 @@ def in_character(turn):
 def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None, chosen=None):
     """Return messages with a constant opening, so each turn only evaluates what is new."""
     persona_text, _ = voice(chosen)
-    system = Message('system', persona_text + (TOOL_RULES if tools else ''))
+    system = Message('system', persona_text.replace('Kartik', owner()) + (TOOL_RULES if tools else ''))
     complete = [turn for turn in turns if turn['status'] == 'complete' and turn['outputs'].get('reply', '').strip()]
-    usable = [turn for turn in complete if not turn.get('tool') and in_character(turn)
+    usable = [turn for turn in complete if not turn.get('tool') and 'steps' not in turn and in_character(turn)
               and turn['outputs']['reply'] not in (CRISIS_REPLY, STILL_UNSAFE) and not is_crisis(turn['request']['prompt'])]
     # Keep 4 to 11 exchanges and drop eight at once. A window that slid every turn would invalidate the cache every turn.
     start = max(0, (len(usable) - 4) // 8 * 8)
@@ -423,6 +437,23 @@ def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None,
     return messages, {'budget': limit, 'used': used, 'unit': 'conservative UTF-8 bytes', 'output_allowance': allowance,
                       'retained_turns': len(pairs) - start, 'memory_ids': ids,
                       **({'reference': reference['id']} if reference else {})}
+
+
+def remark(runtime, text, turns, report, cancel, *, options):
+    """One insult to follow the report of a job, or nothing when none is usable."""
+    if NO_JOKES.search(text.replace('’', "'")):
+        return ''
+    messages, _ = build(runtime, text, turns, (), tools=True, refer=False)
+    hint = REPORT_HINT.format(' '.join(report.replace('"', "'").split())[:300])
+    said = []
+    # With the tool list, although no tool is wanted, because this also puts the chat prompt back into Ollama's cache.
+    result = runtime.generate((*messages[:-1], Message('user', hide_private_name(text) + hint)), 0, MAX_TOKENS, cancel, said.append,
+                              options=options, sampling={**SAMPLING, 'temperature': options.temperature}, tools=TOOLS, on_tool=lambda _call: None)
+    reply = unquoted(''.join(said))
+    if reply and getattr(result, 'stop_reason', None) == 'length':
+        reply = whole_sentences(reply)
+    reply = sums.insult(unworn(reply), text, '')
+    return '' if echoes(reply, report) or recycles(reply, voice()[1]) else reply
 
 
 def plain_words(text):

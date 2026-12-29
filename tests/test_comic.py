@@ -399,7 +399,8 @@ def test_tool_rows_cover_every_tool_without_repeating_the_checks():
     rows = tool_rows.rows()
     checks = {r['text'].lower() for name in ('vague-requests', 'vague-holdout')
               for r in json.loads((kaggle.TESTS / f'{name}.json').read_text(encoding='utf-8'))}
-    assert {name for _, name, _ in rows} == qwen.TOOL_NAMES
+    # These rows are from a finished training. Jobs came later and have their own test, scripts/pilot_agent.py.
+    assert {name for _, name, _ in rows} == qwen.TOOL_NAMES - {'do_task'}
     assert not checks & {text.lower() for text, _, _ in rows}
     for _, name, arguments in rows:
         spec = next(t['function']['parameters'] for t in qwen.TOOLS if t['function']['name'] == name)

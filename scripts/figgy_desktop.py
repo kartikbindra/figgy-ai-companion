@@ -32,6 +32,9 @@ from fastapi.staticfiles import StaticFiles
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
 from scripts.figgy_phone import create_phone_app
 from scripts.figgy_voice import plain_text, voice_mode
+from services.agent.loop import Job
+from services.agent.todos import Todos
+from services.agent.tools import Toolbox
 from services.comic import qwen, trending
 from services.inference.jobs import JobError
 from services.inference.runtime import ROOT, STATE_DIR
@@ -68,6 +71,9 @@ MAX_TIMING_SECONDS = 600
 GPU_CHECK_SECONDS = 15  # How often to look whether a model stuck on the CPU can move back.
 GPU_RETRY_SECONDS = 60  # The wait after a failed move. It doubles each time.
 IDLE_SECONDS = 20
+ANSWER_SECONDS = 300  # How long a job waits for his yes.
+YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|go ahead|do it|go for it|please do|please|confirm(?:ed)?|figgy)\b[\s,.!]*)+", re.I)
+NO = re.compile(r"(?:(?:no|nope|nah|don't|do not|don't do it|cancel(?: (?:it|that))?|leave (?:it|that)(?: alone)?|never ?mind|stop|thanks|figgy)\b[\s,.!]*)+", re.I)
 LOGGER = logging.getLogger(__name__)
 
 
@@ -185,6 +191,8 @@ class Desktop:
         self.closing = threading.Event()
         self.link = None
         self.last_used = time.monotonic()
+        self.todos = Todos(self.store.connect)
+        self.waiting = None  # A job that needs his yes, and when it stops counting.
         with self.store.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS desktop_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         saved = self.get('preferences', {})
@@ -217,6 +225,7 @@ class Desktop:
             conversation = self.store.create('Figgy conversation')
             self.put('conversation', conversation['id'])
             self.conversation = conversation['id']
+            self.waiting = None
             return self.bootstrap()
 
     def bootstrap(self):
@@ -370,6 +379,69 @@ class Desktop:
         except (OSError, subprocess.TimeoutExpired):
             process.terminate()
 
+    def answered(self, text, tools):
+        """The waiting job and his yes or no. Any other message to Figgy drops the job.
+
+        Without `tools` nobody was clearly talking to Figgy, so a yes in the background approves nothing.
+        """
+        if not tools:
+            return None, None
+        with self.lock:
+            (job, until), self.waiting = self.waiting or (None, 0), None
+        said = text.strip().replace('’', "'")
+        yes = True if YES.fullmatch(said) else False if NO.fullmatch(said) else None
+        if not job or yes is None:
+            return None, None
+        if time.monotonic() > until:
+            return None, yes
+        return job, yes
+
+    def run_job(self, runtime, text, turns, append, options, job=None, yes=None):
+        """Do a job in several steps and write its report. Return its metrics."""
+        def step(entry):
+            with self.lock:
+                self.job['steps'].append(entry)
+
+        def tell(words):
+            # Even when he has just pressed Stop: a change that was made has to be reported.
+            with self.lock:
+                self.job['outputs']['reply'] += hide_private_name(words)
+
+        started = time.monotonic()
+        with self.lock:
+            self.job['steps'] = []
+        if job:
+            job.cancel, job.on_step = self.cancel, step
+        else:
+            last = turns[-1] if turns else {}
+            before = ''
+            if 'steps' in last and last['status'] == 'complete':
+                before = f'Just before this he asked: "{last["request"]["prompt"][:300]}" and was told: "{last["outputs"]["reply"][:400]}"\n\nNow he asks: '
+            job = Job(runtime, Toolbox(self.todos), text, owner=qwen.owner(), cancel=self.cancel, on_step=step, before=before)
+        try:
+            report = job.run() if yes is None else job.answer(yes)
+        except Exception:
+            # Also when he stops it. What was already done has to be said.
+            tell(job.interrupted())
+            raise
+        if report.question:
+            with self.lock:
+                self.waiting = job, time.monotonic() + ANSWER_SECONDS
+                self.job['asking'] = True
+            tell(' '.join(filter(None, [report.text, report.question, 'Say yes or no.'])))
+        else:
+            tell(report.text)
+        seconds = round(time.monotonic() - started, 3)
+        if not report.question:
+            try:
+                line = qwen.remark(runtime, job.request, turns, report.text, self.cancel, options=options)
+            except (OSError, RuntimeError, ValueError) as error:
+                LOGGER.warning('Figgy had no insult for the job: %s', error)
+                line = ''
+            if line:
+                append(' ' + hide_private_name(line))
+        return {'job_seconds': seconds, 'job_steps': job.steps, 'answer_seconds': round(time.monotonic() - started, 3), 'stop_reason': 'job'}
+
     def generate(self, conversation, settings, tools=False):
         runtime = self.comedian
         first_sentence = None
@@ -403,16 +475,23 @@ class Desktop:
             if self.cancel.is_set():
                 raise InterruptedError()
             options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
+            waiting, yes = self.answered(text, tools)
             if urgent:
                 append(urgent)
                 metrics = {'tokens': 0, 'seconds': 0, 'stop_reason': 'crisis'}
+            elif waiting:
+                metrics = self.run_job(runtime, text, turns, append, options, waiting, yes)
+            elif yes is not None:
+                append('That question ran out, so I did nothing. Ask me again.')
+                metrics = {'tokens': 0, 'seconds': 0, 'stop_reason': 'expired'}
             else:
                 started = time.monotonic()
                 _, calls, result, context = qwen.answer(runtime, text, turns, memories, self.cancel, stream,
                                                         tools=tools, options=options)
                 answer_seconds = round(time.monotonic() - started, 3)
+                doing = bool(calls) and calls[0]['name'] == 'do_task' and not self.cancel.is_set()
                 with self.lock:
-                    if calls and not self.cancel.is_set():
+                    if calls and not doing and not self.cancel.is_set():
                         self.job['tool'] = {key: calls[0][key] for key in ('name', 'arguments')}
                 # The result times one attempt; answer_seconds covers them all.
                 metrics = {**asdict(result), 'answer_seconds': answer_seconds, 'first_sentence_seconds': first_sentence}
@@ -421,6 +500,9 @@ class Desktop:
                     metrics['gpu_share'] = None if share is None else round(share, 2)
                 if context.get('attempts') is not None:
                     metrics['attempts'] = context['attempts']
+                if doing:
+                    # The job gets his own words, not the model's version of them.
+                    metrics = {**metrics, **self.run_job(runtime, text, turns, append, options)}
             with self.lock:
                 if self.job.get('tool'):
                     # The desktop validates and runs the request. Only its receipt can report success.

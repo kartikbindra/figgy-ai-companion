@@ -249,7 +249,8 @@ class OllamaRuntime:
         return sum(len(m.content.encode('utf-8')) + 32 for m in messages) + 32
 
     def generate(self, messages, strength, max_tokens, cancel, on_text, recipe_id=None, *, options=None,
-                 tools=None, on_tool=None, sampling=None):
+                 tools=None, on_tool=None, sampling=None, input_tokens=None):
+        """`input_tokens` is the caller's own estimate, tools included, for when counting bytes is too strict."""
         if strength:
             raise ValueError('Ollama does not support this activation recipe.')
         if cancel.is_set():
@@ -257,13 +258,15 @@ class OllamaRuntime:
         if isinstance(messages, str):
             payload_messages = [{'role': 'user', 'content': messages}]
         else:
-            payload_messages = [{'role': m.role, 'content': m.content} for m in messages]
+            payload_messages = [{'role': m.role, 'content': m.content,
+                                 **({'tool_calls': list(m.tool_calls)} if getattr(m, 'tool_calls', ()) else {}),
+                                 **({'tool_name': m.tool_name} if getattr(m, 'tool_name', '') else {})} for m in messages]
         options = options or GenerationOptions()
         context_window = options.context_window or 2048
         companion = options.context_window is not None
         budget = context_window - max_tokens - 256 if companion else 2048
         structured = [Message(m['role'], m['content']) for m in payload_messages]
-        if self.count_tokens(structured) > budget:
+        if (self.count_tokens(structured) if input_tokens is None else input_tokens) > budget:
             raise ValueError('Messages exceed the configured conservative input budget.')
         started = time.monotonic()
         decoding = {'temperature': options.temperature, 'num_predict': max_tokens, 'num_ctx': context_window}

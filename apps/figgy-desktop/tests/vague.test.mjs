@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {allowSpoken,commandFromTool,parseCommand,parseReminderFollowUp,whenToSeconds} from '../renderer/commands.js';
 import {createReminders} from '../renderer/timer.js';
-import {cases,holdout,matches} from './score.mjs';
+import {cases,holdout,jobs,matches} from './score.mjs';
 
 test('the parser never misroutes a labelled message, and leaves the rest to the model',()=>{
   for (const {text,expect} of [...cases,...holdout]) {
@@ -56,4 +56,12 @@ test('repeats a daily reminder a day later, not after the first delay again',()=
   now=60_000;
   assert.deepEqual(reminders.advance(),['wake up']);
   assert.equal(reminders.snapshot()[0].deadline,60_000+86_400_000);
+});
+
+test('requests about his own files and to-dos go to the model, never to a web search',()=>{
+  for (const {text,expect} of jobs) assert.equal(parseCommand(text),null,text+' '+JSON.stringify(expect));
+  for (const text of ['look up rent in my files','search for passport on my computer','google the notes in my documents'])
+    assert.equal(parseCommand(text),null,text);
+  assert.equal(parseCommand('look up the best pasta shape').type,'search');
+  assert.equal(parseCommand('search the web for my computer model').type,'search');
 });

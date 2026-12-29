@@ -1,6 +1,6 @@
 """Check the Dark Comedian's tool choices on the real local model. Nothing is executed.
 
-Start Ollama first, then run: python -m scripts.pilot_comic_tools [--part 1/3] [--all] [--holdout]
+Start Ollama first, then run: python -m scripts.pilot_comic_tools [--part 1/3] [--all] [--holdout | --jobs]
 """
 import argparse
 import json
@@ -16,8 +16,8 @@ from services.inference.work import GenerationOptions
 SCORE = ROOT / 'apps' / 'figgy-desktop' / 'tests' / 'score.mjs'
 
 
-def score(calls, holdout=False):
-    output = subprocess.run(['node', str(SCORE), *(['--holdout'] if holdout else [])], input=json.dumps(calls).encode(), capture_output=True, check=True)
+def score(calls, kind=None):
+    output = subprocess.run(['node', str(SCORE), *(['--' + kind] if kind else [])], input=json.dumps(calls).encode(), capture_output=True, check=True)
     return json.loads(output.stdout)
 
 
@@ -32,10 +32,12 @@ def main():
     parser.add_argument('--part', default='1/1')
     parser.add_argument('--all', action='store_true', help='Also send requests the desktop parser already handles')
     parser.add_argument('--holdout', action='store_true', help='Use the separate holdout requests')
+    parser.add_argument('--jobs', action='store_true', help='Use the requests about to-dos and files, and chat that only sounds like them')
     parser.add_argument('--save', type=Path)
     args = parser.parse_args()
+    kind = 'holdout' if args.holdout else 'jobs' if args.jobs else None
     part, parts = map(int, args.part.split('/'))
-    pending = [row['text'] for row in score({}, args.holdout) if args.all or row['by'] == 'model'][part - 1::parts]
+    pending = [row['text'] for row in score({}, kind) if args.all or row['by'] == 'model'][part - 1::parts]
     runtime = qwen.runtime()
     runtime.check_model()
     calls, replies, seconds = {}, {}, []
@@ -46,7 +48,7 @@ def main():
         if call:
             calls[text] = call
         print(f'{seconds[-1]:5.1f}s  {text}\n        {json.dumps(call, ensure_ascii=False) if call else replies[text]}', flush=True)
-    rows = [row for row in score(calls, args.holdout) if row['text'] in pending]
+    rows = [row for row in score(calls, kind) if row['text'] in pending]
     for row in rows:
         if not row['ok']:
             print('MISS', row['text'], '| expected', row['expect'], '| got', row['command'], '| model', calls.get(row['text']))

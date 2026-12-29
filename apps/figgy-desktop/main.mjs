@@ -8,6 +8,9 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const repository = fileURLToPath(new URL('../../',import.meta.url));
+// The owner's own name, keys and settings. Anything already set in the environment wins over the file.
+const settings = join(repository,'.env');
+if (existsSync(settings)) process.loadEnvFile(settings);
 const venv = join(repository, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
 const python = process.env.FIGGY_PYTHON || (existsSync(venv) ? venv : process.platform === 'win32' ? 'python' : 'python3');
 app.setName('Figgy');

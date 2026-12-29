@@ -10,6 +10,18 @@ const TOOL_REPLIES = {
   music:'Silence had a good run.',screen:'Let’s see what the pixels have to say.',call:'Your cue.',
 };
 
+const JOB_STEPS = {
+  list_todos:'Checked the to-do list',add_todo:'Added a to-do',change_todo:'Changed a to-do',finish_todo:'Ticked off a to-do',remove_todo:'Deleted a to-do',
+  find_files:'Looked for files',search_in_files:'Searched inside files',list_folder:'Looked in a folder',read_file:'Read a file',write_file:'Saved a file',
+  add_to_file:'Added to a file',move_file:'Moved a file',delete_file:'Deleted a file',make_folder:'Made a folder',calculate:'Did a sum',
+  declined:'You said no',
+};
+
+export function jobStep({tool,ok}) {
+  if (!ok) return 'Tried something that did not work';
+  return JOB_STEPS[tool]??'Did a step';
+}
+
 export function toolReply({type,action}, message) {
   if ((type==='timer'||type==='reminder')&&action!=='start'&&action!=='pomodoro') return message;
   const tool=({musicControl:'music',journalStatus:'journal'})[type]??type;

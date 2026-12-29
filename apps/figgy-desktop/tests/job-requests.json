@@ -1,0 +1,158 @@
+[
+ {
+  "text": "add milk to my to-do list",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "I need to call the dentist on Friday, put that on my list",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "what's on my to-do list?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "which of my tasks are overdue?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "I finished the lab report, tick it off my list",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "where is my resume?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "find my physics notes",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "what does my pasta recipe file say?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "make a folder called Taxes in Documents",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "move the beach photo to my pictures",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "delete the setup file in my downloads",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "rename invoice_oct to october invoice",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "add up my invoices and save the total",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "read the meeting notes and tell me what I have to do",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "what's in my downloads folder?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "push the library book task to Friday",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "search my files for the word passport",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "write a file called packing.txt with socks and a charger",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "my files are a mess",
+  "expect": null
+ },
+ {
+  "text": "to-do lists are a scam",
+  "expect": null
+ },
+ {
+  "text": "I deleted the wrong file yesterday",
+  "expect": null
+ },
+ {
+  "text": "I have forty tabs and no plan",
+  "expect": null
+ },
+ {
+  "text": "my desktop has two hundred icons on it",
+  "expect": null
+ },
+ {
+  "text": "I spent all day renaming folders",
+  "expect": null
+ },
+ {
+  "text": "my resume is a work of fiction",
+  "expect": null
+ },
+ {
+  "text": "I finally finished my to-do list",
+  "expect": null
+ },
+ {
+  "text": "who needs folders when you have search",
+  "expect": null
+ },
+ {
+  "text": "my invoices are always late",
+  "expect": null
+ },
+ {
+  "text": "I never read meeting notes",
+  "expect": null
+ },
+ {
+  "text": "my downloads folder is a graveyard",
+  "expect": null
+ }
+]

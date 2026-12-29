@@ -10,6 +10,9 @@ const WAKE_WORD = /^(?:hey\s+)?(?:figgy|figgie|figi)[,\s]+/i;
 const PUSH_TO_TALK_TOOLS = new Set(['timer','timerDuration','invalidTimer','reminder','reminderTime','invalidReminder',
   'search','music','musicControl','screen']);
 
+// "Look up the rent in my files" is for the files on this computer, never for the web.
+const ON_THIS_COMPUTER = /\b(?:my|the|this) (?:[\w-]+ ){0,3}(?:files?|folders?|documents|downloads|desktop|computer|laptop|to-?do(?:s| list)?)\b/i;
+
 export function hasWakeWord(text) {
   return WAKE_WORD.test(text.trim());
 }
@@ -183,7 +186,7 @@ function parseIndirect(input) {
   found = match(`(?:remind me (?:to|about)|(?:don['’]?t|do not) let me forget(?: to| about)?|make sure I (?:don['’]?t forget to|remember to)) (.+?)(?:,? (${WHEN}))?`);
   if (found) return startReminder(found[1],found[2]);
   found = match('(?:google|search for|search up|look up|web search) (.+)')??match('(?:search|look) (.+) up');
-  if (found&&!/ on (?:my |the )?spotify$/i.test(found[1])) return {type:'search',query:found[1]};
+  if (found&&!/ on (?:my |the )?spotify$/i.test(found[1])&&!ON_THIS_COMPUTER.test(text)) return {type:'search',query:found[1]};
   if (match('(?:skip|next)(?: (?:this|that|the))? (?:song|track|one)')||match('skip (?:this|that|it)')||/[,.;!] *next(?: one| song| track)?$/i.test(text)) return {type:'musicControl',action:'next'};
   if (match('(?:stop|pause|kill|turn off|shut off) (?:the |this |that |my )?(?:music|song|spotify|playlist)')||match('turn (?:the |this |that )?(?:music|song) off')||match('(?:enough|done) with (?:the |this )?(?:music|song|playlist)'))
     return {type:'musicControl',action:'pause'};
@@ -339,7 +342,7 @@ export function parseToolCommand(text, previous) {
       && /\b(?:screen|spotify|screenshot)\b/i.test(previous?.request?.prompt??'')
       && /\b(?:see|screen|show|screenshot)\b/i.test(previous?.outputs?.reply??'')) return {type:'screen'};
   const search = input.match(/^(?:search (?:the )?(?:web|internet)(?: for)?|look up|find (?:me )?(?:online|on the web))\s+(.+)$/i);
-  if (search) return {type:'search',query:search[1].trim()};
+  if (search&&(/^search/i.test(input)||!ON_THIS_COMPUTER.test(input))) return {type:'search',query:search[1].trim()};
   const claim = input.match(/^(?:fact[ -]check|verify(?: the claim)?)\s+(.+)$/i);
   if (claim) return {type:'search',query:claim[1].trim(),factCheck:true};
   if (/^play (?:some |the |my )?music on (?:my |the )?spotify(?: app)?$/.test(phrase))

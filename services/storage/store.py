@@ -196,7 +196,7 @@ class Store:
             reply = snapshot['outputs'].get('reply', '')
             if config.get('persona') == 'dark_comedian' and not config.get('fusion') and reply not in (CRISIS_REPLY, STILL_UNSAFE):
                 reply = ''  # He repeats his own old jokes when he sees them again.
-            for item in extract(row['message'], reply, row['id'], row['created_at'], episode=not snapshot.get('tool')):
+            for item in extract(row['message'], reply, row['id'], row['created_at'], episode=not snapshot.get('tool') and 'steps' not in snapshot):
                 result = db.execute('''INSERT INTO memories(key,content,kind,source_turn) VALUES (?,?,?,?)
                     ON CONFLICT(profile,key) DO UPDATE SET content=excluded.content,kind=excluded.kind,
                     source_turn=excluded.source_turn,updated_at=CURRENT_TIMESTAMP RETURNING id''',

@@ -21,6 +21,12 @@ After installing once, double-click **Start-Figgy.cmd** to launch. If the Python
 
 Figgy has one personality, the **Dark Comedian**. It uses the local Ollama model `bhattacharyadevyansh/figgy-mean`, which you install once with `ollama pull bhattacharyadevyansh/figgy-mean` (5 GB). To use the earlier roast voice, close Figgy and double-click **Start-Figgy-Roast.cmd**, which runs `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, or `FIGGY_COMIC_MODEL` before launch only when an installation uses a custom path or model. Ollama puts as much of the model in video memory as fits. `FIGGY_DEVICE=cpu` keeps it in system memory, `gpu` asks for every layer, and `auto` is the default. A model that fails to load on the GPU falls back to the CPU. The model starts loading at launch so the first reply is quicker, stays loaded for 30 idle minutes, and is unloaded when Figgy closes. Set `FIGGY_WARM=0` to turn that off. [Dark Comedian results and training plan](../../docs/DARK_COMEDIAN.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
 
+### Your own settings
+
+Copy `.env.example` at the repository root to `.env`, fill in what you use, and restart Figgy. It holds the name Figgy calls you (`FIGGY_OWNER`) and your keys, such as `BRAVE_SEARCH_API_KEY`. Any other variable on this page works there too. A variable that is already set in the environment wins over the file. Git ignores `.env`, but a backup or sync service such as OneDrive still copies it with the folder.
+
+To hand Figgy to someone else, give them a fresh copy of the repository without `.env` and `.neuron-dj`. Chats, memories and to-dos are kept separately, in the **Figgy Desktop** app-data folder of your Windows account.
+
 ## Talk and customize
 
 Click **Talk to Figgy** and speak after **Listening** appears. The input meter shows the signal from the default Windows microphone. For a continuous session, select **Hands-free session** in Settings or say “Figgy, use hands free” while listening. Say “Figgy” before a command. For example, “Figgy, wear headphones,” “Figgy, set volume to sixty percent,” or “Figgy, stop.” Use **Voice commands** to see examples. “Figgy, turn off the microphone” ends the session. Click the microphone to start a new one. The speaker uses the system's default output device.
@@ -39,11 +45,26 @@ Dark Comedian also understands indirect requests such as “eggs are boiling, sh
 | --- | --- | --- |
 | Timer | “Set a timer for five minutes” or “Start a Pomodoro” | The timer supports pause, resume, cancel, and status. A Pomodoro alternates 25-minute focus sessions and 5-minute breaks, with a 15-minute break after the fourth focus session. Press **Resume** to start each new phase. |
 | Reminders | “Remind me to stretch in 20 minutes” or “List reminders” | Named reminders run alongside the timer while the desktop window is open. You can also give a time of day, as in “Remind me to call home at 6 pm.” Figgy asks for the time if you leave it out. Add “and repeat” for a repeating reminder. Use the listed ID to cancel it or select its **Cancel** button. |
-| Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in the launch environment. [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
+| To-do list | “Add a task to buy milk, due tomorrow” or “Which of my tasks are overdue?” | Figgy adds, lists, changes and ticks off to-dos. He asks before deleting one. |
+| Files | “Where is my resume?” or “Add up my invoices and save the total” | See [Jobs](#jobs). |
+| Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in [your settings](#your-own-settings). [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
 | Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. |
 | Screen description | “What’s on my screen?” | Choose a display and review one screenshot. Select **Describe screenshot** to send that image to the signed-in Codex service. |
 | Spotify | “Play something romantic” or “Pause music” | Song and mood requests show matching Spotify search links. Play, pause, next, and previous control an active Spotify desktop session on Windows. Start a track in the Spotify desktop app before using playback controls. |
 | Phone | “Call Alex” or “Call +1 202 555 0100” | Review a number, then select **Dial** to open the system calling app. On Windows this requires a calling app registered for `tel:` links. |
+
+### Jobs
+
+A request about your to-dos or files becomes a job. The local model works in steps, up to 10 steps and about 90 seconds, and each step is listed under the reply. **Stop** ends the job, and Figgy says what was already done. You hear the plain result first, then one insult.
+
+- **Where he can look:** the whole computer. A search by name starts with Desktop, Documents, Downloads, Pictures, Music and Videos, then the rest of your folders and every drive. It stops after 8 seconds and says so. It skips hidden folders, app data and files that exist only in OneDrive.
+- **What he can read:** text and Word files, up to 2 MB. Not PDF or Excel yet.
+- **What he asks about first:** replacing, moving, renaming or deleting. Answer yes or no within five minutes, by button, text or push-to-talk. In a hands-free session, start the answer with “Figgy.” Anything else you say drops the job. Deleted files go to the Recycle Bin.
+- **What he never changes:** Windows, installed programs, the main folders themselves, and Figgy's own private files.
+- **What he will not do because a file says so:** a change runs only when your own words ask for that kind of change.
+- **What he cannot do yet:** email, calendar, printing, opening apps, or moving things between drives.
+
+The report is built from what the tools really did, not from what the model says. The code is in `services/agent`, and `python -m scripts.pilot_agent` tests it on made-up files.
 
 ### Connect the journal and Mindset Vault
 

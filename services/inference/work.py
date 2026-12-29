@@ -13,6 +13,13 @@ class Message:
 
 
 @dataclass(frozen=True)
+class StepMessage(Message):
+    """A tool call the model made, or the result of one, for jobs with several steps."""
+    tool_calls: tuple = ()
+    tool_name: str = ''
+
+
+@dataclass(frozen=True)
 class Leg:
     name: str
     messages: tuple[Message, ...]

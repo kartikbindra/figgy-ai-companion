@@ -3,7 +3,7 @@ import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
 import { splitSentences } from './sentences.js';
 import { createReminders, createTimer, formatTime } from './timer.js';
 import { closeTurn, dropVoice, markTurn, replied, speechAsked, startTurn, startVoice, transcribed } from './timing.js';
-import { createTools, toolReply } from './tools.js';
+import { createTools, jobStep, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
 
 const markdown=new MarkdownIt({html:false,breaks:true}).disable('image');
@@ -103,7 +103,7 @@ function render() {
   elements.notice.textContent=notice;
   const phase=conversationPhase();
   const status={
-    speaking:'Speaking', thinking:handheldTranscribing?'Transcribing handheld audio…':playPhase==='loading'?'Preparing voice…':stopRequested?'Stopping…':caption.kind==='reply'?'Writing reply…':'Thinking…',
+    speaking:'Speaking', thinking:handheldTranscribing?'Transcribing handheld audio…':playPhase==='loading'?'Preparing voice…':stopRequested?'Stopping…':caption.kind==='reply'?'Writing reply…':active?.steps?'Working on it…':'Thinking…',
     listening:'Listening', idle:mic?(mic.transcribing?'Transcribing…':'Opening microphone…'):ready?'Ready to talk':'Connecting to Figgy…',
   }[phase];
   if(elements.phase.textContent!==status) elements.phase.textContent=status;
@@ -124,6 +124,18 @@ function render() {
   }
   $('[data-for="volume"]').textContent=prefs.volume+'%';
   $('[data-for="rate"]').textContent=Number(prefs.rate).toFixed(2)+'×';
+}
+
+// The steps stay on screen until the next message, and so does a question he has not answered.
+function renderJob(turn) {
+  const steps=turn?.steps??[];
+  $('#job-steps').replaceChildren(...steps.map(step=>{
+    const item=document.createElement('li');
+    item.textContent=jobStep(step);
+    return item;
+  }));
+  $('#job-steps').hidden=!steps.length;
+  $('#job-question').hidden=!turn?.asking||!terminal.has(turn.status);
 }
 
 function renderTranscript() {
@@ -334,6 +346,7 @@ async function chat(text,handheld=false,tools=false) {
   busy=true;
   setCaption(text,'prompt');
   notice='';
+  renderJob();
   render();
   // Timing is only a record, so a failure to save it stays quiet.
   const turn=startTurn((id,timings)=>void request('/api/chat/'+id+'/timings',timings).catch(()=>{}));
@@ -359,10 +372,12 @@ async function chat(text,handheld=false,tools=false) {
     while(!terminal.has(active.status)) {
       await new Promise(resolve=>setTimeout(resolve,160));
       const snapshot=await (await request('/api/chat/'+active.id)).json();
-      const changed=snapshot.outputs.reply!==active.outputs.reply||snapshot.status!==active.status||snapshot.error!==active.error;
+      const changed=snapshot.outputs.reply!==active.outputs.reply||snapshot.status!==active.status||snapshot.error!==active.error
+        ||snapshot.steps?.length!==active.steps?.length;
       active=snapshot;
       turns[turns.length-1]=active;
       if(!changed) continue;
+      renderJob(active);
       if(active.outputs.reply) setCaption(active.outputs.reply,'reply');
       if(!terminal.has(active.status)) speakNew();
       renderTranscript();
@@ -571,6 +586,7 @@ async function newChat() {
   if(chatTask) await chatTask;
   await request('/api/conversation',{});
   turns=[];
+  renderJob();
   lastReply=undefined;
   notice='';
   setCaption('What’s on your mind?');
@@ -840,6 +856,10 @@ elements.microphone.addEventListener('click',()=>{
   startMic();
 });
 elements.stop.addEventListener('click',()=>stopAll().catch(fault));
+for(const answer of ['yes','no']) $('#job-'+answer).addEventListener('click',()=>{
+  void unlockAudio().catch(fault);
+  void handleInput(answer).catch(fault);
+});
 $('#timer-toggle').addEventListener('click',()=>applyTimer(timer.snapshot()?.deadline===null?'resume':'pause'));
 $('#timer-cancel').addEventListener('click',()=>applyTimer('cancel'));
 document.addEventListener('visibilitychange',renderTimer);
