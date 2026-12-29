@@ -67,7 +67,9 @@ The board talks to the PC through its USB cable. It must stay plugged into the P
    ```
 
 4. The launcher prints the board's log. Type `test` there to check every part, and fix anything that fails.
-5. When the display says **Flip to talk**, switch on, speak, and switch off. You can talk for up to 24 seconds.
+5. When Figgy looks unimpressed, it is ready. Switch on, speak, and switch off. You can talk for up to 24 seconds.
+
+Figgy starts speaking as soon as its first sentence is ready. After each reply the board's log shows how long that took, counted from the moment you switched off: `First sound 4.70 s after you stopped talking.` Figgy saves the same figure with the turn.
 
 Only one program can use the cable. Close Figgy before uploading a sketch, and close the Serial Monitor before starting Figgy. If the board is not found, add `--serial-port COM11` with its real port.
 
@@ -82,9 +84,26 @@ This lets the board run from any USB charger, but needs a good 2.4 GHz network. 
 
 Speech goes in small blocks, and any block the PC did not confirm is repeated, over the cable or Wi-Fi.
 
-Figgy always answers as the Dark Comedian, which runs on this PC's CPU. In a test, the first reply took about 90 seconds.
+Figgy always answers as the Dark Comedian. If the model cannot load on the graphics card, it runs on the CPU and replies take about 13 seconds. The window says so, and Figgy moves the model back when it is idle and memory is free.
 
 The first compile of the sketch can take several minutes. Later ones are much faster.
+
+## Faces
+
+The face fills the screen. Type `faces` in the launcher to see all eight, 4.5 seconds each.
+
+| Face | When |
+| --- | --- |
+| Unimpressed | Ready and waiting |
+| Listening | It is recording. The bars follow your voice |
+| Thinking | Your words are being sent, or the PC is working on a reply |
+| Roasting | It is speaking. The mouth follows its voice, and loud words turn it orange |
+| Burn landed | For 4.5 seconds after a reply that played to its end |
+| Zipped | For 3 seconds after you stop a reply, and while waiting or speaking at `vol 0` |
+| Sleepy | After 2 minutes with nothing to do |
+| Lost the PC | Figgy Desktop is not answering |
+
+Words appear only for a problem, a missing PC or a running Pomodoro. The drawings are in [faces.h](arduino/figgy_handheld/faces.h), and [face_test.cpp](tests/face_test.cpp) checks them on a PC, without a board.
 
 ## Controls
 

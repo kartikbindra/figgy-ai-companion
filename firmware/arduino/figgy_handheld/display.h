@@ -4,7 +4,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 
-enum Color : uint8_t { BLACK, CREAM, TEAL, GREEN, PURPLE, BLUE, AMBER, RED, GRAY };
+enum Color : uint8_t { BLACK, CREAM, GREEN, BLUE, AMBER, RED, GRAY, WHITE, LIME, ORANGE };
 
 constexpr uint16_t rgb(int r, int g, int b) {
   return (r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3;
@@ -96,21 +96,6 @@ public:
     }
   }
 
-  void oval(int cx, int cy, int rx, int ry, Color color) {
-    for (int y = -ry; y <= ry; y++) {
-      for (int x = -rx; x <= rx; x++) {
-        if (x * x * ry * ry + y * y * rx * rx <= rx * rx * ry * ry) pixel(cx + x, cy + y, color);
-      }
-    }
-  }
-
-  // A shallow curve. A positive bend smiles, zero is a flat line.
-  void smile(int cx, int cy, int halfWidth, int bend, Color color) {
-    for (int x = -halfWidth; x <= halfWidth; x++) {
-      box(cx + x, cy + bend - bend * x * x / (halfWidth * halfWidth), 1, 3, color);
-    }
-  }
-
   void text(int x, int y, const char *value, Color color, int scale = 1) {
     for (; *value; value++, x += 6 * scale) {
       const char c = *value < ' ' || *value > 'z' ? '?' : *value;
@@ -136,8 +121,8 @@ private:
   uint8_t pixels[WIDTH * HEIGHT / 2];  // two pixels per byte; full color would need 40 KB
 
   static constexpr uint16_t PALETTE[16] = {
-    rgb(0, 0, 0),      rgb(255, 244, 224), rgb(40, 200, 190), rgb(60, 220, 100), rgb(170, 100, 255),
-    rgb(70, 140, 255), rgb(255, 180, 40),  rgb(255, 60, 60),  rgb(120, 120, 120),
+    rgb(0, 0, 0),     rgb(255, 244, 224), rgb(60, 220, 100),  rgb(70, 140, 255), rgb(255, 180, 40),
+    rgb(255, 60, 60), rgb(120, 120, 120), rgb(255, 255, 255), rgb(185, 224, 47), rgb(255, 122, 31),
   };
 
   void start(bool data) {

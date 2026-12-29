@@ -19,6 +19,7 @@
 
 #include "adpcm.h"
 #include "display.h"
+#include "faces.h"
 #include "usb_link.h"
 extern "C" {
 #include "state.h"
@@ -60,7 +61,7 @@ constexpr int BLOCK = 256;
 constexpr size_t MAX_RECORDING = MIC_RATE / 2 * 24;      // 24 s; the PC accepts up to 25 s
 constexpr size_t MIN_RECORDING = MIC_RATE / 2 / 4;       // ignore anything under 0.25 s
 constexpr size_t BUFFER_BYTES = 48 * 1024;               // 6 s of mic or 4 s of reply
-constexpr size_t PREBUFFER_BYTES = 12 * 1024;            // 1 s, to ride out Wi-Fi gaps
+constexpr size_t PREBUFFER_BYTES = (USB_LINK ? 4 : 12) * 1024;  // 1 s to ride out Wi-Fi gaps; the cable needs a third of that
 constexpr uint32_t LINK_GRACE_MS = USB_LINK ? 10000 : 45000;  // ride out gaps this long; the PC waits at least as long
 constexpr uint32_t CLIP_RETRY_MS = 90000;                // keep trying to deliver a clip for this long
 constexpr uint32_t REPLY_RETRY_MS = 60000;               // give up on a reply after this long without any sound
@@ -78,8 +79,8 @@ struct Shared {
   fg_link link = {};
   fg_phase remotePhase = FG_OFFLINE;
   Work work = QUIET;
-  bool keepRecording = false, cancelUpload = false;
-  char activity[33] = "", offered[33] = "", playing[33] = "", stopped[33] = "", finished[33] = "";
+  bool keepRecording = false, cancelUpload = false, cutShort = false;
+  char activity[33] = "", offered[33] = "", playing[33] = "", stopped[33] = "", finished[33] = "", answer[33] = "";
   uint64_t workSince = 0, idleSince = 0, stopUntil = 0, noticeUntil = 0;
   char notice[22] = "";
 } state;
@@ -106,6 +107,8 @@ Adpcm micCodec, speakerCodec;
 volatile uint32_t droppedSamples = 0, linkGaps = 0, longestGap = 0, wifiDrops = 0;
 volatile bool wifiJoined = false;
 volatile uint32_t radioSilence = 0, rejoins = 0;
+// When the talking stopped, and how long after that the reply was first heard. In milliseconds, 0 when unknown.
+volatile uint32_t talkEnded = 0, firstSound = 0;
 volatile int micLevel = 0, clipPeak = 0, micSlot = 0, speakerLevel = 0;
 volatile int volume = START_VOLUME;
 
@@ -148,6 +151,7 @@ void stopReply() {
   const char *id = state.playing[0] ? state.playing : state.activity[0] ? state.activity : state.offered;
   if (id[0]) strlcpy(state.stopped, id, sizeof(state.stopped));
   state.stopUntil = nowMs() + 8000;
+  state.cutShort = true;
   if (state.work == WAITING || state.work == PLAYING) setWork(QUIET);
   state.remotePhase = FG_IDLE;
 }
@@ -264,6 +268,7 @@ void speakerTask(void *) {
     if (speakerFlowing && bufferUse == BUFFER_SPEAKER) {
       static uint8_t packed[BLOCK / 2];
       const size_t count = xStreamBufferReceive(audioBuffer, packed, sizeof(packed), 0);
+      if (count && talkEnded && !firstSound) firstSound = max<uint32_t>(1, millis() - talkEnded);
       for (size_t i = 0; i < count; i++) {
         mono[i * 2] = speakerCodec.decode(packed[i] >> 4);
         mono[i * 2 + 1] = speakerCodec.decode(packed[i] & 15);
@@ -336,6 +341,8 @@ void recordAndSend() {
   droppedSamples = 0;
   clipPeak = 0;
   claimBuffer(BUFFER_MIC);
+  talkEnded = 0;
+  firstSound = 0;
   micOpen = stillRecording();
   const uint32_t clip = esp_random();
   NetworkClient client;
@@ -351,6 +358,7 @@ void recordAndSend() {
   while (!last) {
     if (open && !micOpen) {
       open = false;
+      if (!talkEnded) talkEnded = millis();  // the switch sets it itself, to the moment it moved
       vTaskDelay(pdMS_TO_TICKS(20));  // the mic has stopped, so send what is left
     }
     const size_t waiting = xStreamBufferBytesAvailable(audioBuffer);
@@ -442,7 +450,8 @@ void finishSound() {
   claimBuffer(BUFFER_FREE);
 }
 
-// Over USB the reply comes in numbered pieces. One shorter than asked for is the last.
+// Over USB the reply comes in numbered pieces. One shorter than asked for is the last, unless its status is 206:
+// then the PC is still writing the reply, and this is all the sound there is so far.
 bool fetchReplyUsb(const char *id) {
   static uint8_t packet[UsbLink::MAX_REPLY];
   size_t done = 0;
@@ -458,7 +467,7 @@ bool fetchReplyUsb(const char *id) {
       Serial.printf("[figgy] Reply audio unavailable (%d).\n", status);
       break;
     }
-    if (status != 200) {
+    if (status != 200 && status != 206) {
       retries++;
       if (!xStreamBufferBytesAvailable(audioBuffer)) speakerFlowing = false;  // collect a second of sound again
       delay(100);
@@ -468,12 +477,18 @@ bool fetchReplyUsb(const char *id) {
     started = true;
     if (!queueSound(packet, count)) break;
     done += count;
-    progress = millis();
+    if (count) progress = millis();
+    if (status == 206) {
+      speakerFlowing = true;  // whole sentences arrive at once, so nothing is gained by collecting more
+      if (!count) delay(20);
+      continue;
+    }
     complete = count < sizeof(packet);
   }
   if (started) {
     finishSound();
     Serial.printf("[figgy] Played %.1f s%s, %u retries.\n", done * 2.0f / SPEAKER_RATE, complete ? "" : ", stopped early", retries);
+    if (firstSound) Serial.printf("[figgy] First sound %.2f s after you stopped talking.\n", firstSound / 1000.0f);
   }
   return complete;
 }
@@ -543,6 +558,7 @@ void audioTask(void *) {
       if (play) {
         strlcpy(last, state.offered, sizeof(last));
         strlcpy(state.playing, last, sizeof(state.playing));
+        if (talkEnded && !firstSound) strlcpy(state.answer, last, sizeof(state.answer));
         setWork(PLAYING);
       }
     }
@@ -551,7 +567,10 @@ void audioTask(void *) {
     } else if (play) {
       const bool complete = fetchReply(last);
       Lock lock;
-      if (!complete && state.work == PLAYING) setNotice("Reply cut off");
+      if (!complete && state.work == PLAYING) {
+        setNotice("Reply cut off");
+        state.cutShort = true;
+      }
       if (state.work == PLAYING) setWork(QUIET);
       state.playing[0] = '\0';
       strlcpy(state.finished, last, sizeof(state.finished));
@@ -592,7 +611,7 @@ void readId(const String &json, const char *name, char (&out)[33]) {
 String heartbeatBody() {
   Lock lock;
   const uint64_t now = nowMs();
-  char timer[100] = "null", stop[36] = "null", finished[36] = "null", body[340];
+  char timer[100] = "null", stop[36] = "null", finished[36] = "null", heard[72] = "null", body[430];
   if (state.timer.phase != FG_NO_TIMER) {
     snprintf(timer, sizeof(timer), "{\"kind\":\"pomodoro\",\"phase\":\"%s\",\"paused\":%s,\"remaining\":%u}",
              state.timer.phase == FG_FOCUS ? "focus" : "break", state.timer.paused ? "true" : "false",
@@ -600,8 +619,12 @@ String heartbeatBody() {
   }
   if (state.stopped[0] && now < state.stopUntil) snprintf(stop, sizeof(stop), "\"%s\"", state.stopped);
   if (state.finished[0]) snprintf(finished, sizeof(finished), "\"%s\"", state.finished);
-  snprintf(body, sizeof(body), "{\"phase\":\"%s\",\"timer\":%s,\"stop\":%s,\"finished\":%s}",
-           PHASE_NAMES[devicePhase()], timer, stop, finished);
+  const uint32_t sound = firstSound;
+  if (sound && state.answer[0]) {
+    snprintf(heard, sizeof(heard), "{\"activity\":\"%s\",\"ms\":%u}", state.answer, (unsigned)min<uint32_t>(sound, 600000));
+  }
+  snprintf(body, sizeof(body), "{\"phase\":\"%s\",\"timer\":%s,\"stop\":%s,\"finished\":%s,\"first_sound\":%s}",
+           PHASE_NAMES[devicePhase()], timer, stop, finished, heard);
   return body;
 }
 
@@ -637,6 +660,7 @@ void applyHeartbeat(bool success, const String &json) {
   readId(json, "stop", stopped);
   if (state.playing[0] && !strcmp(stopped, state.playing)) {
     strlcpy(state.stopped, stopped, sizeof(state.stopped));
+    state.cutShort = true;
     if (state.work == PLAYING) setWork(QUIET);
   }
   if (state.activity[0] && (!strcmp(stopped, state.activity) || !strcmp(state.stopped, state.activity))) {
@@ -645,6 +669,7 @@ void applyHeartbeat(bool success, const String &json) {
   }
   if (state.work == RECORDING) stopOldReply();
   if (state.work == QUIET && !state.activity[0]) state.link.retry_at = now + 1000;  // nothing is happening
+  if (USB_LINK && state.work == WAITING) state.link.retry_at = now + 100;  // the reply should start as soon as it is there
   // The PC went back to idle without a reply: it heard no speech, or the reply failed.
   if (state.work == WAITING) {
     if (state.activity[0] || state.offered[0] || state.remotePhase == FG_THINKING) state.idleSince = 0;
@@ -795,82 +820,66 @@ bool parseUrl() {
 }
 
 // ---------------- Face ----------------
+FacePainter painter(screen);
+constexpr uint32_t TOUR_MS = 4500;  // how long the "faces" command shows each one
+uint64_t tourFrom = 0;
+
+// The face fills the screen. Words appear only for a notice, a missing PC or a running timer.
 void drawScreen(uint64_t now) {
   if (!screen.ready) return;
+  static FacePicker picker;
   fg_phase phase;
-  char label[22], corner[12] = "";
-  bool timerPaused;
+  char notice[22] = "", hint[22] = "", corner[12] = "";
+  bool timerPaused, playingHere;
   {
     Lock lock;
     phase = devicePhase();
+    if (phase == FG_LISTENING || phase == FG_THINKING) state.cutShort = false;  // a new reply is coming
+    picker.update(phase, state.cutShort, volume == 0, now);
+    playingHere = state.work == PLAYING;
     timerPaused = state.timer.paused;
     if (state.timer.phase != FG_NO_TIMER) {
       const unsigned left = fg_timer_seconds(&state.timer, now);
       snprintf(corner, sizeof(corner), "%s%02u:%02u", state.timer.phase == FG_FOCUS ? "" : "rest ", left / 60 % 100, left % 60);
     }
-    if (now < state.noticeUntil) strlcpy(label, state.notice, sizeof(label));
-    else if (phase == FG_LISTENING) snprintf(label, sizeof(label), "Listening %us", (unsigned)((now - state.workSince) / 1000));
-    else if (phase == FG_THINKING) strlcpy(label, state.work == RECORDING && !captured ? "One moment" : "Thinking", sizeof(label));
-    else if (phase == FG_SPEAKING) strlcpy(label, ON_OFF_SWITCH ? "Flip to interrupt" : "Tap to stop", sizeof(label));
-    else if (phase == FG_IDLE) strlcpy(label, ON_OFF_SWITCH ? "Flip to talk" : "Tap to talk", sizeof(label));
-    else if (!configured) strlcpy(label, "Fill in secrets.h", sizeof(label));
-    else if (USB_LINK) strlcpy(label, "Open Figgy on PC", sizeof(label));
-    else if (WiFi.status() != WL_CONNECTED) strlcpy(label, "Joining Wi-Fi", sizeof(label));
-    else strlcpy(label, state.link.connected ? "Open Figgy on PC" : "Looking for PC", sizeof(label));
+    if (now < state.noticeUntil) strlcpy(notice, state.notice, sizeof(notice));
+    if (phase == FG_RECONNECTING || phase == FG_OFFLINE) {
+      strlcpy(hint, !configured ? "Fill in secrets.h"
+                    : USB_LINK || state.link.connected ? "Open Figgy on PC"
+                    : WiFi.status() != WL_CONNECTED ? "Joining Wi-Fi" : "Looking for PC", sizeof(hint));
+    }
   }
 
-  screen.clear();
-  const bool blink = now % 4200 < 150;
-  const int eyes = 44;
-  int eyeWidth = 12, eyeHeight = blink ? 1 : 17, lookX = 0, lookY = 0;
-  Color accent = TEAL;
-  switch (phase) {
-    case FG_LISTENING: {
-      accent = GREEN;
-      eyeWidth = 14, eyeHeight = blink ? 1 : 20;
-      screen.oval(80, 82, 5, 5, CREAM);
-      const int bar = 2 + min(34, micLevel / 300);  // live mic level on both edges
-      screen.box(8, 50 - bar, 6, bar * 2, GREEN);
-      screen.box(146, 50 - bar, 6, bar * 2, GREEN);
-      break;
-    }
-    case FG_THINKING:
-      accent = PURPLE;
-      lookX = (int)(sinf(now / 500.0f) * 9), lookY = -4;
-      for (int i = 0; i < 3; i++) {
-        const int size = now / 300 % 3 == i ? 5 : 2;
-        screen.oval(64 + i * 16, 84, size, size, PURPLE);
-      }
-      break;
-    case FG_SPEAKING:
-      accent = BLUE;
-      eyeHeight = blink ? 1 : 15 + min(4, speakerLevel / 3000);
-      screen.oval(80, 80, 16 + min(6, speakerLevel / 2500), 2 + min(13, speakerLevel / 1000), CREAM);  // mouth
-      if (speakerLevel > 1500) screen.oval(80, 82, 9, min(8, speakerLevel / 1800), RED);              // tongue
-      for (int i = 0; i < 3; i++) {  // sound waves on both sides, taller when the voice is louder
-        const float wave = 0.55f + 0.45f * sinf(now / 90.0f + i * 1.9f);
-        const int bar = 2 + (int)(min(32, speakerLevel / 400) * wave);
-        screen.box(22 - i * 8, 48 - bar, 5, bar * 2, BLUE);
-        screen.box(133 + i * 8, 48 - bar, 5, bar * 2, BLUE);
-      }
-      break;
-    case FG_IDLE: screen.smile(80, 74, 20, 9, CREAM); break;
-    case FG_RECONNECTING:
-    case FG_OFFLINE:
-      accent = phase == FG_OFFLINE ? RED : AMBER;
-      eyeHeight = 3;
-      screen.smile(80, 80, 15, 0, CREAM);
-      break;
+  Face face = picker.face;
+  float seconds = (now - picker.since) % 3600000 / 1000.0f;  // starts over every hour, so it stays exact
+  float level = 0;
+  if (phase == FG_LISTENING || phase == FG_THINKING || phase == FG_SPEAKING) tourFrom = 0;
+  const uint64_t shown = tourFrom ? (now - tourFrom) / TOUR_MS : FACE_COUNT;
+  if (shown < FACE_COUNT) {
+    face = (Face)shown;
+    seconds = (now - tourFrom) % TOUR_MS / 1000.0f;
+    level = face == Face::Listening ? 1 : FacePainter::pretendVoice(seconds);
+    strlcpy(hint, FACE_NAMES[shown], sizeof(hint));
+  } else {
+    tourFrom = 0;
+    if (face == Face::Listening) level = micLevel / 6000.0f;
+    else if (face == Face::Roasting) level = playingHere ? speakerLevel / 13000.0f : FacePainter::pretendVoice(seconds);
   }
-  for (int x : {50, 110}) {
-    screen.oval(x + lookX, eyes + lookY, eyeWidth, eyeHeight, CREAM);
-    if (eyeHeight > 4) screen.oval(x + lookX + 4, eyes + lookY - 7, 3, 4, BLACK);  // glint
-  }
+  painter.draw(face, seconds, constrain(level, 0.0f, 1.0f));
+
   if (corner[0] && (!timerPaused || now % 1000 < 600)) {
-    screen.text(Display::WIDTH - (int)strlen(corner) * 6 - 2, 2, corner, AMBER);
+    const int width = strlen(corner) * 6;
+    screen.box(Display::WIDTH - width - 5, 0, width + 5, 12, BLACK);
+    screen.text(Display::WIDTH - width - 2, 2, corner, AMBER);
   }
-  screen.box(0, 102, Display::WIDTH, 2, accent);
-  screen.centered(109, label, accent);
+  if (notice[0]) {
+    screen.box(0, 106, Display::WIDTH, 22, BLACK);
+    screen.centered(109, notice, AMBER);
+  } else if (hint[0]) {
+    const int width = strlen(hint) * 6;
+    screen.box((Display::WIDTH - width) / 2 - 3, 116, width + 5, 12, BLACK);
+    screen.text((Display::WIDTH - width) / 2, 118, hint, AMBER);
+  }
   screen.show();
 }
 
@@ -977,6 +986,10 @@ void handleSerial() {
       Lock lock;
       stopReply();
     } else if (line == "status") printStatus();
+    else if (line == "faces") {
+      tourFrom = nowMs();
+      Serial.println("Showing all eight faces. Talking ends it.");
+    }
     else if (line.startsWith("vol ")) {
       volume = constrain(line.substring(4).toInt(), 0, 100);
       Serial.printf("Volume %d%%\n", volume);
@@ -985,7 +998,7 @@ void handleSerial() {
       Serial.printf("Radio power %.1f dBm\n", (int)WiFi.getTxPower() / 4.0f);
     } else if (line.length()) {
       Serial.println("test    check every part\ntalk    same as tapping the button (type it again to send)\n"
-                     "stop    stop the reply\nstatus  connection, levels and memory\nvol 60  speaker volume, 0 to 100\ntx 11   Wi-Fi radio power, 2 to 19 (Wi-Fi only)");
+                     "stop    stop the reply\nstatus  connection, levels and memory\nfaces   show all eight faces\nvol 60  speaker volume, 0 to 100\ntx 11   Wi-Fi radio power, 2 to 19 (Wi-Fi only)");
     }
   }
 }
@@ -1002,7 +1015,11 @@ fg_action readSwitch(bool on, uint64_t now) {
   if (raw != settled && now - changed >= (raw ? SWITCH_ON_MS : SWITCH_OFF_MS)) {
     settled = wanted = raw;
     wantedAt = now;
-    if (!settled) return state.work == RECORDING && state.keepRecording ? FG_TAP : FG_NONE;
+    if (!settled) {
+      if (state.work != RECORDING || !state.keepRecording) return FG_NONE;
+      talkEnded = max<uint32_t>(1, changed);
+      return FG_TAP;
+    }
   }
   if (!wanted) return FG_NONE;
   if (state.work == RECORDING || state.work == UPLOADING) {
