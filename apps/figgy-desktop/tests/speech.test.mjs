@@ -16,6 +16,14 @@ async function waitFor(predicate) {
   assert.fail('The desktop did not finish the simulated step');
 }
 
+// The server's framing, with a letter for each sample.
+function piece(text) {
+  const view = new DataView(new ArrayBuffer(8 + text.length * 2));
+  view.setUint32(0, text.length * 2, true);
+  [...text].forEach((letter, index) => view.setInt16(8 + index * 2, letter.charCodeAt(0), true));
+  return view.buffer;
+}
+
 async function speaking(t, chat) {
   const bundle = await build({entryPoints: [path('../renderer/app.js')], bundle: true, write: false, format: 'iife',
     plugins: [{name: 'native-window', setup(plugin) {
@@ -32,11 +40,15 @@ async function speaking(t, chat) {
   const asked = [], played = [], sources = [];
   window.AudioContext = class {
     state = 'running';
+    currentTime = 0;
     createGain() { return {connect() {}, gain: {setTargetAtTime() {}}}; }
     createAnalyser() { return {connect() {}}; }
-    async decodeAudioData(bytes) { return new TextDecoder().decode(bytes); }
+    createBuffer() {
+      const buffer = {getChannelData: () => ({set(sound) { buffer.text = String.fromCharCode(...[...sound].map(value => value * 32768)); }})};
+      return buffer;
+    }
     createBufferSource() {
-      return {connect() {}, disconnect() {}, start() { played.push(this.buffer); sources.push(this); }, stop() { this.onended(); }};
+      return {connect() {}, disconnect() {}, start() { played.push(this.buffer.text); sources.push(this); }, stop() { this.stopped = true; }};
     }
   };
   const voices = [];
@@ -51,7 +63,7 @@ async function speaking(t, chat) {
       case '/api/preferences': return Response.json(Object.assign(preferences, body));
       case '/api/chat': case '/api/chat/fixture': return Response.json({id: 'fixture', persona: 'companion', status: 'complete',
         request: {prompt: 'Hello'}, outputs: {reply}, error: null, ...chat?.()});
-      case '/api/speech': asked.push(body.text); voices.push(body.persona); return new Response(body.text);
+      case '/api/speech': asked.push(body.text); voices.push(body.persona); return new Response(piece(body.text));
       default: return new Response(null, {status: 404});
     }
   };
@@ -64,7 +76,7 @@ async function speaking(t, chat) {
 
 test('the Voice setting changes the voice that speaks', async t => {
   const {window, played, sources, voices} = await speaking(t);
-  await waitFor(() => played.length === 1 && voices.length === 2);
+  await waitFor(() => played.length === 2 && voices.length === 2);
   assert.deepEqual(voices, ['bm_puck_fable', 'bm_puck_fable']);
   const select = window.document.querySelector('[name="voice"]');
   assert.deepEqual([...select.options].map(option => option.textContent), ['Puck + Fable', 'Puck + Michael']);
@@ -78,23 +90,24 @@ test('the Voice setting changes the voice that speaks', async t => {
 
 test('the next sentence is synthesised while the first plays, and each plays once', async t => {
   const {asked, played, sources} = await speaking(t);
-  await waitFor(() => played.length === 1 && asked.length === 2);
+  await waitFor(() => played.length === 2 && asked.length === 2);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(asked.length, 2); // Only one sentence ahead.
   sources[0].onended();
-  await waitFor(() => played.length === 2 && asked.length === 3);
+  await waitFor(() => played.length === 3 && asked.length === 3);
   sources[1].onended();
-  await waitFor(() => played.length === 3);
   sources[2].onended();
   assert.equal(played.join(' '), reply);
   assert.deepEqual(asked, played);
 });
 
 test('stopping ends speech at once', async t => {
-  const {window, played, asked} = await speaking(t);
-  await waitFor(() => played.length === 1);
+  const {window, played, asked, sources} = await speaking(t);
+  await waitFor(() => played.length === 2);
   window.document.querySelector('#stop').click();
   await new Promise(resolve => setTimeout(resolve, 100));
-  assert.equal(played.length, 1);
-  assert.ok(asked.length <= 2);
+  assert.ok(sources.every(source => source.stopped));
+  assert.deepEqual([played.length, asked.length], [2, 2]);
 });
 
 test('the first sentence plays while the rest is still being written', async t => {

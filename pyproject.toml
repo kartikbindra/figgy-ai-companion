@@ -17,6 +17,7 @@ include = ["services*"]
 
 [tool.setuptools.package-data]
 "services.inference" = ["recipes.json"]
+"services.providers" = ["kokoro_levels.npz"]
 
 [build-system]
 requires = ["setuptools>=77"]

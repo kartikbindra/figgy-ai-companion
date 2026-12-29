@@ -2,6 +2,7 @@ import { COLORS, allowSpoken, commandFromTool, grammarCommands, hasWakeWord, par
 import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
 import { splitSentences } from './sentences.js';
 import { createReminders, createTimer, formatTime } from './timer.js';
+import { RATE, createQueue, readPieces } from './voice.js';
 import { closeTurn, dropVoice, markTurn, replied, speechAsked, startTurn, startVoice, transcribed } from './timing.js';
 import { createTools, jobStep, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
@@ -33,7 +34,8 @@ const hometown={color:'coral',accessory:'none',theme:'system',expression:'auto',
 let prefs={...hometown}, voices={}, turns=[], mascot;
 let ready=false, mic, busy=false, active, stopRequested=false, chatTask;
 let question;
-let audio, gain, meter, samples, source, playback, playPhase;
+let audio, gain, playback, playPhase; // The microphone and the timer sounds
+let voiceAudio, voiceGain, meter, samples, voiceQueue; // Figgy's voice, at its own rate
 let micWorklet;
 let lastReply, caption={text:'Hey, I’m Figgy.',kind:'note'}, notice='', settingQueue=Promise.resolve();
 let displayedCaption=elements.caption.textContent;
@@ -219,7 +221,7 @@ function renderTranscript() {
 }
 
 function audioLevel() {
-  if(!source||!meter) return 0;
+  if(!voiceQueue||!meter) return 0;
   meter.getByteTimeDomainData(samples);
   let energy=0;
   for(const value of samples) energy+=((value-128)/128)**2;
@@ -232,17 +234,28 @@ async function unlockAudio() {
     gain=audio.createGain();
     gain.connect(audio.destination);
     gain.gain.value=prefs.volume/100;
+    voiceAudio=new AudioContext({sampleRate:RATE});
+    voiceGain=voiceAudio.createGain();
+    voiceGain.connect(voiceAudio.destination);
+    voiceGain.gain.value=prefs.volume/100;
+    meter=voiceAudio.createAnalyser();
+    meter.fftSize=256;
+    samples=new Uint8Array(meter.fftSize);
+    meter.connect(voiceGain);
     mascot?.setPlaybackMeter(audioLevel);
   }
-  if(audio.state==='suspended') await audio.resume();
+  for(const context of [audio,voiceAudio]) if(context.state==='suspended') await context.resume();
+}
+
+function setVolume(percent) {
+  for(const [context,output] of [[audio,gain],[voiceAudio,voiceGain]]) output?.gain.setTargetAtTime(percent/100,context.currentTime,.015);
 }
 
 function stopPlayback() {
   if(playback) activity=undefined;
   playback?.abort();
-  if(source) {
-    try { source.stop(); } catch { /* Audio has already ended. */ }
-  }
+  voiceQueue?.stop();
+  voiceQueue=undefined;
   playback=undefined;
   playPhase=undefined;
 }
@@ -309,40 +322,28 @@ async function play(controller,next,isLast,handheld,replyId) {
       return;
     }
     await unlockAudio();
-    const synthesiseNext=async()=>{
-      const sentence=await next();
-      if(sentence===undefined) return;
-      const response=await request('/api/speech',{text:sentence,persona:prefs.voice,rate:prefs.rate},controller.signal);
-      return audio.decodeAudioData(await response.arrayBuffer());
-    };
-    let coming=synthesiseNext();
-    for(;;) {
-      const buffer=await coming;
-      if(buffer===undefined||controller.signal.aborted) break;
-      // Ask for the next sentence now, so it is ready when this one ends.
-      coming=synthesiseNext();
-      coming.catch(()=>{}); // Reported when its turn to play comes.
-      await new Promise(resolve=>{
-        const next=audio.createBufferSource();
-        next.buffer=buffer;
-        next.connect(meter);
-        source=next;
-        next.onended=()=>{
-          if(source===next) source=undefined;
-          next.disconnect();
-          resolve();
-        };
-        playPhase='audio';
-        render();
-        next.start();
-        markTurn('firstAudio');
-      });
+    if(controller.signal.aborted) return;
+    const queue=voiceQueue=createQueue(voiceAudio,meter,ago=>{
+      playPhase='audio';
+      render();
+      markTurn('firstAudio',ago);
+    });
+    let heard; // When the sentence before this one has been heard. Only one sentence is made ahead.
+    for(let sentence;(sentence=await next())!==undefined;) {
+      const response=await request('/api/speech',{text:sentence,persona:prefs.voice,rate:prefs.rate,pieces:true},controller.signal);
+      queue.nextSentence();
+      for await(const piece of readPieces(response.body)) queue.add(piece);
+      const done=queue.finished();
+      await heard;
+      heard=done;
     }
+    await heard;
   } catch(error) {
     if(!controller.signal.aborted) fault(error);
   } finally {
     if(playback===controller){
-      playback=undefined;playPhase=undefined;activity=undefined;render();
+      voiceQueue?.stop(); // After an error, sound that is still waiting to play would otherwise go on.
+      playback=voiceQueue=undefined;playPhase=undefined;activity=undefined;render();
       speakTimerAnnouncement();
     }
   }
@@ -353,7 +354,7 @@ function configure(patch) {
     const previousMode=prefs.micMode;
     prefs=await (await request('/api/preferences',patch)).json();
     if(!prefs.speaker) {clearTimerAnnouncements();stopPlayback();}
-    if(gain) gain.gain.setTargetAtTime(prefs.volume/100,audio.currentTime,.015);
+    setVolume(prefs.volume);
     if(mic&&previousMode!==prefs.micMode){
       closeMic();
       startMic();
@@ -940,7 +941,7 @@ for(const field of fields){
   });
   if(field.type==='range') field.addEventListener('input',()=>{
     const value=Number(field.value);
-    if(field.name==='volume'&&gain) gain.gain.setTargetAtTime(value/100,audio.currentTime,.015);
+    if(field.name==='volume') setVolume(value);
     $('[data-for="'+field.name+'"]').textContent=field.name==='volume'?value+'%':value.toFixed(2)+'×';
   });
 }

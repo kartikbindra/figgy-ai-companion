@@ -5,6 +5,7 @@ from base64 import b64decode
 from binascii import Error as Base64Error
 from contextlib import asynccontextmanager
 from copy import deepcopy
+import ctypes
 from dataclasses import asdict
 import hmac
 from importlib import import_module
@@ -26,7 +27,7 @@ import uuid
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
@@ -40,7 +41,7 @@ from services.home import FIGGY_DIR, ROOT
 from services.inference.work import GenerationOptions, JobError, Message, prompt_text
 from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
 from services.personality.private_labels import hide_private_name
-from services.providers import brave_search, journal, kokoro_speech, whisper_speech
+from services.providers import brave_search, journal, kokoro_pieces, kokoro_speech, whisper_speech
 from services.providers.codex_companion import CodexCompanion
 from services.storage.store import Store
 
@@ -357,7 +358,8 @@ class Desktop:
         if self.closing.is_set() or not kokoro_speech.available():
             return
         try:
-            kokoro_speech.synthesize({'text': 'Ready.', 'persona': self.preferences['voice']})
+            for _piece in kokoro_pieces.stream({'text': 'Ready.', 'persona': self.preferences['voice']}):
+                pass
         except Exception as error:
             LOGGER.warning('Figgy could not warm the voice: %s', error)
 
@@ -639,13 +641,17 @@ def create_app(data_dir, origin, token, *, enable_link=False):
 
     @app.post('/api/speech')
     def speech(body: dict):
-        activity, more = body.pop('device_activity', None), body.pop('more', False)
+        activity, more, pieces = body.pop('device_activity', None), body.pop('more', False), body.pop('pieces', False)
         if type(more) is not bool:
             raise ValueError('Say whether more of the reply follows.')
+        if type(pieces) is not bool or pieces and activity is not None:
+            raise ValueError('Only this computer plays speech in pieces.')
         if activity is not None and (link is None or not valid_activity(activity)):
             raise ValueError('Invalid handheld reply.')
         if isinstance(body.get('text'), str):
             body['text'] = plain_text(body['text'])
+        if pieces:
+            return StreamingResponse(kokoro_pieces.stream(body), media_type='application/octet-stream')
         wav = kokoro_speech.synthesize(body)
         if activity is not None:
             if not link.publish_audio(activity, wav, more=more):
@@ -755,6 +761,28 @@ def create_app(data_dir, origin, token, *, enable_link=False):
     return app
 
 
+def ask_full_speed():
+    """Ask Windows not to put this process in its power-saving mode, which can make the voice twice as slow or worse.
+
+    Windows picks programs without a window of their own, and this server is one.
+    """
+    if sys.platform != 'win32':
+        return False
+
+    class PowerThrottling(ctypes.Structure):
+        _fields_ = [('version', ctypes.c_ulong), ('control', ctypes.c_ulong), ('state', ctypes.c_ulong)]
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+    # Version 1, take control of execution speed (1), and leave the slowing off (0). 4 is ProcessPowerThrottling.
+    wanted = PowerThrottling(1, 1, 0)
+    if kernel.SetProcessInformation(kernel.GetCurrentProcess(), 4, ctypes.byref(wanted), ctypes.sizeof(wanted)):
+        return True
+    LOGGER.warning('Windows may slow the voice down: error %s', ctypes.get_last_error())
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=0)
@@ -767,6 +795,7 @@ def main():
     link_key = os.environ.get('FIGGY_LINK_KEY')
     if link_host and bool(link_cert) != bool(link_key):
         parser.error('Set both FIGGY_LINK_CERT and FIGGY_LINK_KEY for HTTPS.')
+    ask_full_speed()
     # Keep the CPU-only voice model responsive alongside the local LLM.
     os.environ.setdefault('OMP_NUM_THREADS', '4')
     os.environ.setdefault('MKL_NUM_THREADS', '4')

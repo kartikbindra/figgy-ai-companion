@@ -105,6 +105,18 @@ class KokoroSpeechTests(unittest.TestCase):
         self.assertEqual({key: voice['name'] for key, voice in kokoro_speech.catalog()['blends'].items()},
                          {'bm_puck_fable': 'Puck + Fable', 'am_puck_michael': 'Puck + Michael'})
 
+    def test_merging_the_weights_keeps_the_sound(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest('The voice extra is not installed.')
+        layer = torch.nn.utils.weight_norm(torch.nn.Conv1d(2, 3, 3))
+        model, sound = torch.nn.Sequential(layer, torch.nn.ReLU()), torch.randn(1, 2, 20)
+        before = model(sound)
+        kokoro_speech.merge_weights(model)
+        self.assertFalse(hasattr(layer, 'weight_g'))
+        self.assertTrue(torch.allclose(before, model(sound), atol=1e-6))
+
     def test_missing_runtime_reports_setup_error(self):
         with patch.object(kokoro_speech, 'available', return_value=False), self.assertRaises(JobError) as error:
             kokoro_speech.synthesize({'text': 'Hello'})

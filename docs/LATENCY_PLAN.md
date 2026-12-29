@@ -84,6 +84,16 @@ The handheld's turns have no first-sound time. Have the board report when the sw
 | Kokoro on the Intel graphics through OpenVINO | Unknown. No published figure for this chip was found | Needs a download and a listening test, because the voices must sound the same |
 | A smaller model | Model under 1 s | Already judged less funny, so this is the last resort |
 
+### 7. Make the voice start sooner (added 30 December, first four built, on the desktop)
+
+Measurements are in [LATENCY.md](LATENCY.md), under 30 December. In this order:
+
+1. **Ask Windows not to slow the voice.** A few lines in the Python service. In the app this took a sentence from 2.40 to 1.02 s with the window open. Uses more power while he speaks, and the sound does not change. **Done:** 1.85 to 1.16 s with the window minimised, no difference with it in front.
+2. **Merge the model's weights when it loads.** **Done:** identical sound, about 0.04 s faster per sentence.
+3. **Speak in small pieces.** First sound after 0.3 to 0.5 s in place of 0.7 to 2.1 s. **Done on the desktop**, after the user compared samples: 2.31 to 0.75 s from the first sentence to the first sound. Sentences under about 2.2 s are still made whole, because pieces made them too quiet. The handheld still gets whole sentences.
+4. **Hold back a little sound before starting** while the 8B is still writing, because that is when gaps appear. **Done:** each piece says how long to wait. No pauses in 10 real replies. The 30 messages have not been run.
+5. Only then try the Intel graphics (step 6).
+
 Not planned: filler sounds such as "hmm" before the reply. They would improve the number without making the answer arrive sooner.
 
 ## Rules for each step

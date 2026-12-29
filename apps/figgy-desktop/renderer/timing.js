@@ -53,11 +53,12 @@ export function replied(turn,id) {
 }
 
 // 'firstAudio' when this computer starts to play, 'delivered' when the handheld can fetch the first sentence.
-export function markTurn(stage) {
+// `ago` is how many seconds earlier it happened.
+export function markTurn(stage,ago=0) {
   if(!current||current.heard||!['firstAudio','delivered'].includes(stage)) return;
   const {voice,timings,asked}=current;
-  timings.speech_seconds=since(asked);
-  if(stage==='firstAudio'&&voice?.silence!==undefined) timings.first_audio_seconds=voice.silence+since(voice.start);
+  timings.speech_seconds=since(asked)-ago;
+  if(stage==='firstAudio'&&voice?.silence!==undefined) timings.first_audio_seconds=voice.silence+since(voice.start)-ago;
   current.heard=true;
   if(current.id) finish(current); // Timings can only be saved with a finished reply.
 }

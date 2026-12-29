@@ -136,3 +136,45 @@ Measured from the end of the recording to the first sound, with the real server,
 | First sentence first (new) | 4.7 | 6.5 | 10 |
 
 The two sets used different messages, so small differences mean nothing here. Old means the whole reply in one clip, untrimmed silence and a 12 KB buffer. In the new set, 2 of 10 replies paused for more than 0.4 s between sentences (0.44 s and 1.13 s). Not measured on the real board.
+
+## 30 December: why the voice is slow, and what helps
+
+The full-speed setting, the merged weights and speaking in pieces were built the same day, the pieces for the desktop only. The steps are in [LATENCY_PLAN.md](LATENCY_PLAN.md), step 7.
+
+About 90% of Kokoro's time goes to its last stage, which turns the planned sentence into sound. Nothing plays until the whole sentence is finished.
+
+**Windows sometimes runs the voice at reduced speed.** Windows can move a program without a window of its own to a power-saving mode, and Figgy's Python service is one. A program can ask not to be slowed (`SetProcessInformation`, execution speed throttling off). The same 51-character sentence in the real app, five tries each, taking turns:
+
+| Median seconds | Windows decides | Full speed asked |
+| --- | ---: | ---: |
+| Figgy window open | 2.40 | 1.02 |
+| Pet mode | 1.08 | 1.00 |
+| After building it: window in front, six tries | 0.94 | 0.93 |
+| After building it: window minimised, six tries | 1.85 | 1.16 |
+
+Windows decides when to do this, so the gain varies. In a separate program it was 1.98 against 1.13 s one time, and 0.95 against 0.93 s another. Forced into power saving it took 5.94 s. So the setting matters most while Figgy is behind other windows or minimised.
+
+**Merged weights.** Kokoro's 89 split layers are now worked out once, when it loads. With the same random seed the sound is identical, sample for sample. The gain is small: 0.64 to 0.60 s for 17 characters and 1.87 to 1.82 s for 96.
+
+**Speaking in small pieces.** Plan the whole sentence, then make and play the sound in pieces, with the voice's average loudness figures in place of the sentence's own. With full speed asked and the model's weights merged, median of three:
+
+| Sentence | Whole sentence | First piece |
+| --- | ---: | ---: |
+| 17 characters | 0.73 s | 0.34 s |
+| 51 characters | 1.05 s | 0.41 s |
+| 96 characters | 2.11 s | 0.51 s |
+
+No gaps between pieces with the model idle. While the 8B was writing, two tries: the first piece of the 51-character sentence took about 1.0 s against 2.3 to 3.1 s for the whole sentence, but the longest gap was 0.27 to 0.56 s. The 96-character try failed on a timeout and is not counted. The sound differs from today's by 2.7 to 4.7 dB, against 1.3 to 1.8 dB between two ordinary runs, so it needs a listening test. Samples are in `.artifacts/voices/pieces-test`.
+
+**Built: pieces without pauses.** Each piece arrives with the number of seconds it is safe to wait, worked out from how long that piece took, plus 25%. With no extra, 5 of 10 test sentences had a pause while the 8B was writing; with 25%, none had one over 0.05 s, for about 0.1 s more waiting. Real replies in the real app, with the mean voice and volume at 0, after the app had finished loading:
+
+| Median seconds | Whole sentences, 5 replies | In pieces, the same 5 questions | In pieces, all 10 replies |
+| --- | ---: | ---: | ---: |
+| First sentence written, to first sound | 2.31 | 0.75 | 0.98 |
+| Message sent, to first sound | 4.87 | 4.28 | 4.66 |
+
+None of the 10 replies had a pause; five were in pet mode. The second row also depends on how long the 8B takes to write its first sentence, which varied more than the voice did, so compare the first row. The slowest voice wait was 1.89 s.
+
+**Short sentences are still made whole.** The average levels do not fit them: "Oh." came out silent, and "Sure thing." 4 to 8 dB too quiet. At 2.2 s of sound and above, pieces stayed within 2.5 dB of the usual loudness in every half second.
+
+For roughly the first 15 s after opening, the voice is still loading behind the 8B; a first reply then waited 6.25 s for it. The handheld still gets whole sentences.

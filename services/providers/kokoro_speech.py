@@ -76,7 +76,17 @@ def catalog():
 def load_model():
     from kokoro import KModel
 
-    return KModel(repo_id=MODEL_ID).to('cpu').eval()
+    return merge_weights(KModel(repo_id=MODEL_ID).to('cpu').eval())
+
+
+def merge_weights(model):
+    """Work out the split weights once. Kokoro stores them in a form for training and would rebuild them for every sentence."""
+    from torch.nn.utils import remove_weight_norm
+
+    for module in model.modules():
+        if hasattr(module, 'weight_g'):
+            remove_weight_norm(module)
+    return model
 
 
 @cache
@@ -119,7 +129,8 @@ def _selection(persona):
     raise ValueError('Choose an available Figgy voice mode.')
 
 
-def synthesize(body):
+def check(body):
+    """Return the text, voice and rate of a request that can be spoken."""
     if set(body) - {'text', 'rate', 'persona'}:
         raise ValueError('Local speech accepts text, rate, and persona.')
     persona = body.get('persona', COMPANION_PERSONA)
@@ -134,6 +145,11 @@ def synthesize(body):
         raise ValueError('Speaking speed must be between 0.75 and 2.5.')
     if not available():
         raise JobError(503, 'Install the Kokoro voice extra to use local speech. See the voice setup guide.')
+    return text.strip(), preset.voice, rate
+
+
+def synthesize(body):
+    text, voice, rate = check(body)
 
     try:
         parts = []
@@ -142,9 +158,9 @@ def synthesize(body):
                 output.setnchannels(1)
                 output.setsampwidth(2)
                 output.setframerate(SAMPLE_RATE)
-                pipeline = load_pipeline(preset.voice[0])
+                pipeline = load_pipeline(voice[0])
                 _use_threads()
-                for result in pipeline(text.strip(), voice=_voice_pack(pipeline, preset.voice), speed=rate):
+                for result in pipeline(text, voice=_voice_pack(pipeline, voice), speed=rate):
                     if result.audio is None:
                         continue
                     samples = result.audio.detach().cpu().clamp(-1, 1).mul(32767).short().numpy()

@@ -155,3 +155,13 @@ def test_phone_server_serves_the_dialer_without_desktop_endpoints():
     for path in ('/app.js', '/health', '/api/bootstrap', '/docs'):
         assert client.get(path).status_code == 404
     assert client.post('/api/tools/search', json={'query': 'Venus'}).status_code == 404
+
+
+def test_speech_in_pieces_is_only_for_this_computer(tmp_path):
+    client = TestClient(create_app(tmp_path, ORIGIN, ''), base_url=ORIGIN)
+    with patch('scripts.figgy_desktop.kokoro_pieces.stream', return_value=iter([b'one', b'two'])) as stream:
+        reply = client.post('/api/speech', json={'text': '**Hi.**', 'persona': 'bm_puck_fable', 'pieces': True})
+    assert (reply.status_code, reply.content) == (200, b'onetwo')
+    stream.assert_called_once_with({'text': 'Hi.', 'persona': 'bm_puck_fable'})
+    for wrong in ({'pieces': 'yes'}, {'pieces': True, 'device_activity': 'a' * 32}):
+        assert client.post('/api/speech', json={'text': 'Hi.', **wrong}).status_code == 400

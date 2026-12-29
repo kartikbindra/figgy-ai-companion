@@ -176,9 +176,9 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
       frequency:{setValueAtTime(value){pitches.push(value);}},
       connect(node){return node;},disconnect(){},start(){},stop(){},
     };}
-    async decodeAudioData(){return {};}
+    createBuffer(){return {getChannelData:()=>new Float32Array(1)};}
     createBufferSource(){
-      return {connect(){},disconnect(){},start(){sources.push(this);},stop(){this.onended();}};
+      return {connect(){},disconnect(){},start(){sources.push(this);},stop(){}};
     }
   };
   window.fetch=async(url,options)=>{
@@ -188,7 +188,7 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
       case '/api/preferences': return Response.json(Object.assign(preferences,body));
       case '/api/chat': return Response.json({id:'fixture',persona:'companion',status:'complete',
         request:{prompt:'Hello'},outputs:{reply:'An existing reply.'},error:null});
-      case '/api/speech': speech.push(body.text);return new Response(new Uint8Array([1]));
+      case '/api/speech': speech.push(body.text);return new Response(new Uint8Array([2,0,0,0,0,0,0,0,1,0])); // One piece of one sample
       default: return new Response(null,{status:404});
     }
   };
