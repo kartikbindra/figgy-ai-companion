@@ -11,10 +11,10 @@ import threading
 from pathlib import Path
 
 from scripts.figgy_usb import Bridge
+from services.home import FIGGY_DIR, ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 SKETCH = ROOT / 'firmware' / 'arduino' / 'figgy_handheld'
-KEYS = ROOT / '.neuron-dj' / 'handheld.json'
+KEYS = FIGGY_DIR / 'handheld.json'
 DESKTOP = ROOT / 'apps' / 'figgy-desktop'
 
 

@@ -13,7 +13,7 @@ from services.agent.loop import Job, claimed, not_yet, tokens, unproven
 from services.agent.todos import Todos
 from services.agent.tools import SPECS, Ask, Done, Refused, Toolbox
 from services.comic import qwen
-from services.inference.runtime import GenerationResult
+from services.inference.work import GenerationOptions, GenerationResult
 from services.providers.ollama import OllamaRuntime
 from scripts.figgy_desktop import Desktop
 
@@ -402,3 +402,15 @@ def test_the_owner_name_comes_from_the_settings(app, monkeypatch):
     monkeypatch.setenv('FIGGY_OWNER', ' Asha ')
     system = qwen.build(app.comedian, 'Hello.', [], ())[0][0].content
     assert 'You are talking to Asha.' in system and 'Kartik' not in system
+
+
+def test_a_tool_call_written_as_text_is_not_an_insult():
+    class Writes:
+        companion_context = 6144
+
+        def generate(self, _messages, _strength, _limit, _cancel, on_text, **_options):
+            on_text('Save_note\n{"destination": "journal", "text": "x"}')
+            return SimpleNamespace(stop_reason='stop')
+        def count_tokens(self, _messages, **_options):
+            return 100
+    assert qwen.remark(Writes(), 'Make a tag', [], 'Made the journal tag "Music".', threading.Event(), options=GenerationOptions(.8)) == ''

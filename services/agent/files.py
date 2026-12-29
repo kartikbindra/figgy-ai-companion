@@ -8,7 +8,7 @@ import time
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from services.inference.runtime import ROOT, STATE_DIR
+from services.home import FIGGY_DIR, ROOT
 
 
 SEARCH_SECONDS = 8
@@ -60,7 +60,7 @@ def inside(path, folder):
 
 def private(path):
     """Figgy's own passwords and tokens. No job needs them."""
-    return inside(path, STATE_DIR) or inside(path, ROOT) and Path(path).name.lower().startswith('.env') or Path(path).name.lower() == 'figgy.sqlite3'
+    return inside(path, FIGGY_DIR) or inside(path, ROOT) and any(part.startswith(('.env', '.neuron-dj')) for part in map(str.lower, Path(path).parts)) or Path(path).name.lower() == 'figgy.sqlite3'
 
 
 def system(path):

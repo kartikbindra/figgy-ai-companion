@@ -2,7 +2,7 @@
 import asyncio
 import re
 
-from services.inference.jobs import JobError
+from services.inference.work import JobError
 
 
 FIGGY_VOICE = 'en-GB-RyanNeural'

@@ -13,7 +13,7 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from services.conversations.service import CompanionService
-from services.inference.runtime import STATE_DIR
+from services.home import FIGGY_DIR
 from services.inference.work import GenerationOptions
 from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
 from services.personality.profiles import PROFILES
@@ -47,8 +47,8 @@ def main():
     if runtime.status()['state'] != 'ready':
         raise SystemExit(runtime.status()['message'])
     service = CompanionService(runtime, None, None)
-    STATE_DIR.mkdir(exist_ok=True)
-    output = STATE_DIR / ('figgy-pilot-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.jsonl')
+    FIGGY_DIR.mkdir(exist_ok=True)
+    output = FIGGY_DIR / ('figgy-pilot-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.jsonl')
     cancel = threading.Event()
     with output.open('x', encoding='utf-8') as destination:
         for persona in args.personas:

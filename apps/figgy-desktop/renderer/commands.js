@@ -201,7 +201,7 @@ function parseIndirect(input) {
   found = input.match(/^(?:note to self|jot (?:this |that )?down|write (?:this|that) down|make a note|take a note|note (?:this|that) down)\s*[,:.–—-]?\s+(?:that\s+)?([\s\S]+)$/i);
   if (found) return {type:'journal',kind:'thought',content:found[1].trim(),review:true};
   found = input.match(/^(?:journal this|(?:put|log|write|add) (?:this |that )?(?:in|into|to) (?:my |the )?journal(?: that)?|(?:dear|new) (?:diary|journal)(?: entry)?)\s*[,:.–—-]?\s+(?:that\s+)?([\s\S]+)$/i);
-  if (found) return {type:'journal',kind:'progress',content:found[1].trim(),review:true};
+  if (found) return DETAILED.test(input) ? null : {type:'journal',kind:'progress',content:found[1].trim(),review:true};
   found = match('(?:dial|ring|ring up|call up) (.+)')??match('give (.+?) a (?:call|ring)')??match('get (.+?) on the phone');
   if (found&&!/^(?:me|it|this|that|yourself|us)$/i.test(found[1])) return {type:'call',target:found[1]};
   return null;
@@ -304,6 +304,9 @@ function parseTimerCommand(phrase, input) {
   return {type:'timer',action,seconds};
 }
 
+// A note with a day or a tag needs a job. Saving it as plain text would lose them. services/agent/journal.py has the same rule.
+const DETAILED = /\btag(?:s|ged)?\b|\bscore\b|\b(?:(?:journal|diary|entry) on|for|under|dated) (?:(?:last |the day before )?(?:yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|\d)/i;
+
 export function parseToolCommand(text, previous) {
   const addressed = hasWakeWord(text);
   const input = text.trim().replace(WAKE_WORD,'')
@@ -316,7 +319,7 @@ export function parseToolCommand(text, previous) {
   const journal = input.match(/^(?:save|log|add|record)\s+(?:(?:my|a|this|today['’]s)\s+)?(?:(?:daily )?progress|(?:journal )?entry|thought|reflection)(?=\s)/i);
   const destination = journal && input.slice(journal[0].length)
     .match(/^\s+(?:to|in|into|on)\s+(?:(?:my|the)\s+)?(journal|mindset\s+vault)(?=$|[\s:,.!?–—-])\s*(?:[:,.!?–—-]\s*)?/i);
-  if (destination) {
+  if (destination&&!DETAILED.test(input)) {
     const kind = normalize(destination[1]) === 'mindset vault' ? 'thought' : 'progress';
     return {type:'journal',kind,content:input.slice(journal[0].length+destination[0].length).trim()};
   }

@@ -1,9 +1,9 @@
 """Lazy, local-only model adapter. This module can be imported without ML packages."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from .recipes import all_components, components, CATALOG_HASH
+from .work import GenerationResult
 import hashlib
 import copy
 import importlib.util
@@ -19,19 +19,6 @@ CACHE_DIR = ROOT / '.cache/huggingface'
 MODEL_ID = 'Qwen/Qwen3.5-4B'
 MODEL_REVISION = '851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a'
 RECIPE_ID = 'qwen-persona-pair-v1'
-
-
-@dataclass(frozen=True)
-class GenerationResult:
-    tokens: int
-    seconds: float
-    stop_reason: str
-    recovery: str | None = None
-    first_token_seconds: float | None = None
-    load_seconds: float | None = None
-    prompt_tokens: int | None = None
-    prompt_eval_seconds: float | None = None
-    tokens_per_second: float | None = None
 
 
 class LocalRuntime:

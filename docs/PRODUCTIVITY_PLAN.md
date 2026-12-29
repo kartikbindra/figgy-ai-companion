@@ -13,6 +13,10 @@ Written 29 December 2026. Stages 0 and 1 and the approvals from stage 2 were bui
 3. **No cloud model for now.** Build the local Qwen harness first.
 4. **Reports:** the plain result, then one insult.
 
+## The journal, added 29 December
+
+Jobs can use nine tools of the journal: entries, numbers, tags, the shopping, book and task lists, and saving a thought. Figgy starts the journal's tools with himself and stops them when he closes. The Mindset Vault is add-only, and the tool that read it was removed from the journal's own server. The journal's tools are offered only when you speak of it, so the other jobs keep their short list. `python -m scripts.pilot_agent --journal` tests this on a made-up journal. [How to use it](../apps/figgy-desktop/README.md#connect-the-journal-and-mindset-vault)
+
 ## Where Figgy was before this
 
 | Today | Why it matters |

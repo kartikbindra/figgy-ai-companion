@@ -13,8 +13,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPHandler, Request, build_opener
 from urllib.error import HTTPError
 
-from services.inference.runtime import GenerationResult
-from services.inference.work import GenerationOptions, Message
+from services.inference.work import GenerationOptions, GenerationResult, Message
 
 
 DEFAULT_MODEL = 'huihui_ai/qwen3-abliterated'

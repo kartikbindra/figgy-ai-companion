@@ -7,7 +7,7 @@ import os
 import threading
 import wave
 
-from services.inference.jobs import JobError
+from services.inference.work import JobError
 from services.personality.compose import COMPANION_PERSONA
 
 

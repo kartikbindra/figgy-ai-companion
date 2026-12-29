@@ -154,5 +154,121 @@
  {
   "text": "my downloads folder is a graveyard",
   "expect": null
+ },
+ {
+  "text": "what's on my shopping list?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "add milk and eggs to my shopping list",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "I bought the soap, tick it off my shopping list",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "what did I write in my journal yesterday?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "how many days did I skip in my journal this month?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "summarise my journal for last week",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "which books are left on my reading list?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "I finished Dune, move it to my read books",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "put Project Hail Mary on my list of books to read",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "what's in my mindset vault?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "what tags do I have in my journal?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "make a new journal tag called Music",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "add to my journal for yesterday: fixed the amplifier noise, tag it Acads 4",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "how much time did I give Acads in my journal this month?",
+  "expect": {
+   "type": "job"
+  }
+ },
+ {
+  "text": "my journal is mostly complaints",
+  "expect": null
+ },
+ {
+  "text": "shopping lists are for people with money",
+  "expect": null
+ },
+ {
+  "text": "I read a whole book last weekend",
+  "expect": null
+ },
+ {
+  "text": "books are just slow movies",
+  "expect": null
+ },
+ {
+  "text": "I forgot to write in my journal again",
+  "expect": null
+ },
+ {
+  "text": "my shopping habits are a crime scene",
+  "expect": null
+ },
+ {
+  "text": "who even keeps a diary these days",
+  "expect": null
+ },
+ {
+  "text": "I bought eggs yesterday and dropped them",
+  "expect": null
  }
 ]

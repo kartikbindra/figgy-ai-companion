@@ -15,9 +15,8 @@ if __package__ in (None, ''):
 
 from scripts import figgy_voice as speech
 from services.conversations.service import CompanionService
-from services.inference.jobs import JobError
-from services.inference.runtime import STATE_DIR
-from services.inference.work import GenerationOptions, prompt_text
+from services.home import FIGGY_DIR
+from services.inference.work import GenerationOptions, JobError, prompt_text
 from services.comic import qwen
 from services.personality.compose import COMPANION_PERSONA, COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality, number
 from services.personality.private_labels import PrivateNameStream, hide_private_name
@@ -510,7 +509,7 @@ class FiggyCLI:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--database', type=Path, default=STATE_DIR / 'figgy-cli.sqlite3', help='Private CLI chat and settings database')
+    parser.add_argument('--database', type=Path, default=FIGGY_DIR / 'figgy-cli.sqlite3', help='Private CLI chat and settings database')
     parser.add_argument('--conversation', help='Open a conversation by ID or prefix')
     parser.add_argument('--silent', action='store_true', help='Turn off automatic speech for this run')
     modes = parser.add_mutually_exclusive_group()

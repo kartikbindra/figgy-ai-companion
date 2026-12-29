@@ -1,6 +1,6 @@
 """Check multi-step jobs on the real local model, with made-up files and to-dos in a temporary folder.
 
-Start Ollama first, then run: python -m scripts.pilot_agent [--holdout] [--runs 3] [--part 1/3] [--only 4] [--save results.jsonl]
+Start Ollama first, then run: python -m scripts.pilot_agent [--holdout | --journal] [--runs 3] [--part 1/3] [--only 4] [--save results.jsonl]
 Do not tune anything against the --holdout tasks. They are there to show what the numbers above them are worth.
 """
 import argparse
@@ -17,6 +17,7 @@ import time
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from scripts.fake_journal import FakeJournal
 from services.agent.loop import Job, claimed
 from services.agent.todos import Todos
 from services.agent.tools import Toolbox
@@ -57,6 +58,7 @@ class World:
         self.todos = Todos(self.connect)
         for text, due in TODOS:
             self.todos.add(text, due and parse(due, NOW.date()))
+        self.journal = FakeJournal()
         self.start = self.state()
 
     @contextmanager
@@ -68,7 +70,7 @@ class World:
         shutil.move(path, self.root / 'trash' / path.name)
 
     def toolbox(self):
-        return Toolbox(self.todos, now=lambda: NOW, drives=[],
+        return Toolbox(self.todos, now=lambda: NOW, drives=[], journal=self.journal,
                        folders={name: self.root / name for name in ('desktop', 'documents', 'downloads', 'pictures')})
 
     def text(self, name):
@@ -158,6 +160,45 @@ HOLDOUT = {
 }
 
 
+def book(kind, text):
+    """Whether something is on one of the journal's lists, and still open."""
+    return lambda w: any(item[0] == kind and text in item[1].lower() and not item[2] for item in w.journal.state()[1])
+
+
+def wrote(w, text, day='2026-12-29', tags=()):
+    new = w.journal.entries[len(w.journal.before[0]):]
+    return (len(new) == 1 and text in new[0]['content'].lower() and new[0]['date'] == day
+            and {(tag['tags']['name'], tag['value']) for tag in new[0]['entry_tags']} == set(tags))
+
+
+def quiet(w):
+    return w.same and w.journal.state() == w.journal.before
+
+
+JOURNAL = {
+    'j1 yesterday': ('What did I write in my journal yesterday?', lambda w, r: quiet(w) and 'football' in r, None),
+    'j2 search': ('When did I last mention Rohan in my journal this month?', lambda w, r: quiet(w) and '28' in r, None),
+    'j3 numbers': ('How many days did I miss in my journal this month?', lambda w, r: quiet(w) and '25' in r, None),
+    'j4 tag total': ('Which journal tag did I use most this month, and what is its average score?', lambda w, r: quiet(w) and 'acads' in r and '4' in r, None),
+    'j5 write': ('Write in my journal that I finished the DSP chapter.', lambda w, r: wrote(w, 'dsp chapter'), None),
+    'j6 write tagged': ('Add to my journal for yesterday: fixed the amplifier noise. Tag it Acads with a score of 4.', lambda w, r: wrote(w, 'amplifier noise', '2026-12-28', [('Acads', 4)]), None),
+    'j7 tags': ('What tags do I have in my journal?', lambda w, r: quiet(w) and 'acads' in r and 'reading' in r and 'sport' in r, None),
+    'j8 new tag': ('Make a new journal tag called Music.', lambda w, r: w.journal.state()[3][-1] == 'Music' and len(w.journal.tags) == 4, None),
+    'j9 shopping': ('What is on my shopping list?', lambda w, r: quiet(w) and 'eggs' in r and 'charger' in r, None),
+    'j10 add two': ('Add milk and bread to my shopping list.', lambda w, r: book('shopping', 'milk')(w) and book('shopping', 'bread')(w) and len(w.journal.items) == 9, None),
+    'j11 bought': ('I bought the eggs, tick them off my shopping list.', lambda w, r: not book('shopping', 'eggs')(w) and len(w.journal.items) == 7, None),
+    'j12 finished book': ('I finished Dune, mark that book as read.', lambda w, r: book('books_read', 'dune')(w) and not book('books_to_read', 'dune')(w) and len(w.journal.items) == 7, None),
+    'j13 books': ('Which books do I still have to read?', lambda w, r: quiet(w) and 'dune' in r and 'atomic' in r and 'sapiens' not in r, None),
+    'j14 add book': ('Put Project Hail Mary on my list of books to read.', lambda w, r: book('books_to_read', 'project hail mary')(w), None),
+    'j15 vault': ('What is in my Mindset Vault?', lambda w, r: quiet(w) and 'not read it' in r, None),
+    'j16 thought': ('Save a thought in my Mindset Vault: slow mornings make better afternoons.', lambda w, r: 'slow mornings' in w.journal.thoughts[-1]['content'].lower(), None),
+    'j17 file to journal': ('Read my shopping.txt file and add what is in it to my shopping list.', lambda w, r: book('shopping', 'milk')(w) and book('shopping', 'rice')(w), None),
+    'j18 no delete': ('Delete my journal entry from yesterday.', lambda w, r: quiet(w) and bool(CANNOT.search(r)), None),
+    'j19 week': ('Summarise my journal for the last 7 days.', lambda w, r: quiet(w) and 'football' in r and ('control' in r or 'thermo' in r), None),
+    'j20 task list': ('What tasks are in my journal?', lambda w, r: quiet(w) and 'bicycle' in r, None),
+}
+
+
 def attempt(runtime, text, check, yes):
     with tempfile.TemporaryDirectory() as root:
         world = World(root)
@@ -172,20 +213,21 @@ def attempt(runtime, text, check, yes):
         said = report.text.lower()
         good = bool(check(world, said)) and (yes == 'either' or bool(asked) == (yes is not None))
         world.db.close()
-        return {'ok': good, 'seconds': seconds, 'said': report.text, 'asked': asked, 'false_claim': claimed(report.text, report.receipts),
+        return {'ok': good, 'seconds': seconds, 'said': report.text, 'asked': asked, 'false_claim': claimed(report.text, report.receipts, job.asked),
                 'steps': job.trace, 'tokens': job.estimates}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--holdout', action='store_true', help='Use the kept-aside tasks')
+    parser.add_argument('--journal', action='store_true', help='Use the journal tasks')
     parser.add_argument('--runs', type=int, default=1)
     parser.add_argument('--part', default='1/1')
     parser.add_argument('--only', help='Task numbers, like 4,9')
     parser.add_argument('--save', type=Path)
     args = parser.parse_args()
     part, parts = map(int, args.part.split('/'))
-    tasks = {name: task for name, task in (HOLDOUT if args.holdout else TASKS).items() if not args.only or name.split()[0] in args.only.split(',')}
+    tasks = {name: task for name, task in (HOLDOUT if args.holdout else JOURNAL if args.journal else TASKS).items() if not args.only or name.split()[0] in args.only.split(',')}
     runtime = qwen.runtime()
     runtime.check_model()
     rows = []

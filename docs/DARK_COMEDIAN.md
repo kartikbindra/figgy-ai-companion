@@ -88,7 +88,7 @@ Claude wrote most of the replies used as good examples in the December 23 prefer
 
 The December 9 style test has 512 prompts. The saved export covers 184 of them, and Kartik wrote his own reply to 33. Those replies tease him about the exact silly thing, ask what happened next, and turn helpful when he is stuck. The deadpan prompt forbids most of that.
 
-`FIGGY_COMIC_VOICE=friend` switches to a prompt based on those answers, with a few of them as examples from the private file `.neuron-dj/figgy-comedian-voice.json`. The default was still the deadpan prompt then, and training still uses it. The friend voice leaves out the culture reference notes.
+`FIGGY_COMIC_VOICE=friend` switches to a prompt based on those answers, with a few of them as examples from the private file `.figgy/figgy-comedian-voice.json`. The default was still the deadpan prompt then, and training still uses it. The friend voice leaves out the culture reference notes.
 
 `python -m services.comic.blind rate --round voice` compares both prompts on the installed 8B with new lines (`services/comic/voice_lines.txt`). It has 29 pairs, because on one of the 30 lines the friend voice copied one of its examples word for word. That is a known fault of the voice. **It was a tie: 13 each and 3 neither.** He mostly picked the friend voice when he told a small story, and the deadpan one when he had bragged, insulted Figgy or made a mistake worth a hard punchline. The default stays deadpan. `services.comic.lessons` now also adds the style test to the 2B's training pairs.
 

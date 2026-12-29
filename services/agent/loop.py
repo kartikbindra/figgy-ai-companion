@@ -4,8 +4,9 @@ import json
 import re
 import time
 
-from services.agent import when
-from services.agent.tools import SPECS, Ask, Done, Refused
+from services.agent import journal, when
+from services.agent.base import Ask, Done, Refused
+from services.agent.tools import asks_change
 from services.inference.work import GenerationOptions, Message, StepMessage
 
 
@@ -61,6 +62,11 @@ class Report:
     receipts: list = field(default_factory=list)
 
 
+def is_job(tool, text):
+    """Whether the tool the chat model picked starts a job."""
+    return tool == 'do_task' or tool == 'save_note' and journal.not_a_note(text)
+
+
 def not_yet(request):
     """What he asked for that no tool can do: for the whole request, and for a later part of it."""
     first, *later = re.split(r'(?:,|\band\b|\bthen\b)+\s*(?:then\s+)?', request)
@@ -100,8 +106,12 @@ def sentences(text):
     return [part.strip() for part in re.split(r'(?<=[.!?])\s+|\n+', text) if part.strip()]
 
 
-def claimed(answer, receipts):
-    """Whether he says he changed something that no receipt proves."""
+def claimed(answer, receipts, asked=True):
+    """Whether he says he changed something that no receipt proves.
+
+    When he `asked` for no change, "it was saved in March" only describes what was found, and just "I saved" is a claim.
+    """
+    by = r"\bI(?:'ve| have)?|\bbeen|\bwas|\bwere|\bnow|\bsuccessfully|\bis|\band" if asked else r"\bI\b.*\band|\bI(?:'ve| have)?"
     kinds = {receipt.kind for receipt in receipts}
     # "Saved" and "added" are said of each other's work, and a rename is a change.
     same = {'add': {'write', 'add'}, 'write': {'write', 'add'}, 'change': {'change', 'write', 'add', 'move'}, 'delete': {'delete', 'finish'}}
@@ -109,14 +119,14 @@ def claimed(answer, receipts):
         if DENIED.search(part) or not re.search(r"\b(?:I|I've|have been|has been|was|were|is now|are now|successfully|it's|it is)\b", part, re.I):
             continue
         for kind, words in CLAIMS.items():
-            if re.search(rf"(?:\bI(?:'ve| have)?|\bbeen|\bwas|\bwere|\bnow|\bsuccessfully|\bis|\band)\s+(?:\w+ly\s+)?(?:{words})\b", part, re.I) and not same.get(kind, {kind}) & kinds:
+            if re.search(rf"(?:{by})\s+(?:\w+ly\s+)?(?:{words})\b", part, re.I) and not same.get(kind, {kind}) & kinds:
                 return True
     return False
 
 
 def plain(text):
     text = re.sub(r'\*\*|`|^#+ ', '', text, flags=re.M)
-    text = re.sub(r'\s*\((?:id:? ?)?[ft]\d+\)|\b[ft]\d+: ', '', text)  # The ids mean nothing to him.
+    text = re.sub(r'\s*\((?:id:? ?)?[fti]\d+\)|\b[fti]\d+: ', '', text)  # The ids mean nothing to him.
     text = re.sub(r'(?<=\w) \(\d{4}-\d\d-\d\d\)|\s*\(OVERDUE\)', '', text)  # The day is already there in words.
     lines = (' '.join(part for part in re.split(r'(?<=[.!?:])\s+', line.strip()) if not FILLER.match(part)) for line in text.splitlines())
     return '\n'.join(filter(None, lines))
@@ -126,15 +136,19 @@ class Job:
     def __init__(self, runtime, toolbox, request, *, owner, cancel, on_step=lambda step: None, before='', clock=time.monotonic):
         self.runtime, self.toolbox, self.request, self.owner = runtime, toolbox, request, owner
         self.cancel, self.on_step, self.clock = cancel, on_step, clock
+        toolbox.choose(before + request)
         today = toolbox.today
         week = ', '.join(f'{when.DAYS[day.weekday()].capitalize()} {day}' for day in (type(today).fromordinal(today.toordinal() + n) for n in range(1, 8)))
         self.head = [Message('system', RULES.format(owner=owner, today=f'{when.DAYS[today.weekday()].capitalize()} {today}', week=week)), Message('user', before + request + toolbox.overview(request))]
+        self.asked = asks_change(request)
         self.told = 0  # Receipts that he has already heard.
         self.messages = list(self.head)
         self.receipts, self.trace, self.results = [], [], []
         self.waiting = None
+        self.stopped = None  # A tool that cannot go on, such as a journal that does not answer.
         self.steps, self.used = 0, 0
         self.checked, self.nudges = False, 0
+        self.draft = ''  # A good answer from before the second look.
         self.last, self.failed = None, {}
         self.estimates = []  # What the estimate said and what Ollama counted, for the test script.
 
@@ -144,7 +158,7 @@ class Job:
 
     def fit(self):
         """Shorten old results until the messages fit. Ollama would silently drop the oldest ones."""
-        limit = self.runtime.companion_context - REPLY_TOKENS - SPARE - tokens(json.dumps(SPECS))
+        limit = self.runtime.companion_context - REPLY_TOKENS - SPARE - tokens(json.dumps(self.toolbox.specs))
         total = sum(map(message_tokens, self.messages))
         for size in OLD_RESULTS:
             for index, message in enumerate(self.messages[:-1]):
@@ -159,10 +173,10 @@ class Job:
         return total
 
     def think(self):
-        estimate = self.fit() + tokens(json.dumps(SPECS))
+        estimate = self.fit() + tokens(json.dumps(self.toolbox.specs))
         said, calls = [], []
         started = self.clock()
-        result = self.runtime.generate(self.messages, 0, REPLY_TOKENS, self.cancel, said.append, tools=SPECS, on_tool=calls.append, input_tokens=estimate,
+        result = self.runtime.generate(self.messages, 0, REPLY_TOKENS, self.cancel, said.append, tools=self.toolbox.specs, on_tool=calls.append, input_tokens=estimate,
                                        options=GenerationOptions(TEMPERATURE, context_window=self.runtime.companion_context), sampling=SAMPLING)
         self.used += self.clock() - started
         self.estimates.append((estimate, getattr(result, 'prompt_tokens', None)))
@@ -201,8 +215,8 @@ class Job:
             self.refuse(name, values, 'You just did exactly that. Go to the next step, or give the final answer.')
             return None
         try:
-            if name in ('write_file', 'add_to_file'):
-                # A long number in his file has to come from somewhere.
+            if name in ('write_file', 'add_to_file', 'add_journal_entry', 'save_thought'):
+                # A long number in his file or journal has to come from somewhere.
                 made_up = [n for n in unproven(str(values.get('content', values.get('text', ''))), self.known) if len(n) > 2]
                 if made_up and not self.failed.get((name, 'numbers')):
                     self.failed[(name, 'numbers')] = 1
@@ -211,6 +225,7 @@ class Job:
         except Refused as error:
             self.failed[same] = self.failed.get(same, 0) + 1
             self.refuse(name, values, str(error))
+            self.stopped = error if error.final else None
             return None
         self.last = same
         if isinstance(done, Ask):
@@ -221,11 +236,13 @@ class Job:
 
     def run(self):
         """Work until the job is done, stuck, or needs his yes."""
-        if not self.trace and (whole := not_yet(self.request)[0]):
+        if not self.trace and (whole := not_yet(self.request)[0] or journal.cannot(self.request)):
             return Report(f'{whole} Nothing was changed.')
         while True:
             if self.cancel.is_set():
                 raise InterruptedError()
+            if self.stopped:
+                return self.report(str(self.stopped), gave_up=True, unsure=self.stopped.unsure)
             if self.receipts and not SEVERAL.search(self.request):
                 return self.report('')
             if self.steps >= STEPS or self.used >= SECONDS or max(self.failed.values(), default=0) >= 2:
@@ -236,23 +253,27 @@ class Job:
                 return self.report(str(error), gave_up=True)
             if calls:
                 self.steps += 1
+                self.draft = ''
                 # One at a time, because the second call was chosen without the first result.
                 self.messages.append(StepMessage('assistant', said, tool_calls=({'function': {'name': calls[0]['name'], 'arguments': calls[0].get('arguments') or {}}},)))
                 question = self.step(calls[0])
                 if question:
                     return Report(' '.join(self.news()), question, self.receipts)
                 continue
+            if self.draft:
+                return self.report(self.draft, trusted=True)  # The second look found nothing to do, and often only says so.
             self.messages.append(Message('assistant', said))
+            made_up = unproven(said, self.known)
+            untrue = claimed(said, self.receipts, self.asked)
+            planned = PLANNED.search(said) and not DENIED.search(said)
+            good = bool(said) and not made_up and not untrue and not PLANNED.search(said)
             # A plain question with a proven answer needs no second look, which saves about six seconds.
-            answered = (QUESTION.match(self.request) and not self.receipts and said and not DENIED.search(said)
-                        and not unproven(said, self.known) and not claimed(said, self.receipts) and not PLANNED.search(said))
+            answered = QUESTION.match(self.request) and not self.receipts and good and not DENIED.search(said)
             if self.trace and not self.checked and not answered:
                 self.checked = True
+                self.draft = said if good and not self.receipts else ''
                 self.messages.append(Message('user', CHECK.format(owner=self.owner)))
                 continue
-            made_up = unproven(said, self.known)
-            untrue = claimed(said, self.receipts)
-            planned = PLANNED.search(said) and not DENIED.search(said)
             if (made_up or untrue or planned or not said) and self.nudges < 2:
                 self.nudges += 1
                 self.messages.append(Message('user', UNFINISHED if planned else UNTRUE if untrue else
@@ -271,7 +292,7 @@ class Job:
             done = ask.run()
         except (Refused, ValueError) as error:
             self.note(name, values, str(error), False)
-            return self.report(str(error), gave_up=True)
+            return self.report(str(error), gave_up=True, unsure=getattr(error, 'unsure', False))
         except OSError as error:
             self.note(name, values, str(error), False)
             return self.report(f'Windows refused: {error.strerror or type(error).__name__}.', gave_up=True)
@@ -283,21 +304,21 @@ class Job:
         self.told = len(self.receipts)
         return fresh
 
-    def report(self, said, *, trusted=False, untrue=False, gave_up=False, declined=False):
+    def report(self, said, *, trusted=False, untrue=False, gave_up=False, declined=False, unsure=False):
         """What he hears. Every change in it comes from a receipt, never from the model's own words."""
         done = self.news()
         said = plain(' '.join(part for part in sentences(said) if not PLANNED.search(part)) if PLANNED.search(said) else said)
         if declined:
             parts = [*done, 'Okay, I left that alone.']
         elif gave_up:
-            parts = [*done, said or 'I got stuck before finishing the job.', '' if self.receipts else 'Nothing was changed.']
+            parts = [*done, said or 'I got stuck before finishing the job.', '' if self.receipts or unsure else 'Nothing was changed.']
         elif done:
             # The receipts say what was done. From the model, keep only what it could not do.
             parts = [*done, *([] if untrue else [part for part in sentences(said) if trusted and DENIED.search(part)][:2]),
                      'I did not do the rest.' if untrue else '']
         elif trusted and said:
             parts = [said]
-        elif untrue:
+        elif untrue and (self.asked or not self.results):
             parts = ['I did not do that. Nothing was changed.']
         elif self.results:
             parts = ['This is what I found.', plain(self.results[-1])[:500]]

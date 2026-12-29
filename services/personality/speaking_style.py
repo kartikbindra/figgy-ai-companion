@@ -2,10 +2,11 @@
 
 import json
 import logging
-from pathlib import Path
+
+from services.home import FIGGY_DIR
 
 
-STYLE_PATH = Path(__file__).resolve().parents[2] / '.neuron-dj' / 'figgy-speaking-style.json'
+STYLE_PATH = FIGGY_DIR / 'figgy-speaking-style.json'
 LOGGER = logging.getLogger(__name__)
 
 

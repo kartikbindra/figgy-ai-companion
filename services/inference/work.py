@@ -2,8 +2,29 @@
 from dataclasses import asdict, dataclass, field
 import hashlib
 import json
-from .recipes import LEGACY_RECIPE
 import math
+
+
+LEGACY_RECIPE = 'qwen-persona-pair-v1'
+
+
+class JobError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True)
+class GenerationResult:
+    tokens: int
+    seconds: float
+    stop_reason: str
+    recovery: str | None = None
+    first_token_seconds: float | None = None
+    load_seconds: float | None = None
+    prompt_tokens: int | None = None
+    prompt_eval_seconds: float | None = None
+    tokens_per_second: float | None = None
 
 
 @dataclass(frozen=True)

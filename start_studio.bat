@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo ===================================================
-echo   Starting Figgy + Neuron DJ Unified Studio
+echo   Starting Neuron DJ Studio
 echo ===================================================
 
 if exist .venv\Scripts\python.exe (

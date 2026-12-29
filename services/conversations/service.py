@@ -3,9 +3,7 @@ import hashlib
 import json
 import re
 
-from services.inference.jobs import JobError
-from services.inference.recipes import CATALOG_HASH, recipe
-from services.inference.work import GenerationOptions, Leg, Message, WorkRequest, prompt_text
+from services.inference.work import GenerationOptions, JobError, Leg, Message, WorkRequest, prompt_text
 from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_HASH, PROFILE_VERSION, Personality
 from services.personality.private_labels import hide_private_name
 from services.personality.speaking_style import load_speaking_style
@@ -166,6 +164,7 @@ class CompanionService:
             raise ValueError('This provider does not support activation steering.')
 
     def _provenance(self, settings, mood, generation=None, context=None, *, companion=False):
+        from services.inference.recipes import CATALOG_HASH, recipe  # Only the studio records these.
         return json.dumps({'settings': settings.document(), 'mood': mood,
                            'activation_recipe': recipe(settings.activation_recipe), 'catalog_hash': CATALOG_HASH,
                            'mood_source': 'keyword diagnostic hint; not a prompt override',

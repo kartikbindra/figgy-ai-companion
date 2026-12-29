@@ -4,7 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 
-LEGACY_RECIPE = 'qwen-persona-pair-v1'
+from .work import LEGACY_RECIPE
+
 SOURCE = 'https://www.hedwigai.com/blog/qwen-personality-neurons'
 _RECORDS = json.loads(Path(__file__).with_name('recipes.json').read_text())
 _RECIPES = {r['id']: r for r in _RECORDS}

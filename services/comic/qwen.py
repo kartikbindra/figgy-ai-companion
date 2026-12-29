@@ -1,11 +1,11 @@
 """The Dark Comedian on the installed abliterated Qwen3 checkpoint, through local Ollama."""
 import json
 import os
-from pathlib import Path
 import re
 import time
 
 from services.comic import references, sums
+from services.home import FIGGY_DIR
 from services.inference.work import Message
 from services.personality.crisis import CRISIS_REPLY, STILL_UNSAFE, crisis_reply, is_crisis  # noqa: F401
 from services.personality.private_labels import hide_private_name
@@ -224,7 +224,7 @@ def mood(text, *, tools):
 VOICES = {'mean': MEAN, 'roast': ROAST, 'deadpan': SYSTEM, 'friend': FRIEND, 'blend': BLEND}
 DEFAULT_VOICE = 'mean'
 # His own answers stay on this computer, outside git.
-EXAMPLES = Path(__file__).resolve().parents[2] / '.neuron-dj' / 'figgy-comedian-voice.json'
+EXAMPLES = FIGGY_DIR / 'figgy-comedian-voice.json'
 
 
 def owner():
@@ -283,7 +283,7 @@ VERB = (r"(?:set|start|stop|cancel|scrap|pause|hold|resume|continue|carry on|kil
         r"look|check|verify|fact|remind|tell me when|ping|poke|nudge|bug|wake|time me|count|log|note|save|store|stick|write|jot|record|call|ring|phone|"
         r"dial|get|give me|show|read|describe|list|forget the|shout|yell|tell|let me know|have a|see if|make sure|settle|keep (?:this|that|it)|take a|add|run|begin|do one|let's|lets)\b")
 # What a job works on. The other tools have their own words.
-THINGS = r"\b(?:to-?dos?|to-do list|(?:my|the) (?:list|tasks?)|overdue|files?|folders?|documents?|downloads|desktop|resume|cv|pdf|invoices?|(?:meeting|lecture|class) notes|photos?|screenshots?)\b"
+THINGS = r"\b(?:to-?dos?|to-do list|(?:my|the) (?:list|tasks?)|overdue|files?|folders?|documents?|downloads|desktop|resume|cv|pdf|invoices?|(?:meeting|lecture|class) notes|photos?|screenshots?|journal|diary|vault|shopping|grocer(?:y|ies)|(?:reading|book) list|books? (?:list|to read)|read books)\b"
 REMOVE = r"(?:rename|(?:delete|remove|get rid of) (?:the|my|that|this|it|all)|tick (?:it|that|this|off|the|my))\b"
 CHANGE = r"(?:move|replace|cross|finish|make|create|copy|email|mail|send|print|push|get rid of|clean|sort|organi[sz]e|total|update|change|postpone|open|summari[sz]e|compare)\b"
 REQUEST = re.compile(
@@ -349,10 +349,10 @@ TOOLS = [
     tool('play_music', 'Find a song, artist, genre or mood on Spotify.', ('query',), query='Song, artist or mood'),
     tool('music_control', 'Control the music already playing. Bringing music back means play. The last song means previous.', ('action',), action=['play', 'pause', 'next', 'previous']),
     tool('look_at_screen', 'See what is on his computer screen.'),
-    tool('save_note', 'Write down his progress in the journal, or an idea in the Mindset Vault.', ('text',),
+    tool('save_note', 'Write one plain note: his progress in the journal, or an idea in the Mindset Vault.', ('text',),
          text='The note in his words', destination=['journal', 'mindset vault']),
     tool('do_task', 'Anything with his to-do list or the files and folders on his computer: add, list or finish to-dos, find, read, write, move or delete files. '
-         'Also email and calendar requests.'),
+         'Also his shopping list and books, questions about his journal or Mindset Vault, journal tags, email and calendar requests.'),
     tool('phone_call', 'Call a person or number.', ('who',), who='Name or number'),
 ]
 TOOL_NAMES = {item['function']['name'] for item in TOOLS}
@@ -453,7 +453,9 @@ def remark(runtime, text, turns, report, cancel, *, options):
     if reply and getattr(result, 'stop_reason', None) == 'length':
         reply = whole_sentences(reply)
     reply = sums.insult(unworn(reply), text, '')
-    return '' if echoes(reply, report) or recycles(reply, voice()[1]) else reply
+    # Now and then it writes a tool call as plain text.
+    called = '{' in reply or any('_' in name and name in reply.lower() for name in TOOL_NAMES)
+    return '' if called or echoes(reply, report) or recycles(reply, voice()[1]) else reply
 
 
 def plain_words(text):

@@ -10,14 +10,9 @@ import uuid
 from services.personality.private_labels import PrivateNameStream, hide_private_name
 
 from .contracts import ComparisonRequest
+from .work import JobError
 
 TERMINAL = {'complete', 'stopped', 'failed'}
-
-
-class JobError(Exception):
-    def __init__(self, status, message):
-        super().__init__(message)
-        self.status = status
 
 
 @dataclass

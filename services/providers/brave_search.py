@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from services.inference.jobs import JobError
+from services.inference.work import JobError
 
 
 class NoRedirect(HTTPRedirectHandler):

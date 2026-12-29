@@ -32,13 +32,12 @@ from fastapi.staticfiles import StaticFiles
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
 from scripts.figgy_phone import create_phone_app
 from scripts.figgy_voice import plain_text, voice_mode
-from services.agent.loop import Job
+from services.agent.loop import Job, is_job
 from services.agent.todos import Todos
 from services.agent.tools import Toolbox
 from services.comic import qwen, trending
-from services.inference.jobs import JobError
-from services.inference.runtime import ROOT, STATE_DIR
-from services.inference.work import GenerationOptions, Message, prompt_text
+from services.home import FIGGY_DIR, ROOT
+from services.inference.work import GenerationOptions, JobError, Message, prompt_text
 from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
 from services.personality.private_labels import hide_private_name
 from services.providers import brave_search, journal, kokoro_speech, whisper_speech
@@ -367,6 +366,7 @@ class Desktop:
         with self.lock:
             self.cancel.set()
             process = self.owned_ollama
+        journal.local.close()
         self.comedian.unload()  # Otherwise the model holds video memory until keep_alive passes.
         if not process or process.poll() is not None:
             return
@@ -489,7 +489,7 @@ class Desktop:
                 _, calls, result, context = qwen.answer(runtime, text, turns, memories, self.cancel, stream,
                                                         tools=tools, options=options)
                 answer_seconds = round(time.monotonic() - started, 3)
-                doing = bool(calls) and calls[0]['name'] == 'do_task' and not self.cancel.is_set()
+                doing = bool(calls) and is_job(calls[0]['name'], text) and not self.cancel.is_set()
                 with self.lock:
                     if calls and not doing and not self.cancel.is_set():
                         self.job['tool'] = {key: calls[0][key] for key in ('name', 'arguments')}
@@ -758,7 +758,7 @@ def create_app(data_dir, origin, token, *, enable_link=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=0)
-    parser.add_argument('--data-dir', type=Path, default=STATE_DIR / 'figgy-desktop')
+    parser.add_argument('--data-dir', type=Path, default=FIGGY_DIR / 'figgy-desktop')
     parser.add_argument('--owned', action='store_true')
     args = parser.parse_args()
     link_host = os.environ.get('FIGGY_LINK_HOST')
@@ -793,6 +793,7 @@ def main():
         if os.environ.get('FIGGY_WARM', '1') == '1':
             threading.Thread(target=app.state.desktop.warm, daemon=True).start()
             threading.Thread(target=app.state.desktop.watch_gpu, daemon=True).start()
+        threading.Thread(target=journal.local.begin, daemon=True).start()
         threading.Thread(target=trending.keep_fresh, args=(app.state.desktop.closing,), daemon=True).start()
         server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=port, log_level='warning',
                                                timeout_graceful_shutdown=4))

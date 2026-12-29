@@ -2,11 +2,12 @@
 
 from functools import lru_cache
 import json
-from pathlib import Path
 import re
 
+from services.home import FIGGY_DIR
 
-LABEL_FILE = Path(__file__).resolve().parents[2] / '.neuron-dj' / 'private-labels.json'
+
+LABEL_FILE = FIGGY_DIR / 'private-labels.json'
 _SEPARATORS = r'[.\s_-]+'
 
 

@@ -8,7 +8,7 @@ import json
 import math
 from .profiles import COMPANION_BACKSTORY, COMPANION_IDENTITY, CORE_IDENTITY, PROFILES
 from .mood import MoodAdapter
-from services.inference.recipes import LEGACY_RECIPE, recipe
+from services.inference.work import LEGACY_RECIPE
 
 
 COMPANION_PERSONA = 'companion'
@@ -19,6 +19,14 @@ def number(value, name, low=0, high=1):
     if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
         raise ValueError(f'{name} must be a finite number from {low} to {high}.')
     return float(value)
+
+
+def activation_recipe(identifier):
+    """Only the old studio steers a model, so Figgy never loads its presets."""
+    if identifier != LEGACY_RECIPE:
+        from services.inference.recipes import recipe
+        recipe(identifier)
+    return identifier
 
 
 @dataclass(frozen=True)
@@ -61,7 +69,7 @@ class Personality:
                    number(value.get('intensity', .4), 'Intensity'), value.get('mood', True),
                    value.get('memory', True), number(value.get('strength', 0), 'Strength'), tokens,
                    preferences.strip(), number(value.get('temperature', .65), 'Chat variation', high=1.2),
-                   recipe(value.get('activation_recipe', LEGACY_RECIPE))['id'])
+                   activation_recipe(value.get('activation_recipe', LEGACY_RECIPE)))
 
     def document(self):
         return {**asdict(self), 'fusion': dict(self.fusion)}

@@ -25,7 +25,7 @@ Figgy has one personality, the **Dark Comedian**. It uses the local Ollama model
 
 Copy `.env.example` at the repository root to `.env`, fill in what you use, and restart Figgy. It holds the name Figgy calls you (`FIGGY_OWNER`) and your keys, such as `BRAVE_SEARCH_API_KEY`. Any other variable on this page works there too. A variable that is already set in the environment wins over the file. Git ignores `.env`, but a backup or sync service such as OneDrive still copies it with the folder.
 
-To hand Figgy to someone else, give them a fresh copy of the repository without `.env` and `.neuron-dj`. Chats, memories and to-dos are kept separately, in the **Figgy Desktop** app-data folder of your Windows account.
+To hand Figgy to someone else, give them a fresh copy of the repository without `.env`, `.figgy` and `.neuron-dj`. Chats, memories and to-dos are kept separately, in the **Figgy Desktop** app-data folder of your Windows account.
 
 ## Talk and customize
 
@@ -48,7 +48,7 @@ Dark Comedian also understands indirect requests such as “eggs are boiling, sh
 | To-do list | “Add a task to buy milk, due tomorrow” or “Which of my tasks are overdue?” | Figgy adds, lists, changes and ticks off to-dos. He asks before deleting one. |
 | Files | “Where is my resume?” or “Add up my invoices and save the total” | See [Jobs](#jobs). |
 | Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in [your settings](#your-own-settings). [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
-| Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. |
+| Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. For reading, tags, lists and books, see [the journal](#connect-the-journal-and-mindset-vault). |
 | Screen description | “What’s on my screen?” | Choose a display and review one screenshot. Select **Describe screenshot** to send that image to the signed-in Codex service. |
 | Spotify | “Play something romantic” or “Pause music” | Song and mood requests show matching Spotify search links. Play, pause, next, and previous control an active Spotify desktop session on Windows. Start a track in the Spotify desktop app before using playback controls. |
 | Phone | “Call Alex” or “Call +1 202 555 0100” | Review a number, then select **Dial** to open the system calling app. On Windows this requires a calling app registered for `tel:` links. |
@@ -68,19 +68,32 @@ The report is built from what the tools really did, not from what the model says
 
 ### Connect the journal and Mindset Vault
 
-Launch Figgy from PowerShell with your journal endpoint and its write token.
+Figgy uses the journal's own tools. When the journal is on this computer, he starts it when he opens and stops it when he closes. It is a small Node program that runs on the processor, with no window and no video memory. It reads its database keys from its own `.env.local`, and Figgy never sees them.
 
-```powershell
-$env:FIGGY_JOURNAL_URL = 'https://your-journal.example.com/mcp'
-$env:FIGGY_JOURNAL_TOKEN = Read-Host 'Journal write token' -MaskInput
-npm start --prefix apps/figgy-desktop
-```
+Set these in [your settings](#your-own-settings):
 
-For double-click launches, set `url` and `token` in `.neuron-dj/journal.json` at the repository root. Set `server_name` in the same file or `FIGGY_JOURNAL_SERVER` in the environment to check the server's reported name. The file is local and ignored by Git. A locally running server can use a loopback URL like `http://127.0.0.1:3000/mcp`.
+| Setting | What it is |
+| --- | --- |
+| `FIGGY_JOURNAL_URL` | The address, ending in `/mcp`. On this computer, any free port, like `http://127.0.0.1:47319/mcp` |
+| `FIGGY_JOURNAL_TOKEN` | Any random text of 32 characters or more. Only programs that know it can use the journal |
+| `FIGGY_JOURNAL_SERVER` | The name in the journal's `package.json`. Figgy checks it before he sends anything |
+| `FIGGY_JOURNAL_FOLDER` | The journal's folder on this computer. Leave it out for a journal that runs somewhere else over `https` |
 
-To filter a private service name from chat and speech, set `label` in `.neuron-dj/private-labels.json`. Figgy uses “journal” in its place.
+The folder needs [Node.js](https://nodejs.org) 20 or later, `npm ci`, and its own `.env.local`. If the journal does not start, the reason is in `.figgy/journal.log`.
 
-Type **Check journal connection** to verify that the configured token can access both save tools. Begin spoken commands with **Figgy**.
+What you can ask, in your own words:
+
+- **Entries:** “What did I write in my journal last week?” or “Add to my journal for yesterday: fixed the amplifier noise, tag it Acads 4.” The day, the tag and the score only come from your words.
+- **Numbers:** “How many days did I miss in my journal this month?”
+- **Tags:** “What tags do I have in my journal?” or “Make a new journal tag called Music.”
+- **Lists:** “Add milk and eggs to my shopping list,” “I bought the eggs, tick them off my shopping list,” or “Which books do I still have to read?” The journal's task list is separate from Figgy's to-do list. Say “journal tasks” for that one.
+- **Mindset Vault:** “Save a thought in my Mindset Vault: small breaks help.” The vault is add-only. Neither Figgy nor the journal's tools can read it, not even how much is in it. Open it on the journal's own website.
+
+A plain note, like “Save progress to my journal. Finished my practice set,” still saves the exact text. The journal has no tool to delete or edit, so Figgy cannot either. When he would write words that you did not say, he shows them and waits for a yes. If a save is not confirmed, he says so and does not try again.
+
+To filter a private service name from chat and speech, set `label` in `.figgy/private-labels.json`. Figgy uses “journal” in its place.
+
+Type **Check journal connection** to verify that Figgy can reach the journal and save to it. Begin spoken commands with **Figgy**.
 
 ### Figgy Phone
 
@@ -113,4 +126,4 @@ From the repository root, serve the renderer directly for browser testing:
 .\.venv\Scripts\python.exe -m scripts.figgy_desktop --port 8798
 ```
 
-Open `http://127.0.0.1:8798/`. The preview stores its own state in `.neuron-dj/figgy-desktop`. From the repository root, run `npm ci` to install the shared test dependencies, then run `npm test --prefix apps/figgy-desktop` for desktop commands and tool flows. Run `python -m pytest tests/test_figgy_desktop.py` for the server.
+Open `http://127.0.0.1:8798/`. The preview stores its own state in `.figgy/figgy-desktop`. From the repository root, run `npm ci` to install the shared test dependencies, then run `npm test --prefix apps/figgy-desktop` for desktop commands and tool flows. Run `python -m pytest tests/test_figgy_desktop.py` for the server.

@@ -14,7 +14,9 @@ const JOB_STEPS = {
   list_todos:'Checked the to-do list',add_todo:'Added a to-do',change_todo:'Changed a to-do',finish_todo:'Ticked off a to-do',remove_todo:'Deleted a to-do',
   find_files:'Looked for files',search_in_files:'Searched inside files',list_folder:'Looked in a folder',read_file:'Read a file',write_file:'Saved a file',
   add_to_file:'Added to a file',move_file:'Moved a file',delete_file:'Deleted a file',make_folder:'Made a folder',calculate:'Did a sum',
-  declined:'You said no',
+  read_journal:'Read the journal',journal_numbers:'Counted journal entries',add_journal_entry:'Wrote in the journal',list_journal_tags:'Looked at the journal tags',
+  add_journal_tag:'Made a journal tag',read_list:'Read a list',add_to_list:'Added to a list',change_list_item:'Changed a list',
+  save_thought:'Saved a thought',declined:'You said no',
 };
 
 export function jobStep({tool,ok}) {

@@ -9,8 +9,9 @@ import subprocess
 import threading
 import time
 
+from services.agent.loop import is_job
 from services.comic import qwen
-from services.inference.runtime import ROOT
+from services.home import ROOT
 from services.inference.work import GenerationOptions
 
 SCORE = ROOT / 'apps' / 'figgy-desktop' / 'tests' / 'score.mjs'
@@ -45,6 +46,8 @@ def main():
         started = time.monotonic()
         call, replies[text], result = ask(runtime, text)
         seconds.append(time.monotonic() - started)
+        if call and is_job(call['name'], text):
+            call = {**call, 'name': 'do_task'}
         if call:
             calls[text] = call
         print(f'{seconds[-1]:5.1f}s  {text}\n        {json.dumps(call, ensure_ascii=False) if call else replies[text]}', flush=True)

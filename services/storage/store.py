@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import uuid
 
-from services.inference.jobs import JobError
+from services.inference.work import JobError
 from services.personality.compose import Personality
 from services.personality.crisis import CRISIS_REPLY, STILL_UNSAFE, is_crisis
 from .memory import asked_facts, compact, extract, recall_intent, search_terms

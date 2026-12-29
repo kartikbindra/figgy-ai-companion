@@ -9,7 +9,7 @@ import subprocess
 import time
 from urllib.request import build_opener, ProxyHandler, Request
 
-from services.inference.runtime import GenerationResult
+from services.inference.work import GenerationResult
 from services.inference.work import Message
 from . import BASE, HOME
 from .export import manifest, QUANT, SHA
