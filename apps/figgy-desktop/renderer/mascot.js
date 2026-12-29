@@ -177,7 +177,7 @@ export function createMascot(stage,onError) {
 
   const systemReduced=matchMedia('(prefers-reduced-motion: reduce)');
   const targets={color:'coral',accessory:'none',expression:'idle',motion:true};
-  let angle=-28, drag, level=0, playbackLevel=()=>0, invalid=true, frameTime=0;
+  let angle=-28, drag, level=0, playbackLevel=()=>0, invalid=true, frameTime=0, paused=false;
   const redShade=new THREE.Color(0x762020);
   function update(next) {
     Object.assign(targets,next);
@@ -189,6 +189,7 @@ export function createMascot(stage,onError) {
     invalid=true;
   }
   function draw(time) {
+    if (paused) return;
     requestAnimationFrame(draw);
     if (document.hidden || time-frameTime<31) return;
     const animate=targets.motion&&!systemReduced.matches;
@@ -244,6 +245,11 @@ export function createMascot(stage,onError) {
     update,
     setInputLevel(value){level=value;},
     setPlaybackMeter(callback){playbackLevel=callback;},
+    pause(value){
+      if (paused&&!value) requestAnimationFrame(draw);
+      paused=value;
+      invalid=true;
+    },
     turn(delta){angle=delta===0?-28:angle+delta;invalid=true;},
   };
 }

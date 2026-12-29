@@ -1,0 +1,46 @@
+:root { --size:160px; --panel:#17181df2; --line:#ffffff1f; --ink:#f4f5f8; --lime:#c8f031; font:14px/1.42 "Segoe UI Variable","Segoe UI",system-ui,sans-serif; color:var(--ink); }
+*,*::before,*::after { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html,body { margin:0; height:100%; overflow:hidden; background:transparent; user-select:none; }
+/* Everything is see-through and lets clicks fall to the desktop. Only what is marked data-touch takes them. */
+body { display:grid; place-items:center; pointer-events:none; }
+[data-touch] { pointer-events:auto; }
+#stage { position:relative; width:var(--size); height:var(--size); }
+#cube { position:absolute; inset:0; }
+#cube canvas { display:block; width:100%; height:100%; }
+#body { position:absolute; inset:14% 11% 7%; border-radius:24%; cursor:grab; touch-action:none; }
+.held #body { cursor:grabbing; }
+#bubble { position:absolute; width:max-content; max-width:264px; max-height:186px; overflow:auto; padding:10px 14px; border:1px solid var(--line); border-radius:17px; background:var(--panel); box-shadow:0 6px 20px #0005; animation:pop .2s cubic-bezier(.2,1.5,.5,1); scrollbar-width:thin; scrollbar-color:#ffffff40 transparent; }
+#bubble p { margin:0; overflow-wrap:anywhere; white-space:pre-line; }
+#bubble[data-kind="status"] { padding:5px 12px; border-radius:99px; font-size:12.5px; color:#c9ccd5; }
+#bubble[data-kind="status"]::after { content:""; display:inline-block; width:6px; height:6px; margin-left:7px; border-radius:50%; background:var(--lime); animation:beat 1s infinite alternate; }
+#bubble[data-kind="status"] p { display:inline; }
+#bubble[data-kind="problem"] { border-color:#ffb52e88; }
+.bubble-above #bubble { bottom:calc(100% - 4px); }
+.bubble-below #bubble { top:calc(100% + 4px); }
+.bubble-below.controls-below.reaching #bubble,.bubble-below.controls-below.typing #bubble { top:calc(100% + 46px); }
+.bubble-above.controls-above.reaching #bubble,.bubble-above.controls-above.typing #bubble { bottom:calc(100% + 42px); }
+.bubble-middle #bubble { left:50%; translate:-50% 0; }
+.bubble-left #bubble { right:8%; }
+.bubble-right #bubble { left:8%; }
+#answers { display:flex; gap:7px; margin-top:9px; }
+#answers button { flex:1; padding:5px 14px; border:0; border-radius:99px; background:#ffffff1c; color:inherit; font:inherit; font-weight:600; cursor:pointer; }
+#answers button:first-child { background:var(--lime); color:#1b2203; }
+#controls,#composer { position:absolute; left:50%; translate:-50% 0; }
+.controls-below :is(#controls,#composer) { top:calc(100% - 2px); }
+.controls-above :is(#controls,#composer) { bottom:calc(100% - 4px); }
+#controls { display:flex; gap:3px; padding:4px; border:1px solid var(--line); border-radius:99px; background:var(--panel); box-shadow:0 4px 14px #0004; opacity:0; scale:.9; pointer-events:none; transition:opacity .14s,scale .14s; }
+.reaching:not(.typing,.held) #controls { opacity:1; scale:1; pointer-events:auto; }
+#controls button { display:grid; place-items:center; width:29px; height:29px; padding:0; border:0; border-radius:50%; background:transparent; color:inherit; cursor:pointer; }
+#controls button:hover { background:#ffffff22; }
+#talk[aria-pressed="true"] { background:var(--lime) !important; color:#1b2203 !important; }
+#controls svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#composer { width:236px; margin:0; }
+.bubble-left #composer { left:auto; right:0; translate:none; }
+.bubble-right #composer { left:0; translate:none; }
+#message { width:100%; height:38px; padding:0 15px; border:1px solid var(--lime); border-radius:99px; outline:0; background:#17181d; color:inherit; font:inherit; user-select:text; box-shadow:0 4px 14px #0004; }
+#message::placeholder { color:#9a9ea9; }
+button:focus-visible { outline:2px solid var(--lime); outline-offset:1px; }
+@keyframes pop { from { opacity:0; scale:.85; } }
+@keyframes beat { to { opacity:.25; } }
+@media (prefers-reduced-motion:reduce) { #bubble,#bubble::after { animation:none !important; } }

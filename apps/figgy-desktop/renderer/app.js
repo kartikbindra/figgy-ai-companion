@@ -40,6 +40,10 @@ let displayedCaption=elements.caption.textContent;
 let handheldTurn; // The last handheld chat reply, until the board says when it was first heard.
 let activity, observedActivity, observedStop, linkEnabled, linkRequest, linkTimer, speedTimer, handheldTranscribing;
 
+// In pet mode this window is hidden and the pet's window shows what happens here (pet.mjs).
+const desktop=window.figgyDesktop;
+let petVisible=false, petState='', petLevels, cutShort=false, alert='';
+
 const newActivity=()=>crypto.randomUUID().replaceAll('-','');
 
 function conversationPhase() {
@@ -63,7 +67,48 @@ function fault(error) {
   render();
 }
 
+function tellPet() {
+  if(!petVisible) return;
+  const phase=conversationPhase();
+  const state={phase:ready?phase:'offline',status:elements.phase.textContent,caption:elements.caption.textContent,kind:caption.kind,
+    asking:!$('#job-question').hidden&&!busy,problem:notice,alert,busy:busy||Boolean(playback)||Boolean(observedActivity),
+    listening:Boolean(mic),muted:!prefs.speaker,motion:prefs.motion,working:Boolean(active?.steps),cutShort};
+  const text=JSON.stringify(state);
+  if(text===petState) return;
+  petState=text;
+  desktop.petState(state);
+}
+
+function showPet(visible) {
+  petVisible=visible;
+  petState='';
+  mascot?.pause(visible);
+  clearInterval(petLevels);
+  if(!visible) return;
+  let last=0;
+  petLevels=setInterval(()=>{
+    const level=playPhase==='audio'?audioLevel():mic?.stream?elements.micLevel.value:0;
+    if(Math.abs(level-last)<.01&&(level||!last)) return;
+    last=level;
+    desktop.petLevel(level);
+  },33);
+  tellPet();
+}
+
+function obeyPet({type,text}) {
+  switch(type) {
+    case 'talk': if(mic) closeMic();else startMic();return;
+    case 'stop': closeMic();void stopAll().catch(fault);return;
+    case 'speaker': void configure({speaker:!prefs.speaker}).catch(fault);return;
+    case 'say':
+      if(!ready) return;
+      void unlockAudio().catch(fault);
+      void handleInput(text).catch(fault);
+  }
+}
+
 function setCaption(text,kind='note') {
+  alert='';
   caption={text,kind};
 }
 
@@ -124,6 +169,7 @@ function render() {
   }
   $('[data-for="volume"]').textContent=prefs.volume+'%';
   $('[data-for="rate"]').textContent=Number(prefs.rate).toFixed(2)+'×';
+  tellPet();
 }
 
 // The steps stay on screen until the next message, and so does a question he has not answered.
@@ -184,10 +230,6 @@ async function unlockAudio() {
   if(!audio) {
     audio=new AudioContext();
     gain=audio.createGain();
-    meter=audio.createAnalyser();
-    meter.fftSize=256;
-    samples=new Uint8Array(meter.fftSize);
-    meter.connect(gain);
     gain.connect(audio.destination);
     gain.gain.value=prefs.volume/100;
     mascot?.setPlaybackMeter(audioLevel);
@@ -234,6 +276,7 @@ function openSpeech(handheld,replyId) {
   stopPlayback();
   activity=replyId;
   const controller=new AbortController();
+  cutShort=false;
   playback=controller;
   playPhase='loading';
   render();
@@ -322,6 +365,7 @@ function configure(patch) {
 }
 
 async function stopAll(fromLink=false) {
+  cutShort=Boolean(playback);
   question=undefined;
   const stopped=activity||observedActivity;
   clearTimerAnnouncements();
@@ -478,6 +522,7 @@ async function checkSpeed() {
 }
 
 function openDialog(dialog) {
+  if(petVisible) desktop.closePet(); // A dialog needs the whole window.
   for (const other of dialogs) {
     if(other!==dialog&&other.open) other.close();
   }
@@ -567,7 +612,9 @@ function renderReminders() {
 function checkReminders() {
   const due=reminders.advance();
   if(due.length) {
-    $('#reminder-status').textContent=`Reminder: ${due.join(', ')}`;
+    alert=`Reminder: ${due.join(', ')}`;
+    $('#reminder-status').textContent=alert;
+    tellPet();
     ringTimer();
   }
   renderReminders();
@@ -611,6 +658,8 @@ async function act(command,spoken,report) {
     case 'stop': await stopAll();return;
     case 'micOff': closeMic();setCaption('Microphone off.');render();return;
     case 'settings': openDialog(elements.settings);return;
+    case 'pet': await desktop?.openPet?.();return;
+    case 'window': if(petVisible) desktop.closePet();return;
     case 'close': for(const dialog of dialogs) if(dialog.open) dialog.close();return;
     case 'help':
       openDialog(elements.commands);
@@ -847,6 +896,15 @@ async function transcribe(session,recording,duringPlayback) {
 for(const dialog of dialogs) dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
 $('#open-settings').addEventListener('click',()=>openDialog(elements.settings));
 elements.persona.addEventListener('click',()=>openDialog(elements.settings));
+if(desktop?.openPet) {
+  $('#open-pet').hidden=false;
+  $('#open-pet').addEventListener('click',()=>{
+    void unlockAudio().catch(fault);
+    void desktop.openPet().catch(fault);
+  });
+  desktop.onPetVisible(showPet);
+  desktop.onPetCommand(obeyPet);
+}
 $('#help').addEventListener('click',()=>openDialog(elements.commands));
 elements.transcriptButton.addEventListener('click',()=>configure({transcript:!prefs.transcript}).catch(fault));
 $('#new-chat').addEventListener('click',()=>newChat().catch(fault));
@@ -913,6 +971,7 @@ async function boot() {
     const {createMascot}=await import('./mascot.js');
     mascot=createMascot(elements.portrait,message=>{if(message) fault(message);else {notice='';render();}});
     if(meter) mascot.setPlaybackMeter(audioLevel);
+    mascot.pause?.(petVisible);
     render();
   } catch(error) {
     console.error('Figgy 3D',error);

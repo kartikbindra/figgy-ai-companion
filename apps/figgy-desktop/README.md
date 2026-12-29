@@ -35,6 +35,19 @@ Figgy speaks in one of two Kokoro blends, **Puck + Fable** (the default) or **Pu
 
 The Kokoro voice synthesizes locally, and chat stays on this computer. Fact checks and screen descriptions use **Codex CLI with a ChatGPT sign-in**. Electron captures the microphone and transcribes each utterance in memory with Whisper Small English, using Windows Speech as a fallback. Desktop chat and preferences live in the **Figgy Desktop** app-data folder.
 
+## Pet mode
+
+Select **Pet mode** at the top of the window, or say “Figgy, pet mode”. The window hides and a small 3D Figgy, in the shape of the hardware body, stays on top of your other windows.
+
+- **Click him** to talk. Click again to send, or to cut him off while he thinks or speaks.
+- **Drag him** anywhere, on any screen. He remembers the place.
+- **Point at him** for four buttons: talk, type, stop (while he is busy) and open the window.
+- **Right-click him** for his size (small, medium, large), what he wears (sprout, top hat, beanie), **Speak replies**, **Open Figgy** and **Quit Figgy**.
+
+His face and body show what he is doing: listening, thinking, speaking, just finished, cut off, being carried, or asleep after two minutes without anything to do. Replies appear in a bubble next to him, and questions from a job have **Yes** and **No** there. Clicks beside him go to the window underneath, and he takes the keyboard only while you type to him. Timers, reminders and hands-free sessions keep running. Anything that needs a dialog opens the window again.
+
+The 3D model is `renderer/figgy-cube.bin`. After changing the print files, build it again with `python -m scripts.build_pet_model` from the repository root.
+
 ## Tools
 
 Say “Figgy” before tool commands in hands-free mode. Push-to-talk also accepts direct timer, reminder, search, screen, and Spotify requests without the name. You can type requests such as “Could you set a timer?” and then answer “For two minutes.” The active personality provides the acknowledgement after Figgy runs the action or when the tool needs your input.

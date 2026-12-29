@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createPet } from './pet.mjs';
 
 const repository = fileURLToPath(new URL('../../',import.meta.url));
 // The owner's own name, keys and settings. Anything already set in the environment wins over the file.
@@ -18,6 +19,7 @@ const customDataPath = app.commandLine.getSwitchValue('user-data-dir');
 app.setPath('userData', customDataPath ? resolve(customDataPath) : join(app.getPath('appData'), 'Figgy Desktop'));
 let server;
 let window;
+let pet;
 let closing = false;
 
 async function startServer() {
@@ -105,12 +107,16 @@ async function createWindow() {
         typeof number!=='string'||!/^\+?[0-9]{3,15}$/.test(number)) throw new Error('Invalid phone number.');
     return shell.openExternal('tel:'+number);
   });
+  pet = createPet({session:isolatedSession,origin,dataPath:app.getPath('userData'),getWindow:()=>window,
+    isMainFrame:event=>isFiggyFrame(event.sender,event.senderFrame===window?.webContents.mainFrame,event.senderFrame?.url)});
   window = new BrowserWindow({
     title:'Figgy', width:1060,height:790,minWidth:390,minHeight:550,
     show:false,backgroundColor:'#f5f2ed',autoHideMenuBar:true,
     webPreferences:{session:isolatedSession,contextIsolation:true,sandbox:true,nodeIntegration:false,
       // The handheld link polls from this window, so keep its timers running while it is covered or minimized.
       backgroundThrottling:!process.env.FIGGY_LINK_HOST,
+      // From the pet you can talk to Figgy without ever having clicked in this window.
+      autoplayPolicy:'no-user-gesture-required',
       preload:fileURLToPath(new URL('./preload.cjs',import.meta.url))},
   });
   window.removeMenu();
@@ -119,7 +125,7 @@ async function createWindow() {
     if (new URL(url).origin!==origin) event.preventDefault();
   });
   window.once('ready-to-show',()=>window.show());
-  window.on('closed',()=>{window=undefined;});
+  window.on('closed',()=>{window=undefined;pet.destroy();});
   server.once('exit',() => {
     if (!closing) {
       dialog.showErrorBox('Figgy server stopped','Close Figgy and launch it again.');
@@ -132,7 +138,11 @@ async function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance',()=>{ if (window?.isMinimized()) window.restore();window?.focus(); });
+  app.on('second-instance',()=>{
+    if (pet?.isOpen()) pet.close();
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
   app.whenReady().then(createWindow).catch(error=>{
     dialog.showErrorBox('Figgy could not start',error.message);
     app.quit();

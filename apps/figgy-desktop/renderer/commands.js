@@ -42,7 +42,7 @@ function number(text) {
 const exact = {
   'help':'help','what can i change':'help','show commands':'help',
   'stop':'stop','stop talking':'stop','cancel reply':'stop','repeat':'repeat','say that again':'repeat',
-  'new chat':'newChat','start a new chat':'newChat','open settings':'settings','close settings':'close',
+  'new chat':'newChat','start a new chat':'newChat','open settings':'settings','pet mode':'pet','become a pet':'pet','open the window':'window','close settings':'close',
   'close commands':'close','turn off the microphone':'micOff','turn off microphone':'micOff',
   'reset my settings':'reset','reset appearance':'resetAppearance',
   'turn left':'turnLeft','turn right':'turnRight','face forward':'faceForward',
