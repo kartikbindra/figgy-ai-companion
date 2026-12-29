@@ -22,7 +22,8 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 CLIPS = ROOT / '.artifacts' / 'latency'
 STAGES = ('stt', 'model', 'tts')
-PERSONA = 'dark_comedian'
+PERSONA = 'dark_comedian'  # Speaks the test clips, so they stay the same from run to run.
+VOICE = 'bm_puck_fable'  # The app's default voice.
 CLIP_RATE = 16000
 WARM_UP = 'Morning. Nothing much is happening yet.'
 MESSAGES = (
@@ -51,6 +52,7 @@ ROWS = (
     ('silence_wait', 'Silence wait (setting)'),
     ('stt', 'Speech to text'),
     ('model_first_token', 'Model first token'),
+    ('model_first_sentence', 'Model, first sentence'),
     ('model_total', 'Model, full reply'),
     ('attempts', 'Model attempts (count)'),
     ('tts', 'Speech, whole reply'),
@@ -82,9 +84,10 @@ def summarize(rows):
 def add_totals(row, silence, stages):
     """Sum the stages of one message, only when every stage was measured for it."""
     if set(stages) == set(STAGES) and all(row.get(key) is not None for key in ('stt', 'model_total')):
-        for total, speech in (('total', 'tts'), ('total_first_sentence', 'tts_first_sentence')):
-            if row.get(speech) is not None:
-                row[total] = round(silence + row['stt'] + row['model_total'] + row[speech], 3)
+        for total, model, speech in (('total', 'model_total', 'tts'),
+                                     ('total_first_sentence', 'model_first_sentence', 'tts_first_sentence')):
+            if row.get(model) is not None and row.get(speech) is not None:
+                row[total] = round(silence + row['stt'] + row[model] + row[speech], 3)
     return row
 
 
@@ -94,18 +97,8 @@ def first_sentence(text):
     for found in re.finditer(r'[.!?]+["\'”’)\]]*(?=\s)|\n\s*\n', text):
         piece = text[:found.end()].strip()
         if len(piece) >= 12 and not found[0].startswith('..') and not re.match(r'\s*[a-z]', text[found.end():]):
-            return opening(piece)
-    return opening(text)
-
-
-def opening(piece):
-    """A long opening is spoken only as far as its first pause."""
-    if len(piece) > 60:
-        for found in re.finditer(r'[,;:](?=\s)|\s*—', piece):
-            head = piece[:found.end()].strip()
-            if len(head) >= 20 and len(piece[found.end():].strip()) >= 20:
-                return head
-    return piece
+            return piece
+    return text
 
 
 def silence_setting(repo):
@@ -198,14 +191,17 @@ class Model:
         """Reply to one message inside a growing conversation, as the app would."""
         self.calls = []
         started = time.perf_counter()
+        emitted = []
         reply, calls, _result, context = self.qwen.answer(
-            self.runtime, text, self.turns, [], threading.Event(), lambda _text: None, tools=True, options=self.options())
+            self.runtime, text, self.turns, [], threading.Event(), lambda _text: emitted.append(time.perf_counter()), tools=True,
+            options=self.options())
         total = round(time.perf_counter() - started, 3)
         began, first = self.calls[0]
         token = first.first_token_seconds
         self.turns.append({'id': str(len(self.turns)), 'status': 'complete', 'request': {'prompt': text},
                            'outputs': {'reply': reply}, **({'tool': calls[0]} if calls else {})})
         return reply, {'model_first_token': None if token is None else round(began - started + token, 3),
+                       'model_first_sentence': round(emitted[0] - started, 3) if emitted else None,
                        'model_total': total, 'attempts': context.get('attempts') or len(self.calls),
                        'tool_call': bool(calls)}
 
@@ -235,7 +231,7 @@ def run(args, log):
     if 'tts' in stages or 'stt' in stages:
         kokoro = import_module('services.providers.kokoro_speech')
         _, loading = timed(kokoro.load_pipeline, 'a')
-        _, first = timed(kokoro.synthesize, {'text': WARM_UP, 'persona': PERSONA})
+        _, first = timed(kokoro.synthesize, {'text': WARM_UP, 'persona': VOICE})
         if 'tts' in stages:
             report['load']['tts'], report['first_call']['tts'] = loading, first
 
@@ -263,9 +259,9 @@ def run(args, log):
                 row.update(measured, reply_characters=len(reply))
             # A tool request is not spoken as it stands, so it has no speech time.
             if 'tts' in stages and reply.strip() and not row.get('tool_call'):
-                _, row['tts'] = timed(kokoro.synthesize, {'text': reply, 'persona': PERSONA})
+                _, row['tts'] = timed(kokoro.synthesize, {'text': reply, 'persona': VOICE})
                 _, row['tts_first_sentence'] = timed(
-                    kokoro.synthesize, {'text': first_sentence(reply), 'persona': PERSONA})
+                    kokoro.synthesize, {'text': first_sentence(reply), 'persona': VOICE})
         except Exception as error:  # Keep the rows already measured, and report the failure.
             row['error'] = f'{type(error).__name__}: {error}'[:300]
         rows.append(add_totals(row, silence, stages))

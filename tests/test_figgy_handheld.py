@@ -1,11 +1,14 @@
 """Checks for the ESP32 handheld sketch's PC side."""
 from array import array
 import http.client
+import io
+import json
 import math
 import re
 import socket
 import threading
 import time
+import wave
 from pathlib import Path
 
 import pytest
@@ -140,10 +143,61 @@ def test_compressed_audio_keeps_the_sound():
     assert noise * 100 < sum(a * a for a in samples[200:])  # at least 20 dB of signal over noise
 
 
+def wav_of(frames):
+    with io.BytesIO() as buffer:
+        with wave.open(buffer, 'wb') as output:
+            output.setparams((1, 2, 24000, 0, 'NONE', 'not compressed'))
+            output.writeframes(frames)
+        return buffer.getvalue()
+
+
+def test_a_reply_plays_while_its_later_sentences_are_written(listener):
+    link, port = listener
+    heartbeat(port)
+    name = 'b' * 32
+    link.sync_desktop(DesktopState(phase='thinking', activity=name))
+    tone = array('h', (int(9000 * math.sin(n / 9)) for n in range(6000))).tobytes()
+
+    def fetch(query):
+        client = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+        client.request('GET', f'/api/device/audio/{name}{query}', headers={'Authorization': f'Bearer {DEVICE}'})
+        response = client.getresponse()
+        return response.status, response.read()
+
+    assert link.publish_audio(name, wav_of(tone[:8000]), more=True)
+    first = fetch('?codec=adpcm&offset=0&limit=2048')
+    assert first[0] == 206 and len(first[1]) == 2000  # play this, more is coming
+    assert fetch('?codec=adpcm&offset=2000&limit=2048') == (206, b'')
+    assert fetch('?codec=adpcm&offset=0&limit=1000') == (200, first[1][:1000])  # a full piece never means the end
+    assert fetch('?codec=adpcm&offset=0')[0] == fetch('')[0] == 503  # the Wi-Fi sketch asks for all of it, so it waits
+    assert link.publish_audio(name, wav_of(tone[8000:]), more=True)
+    second = fetch('?codec=adpcm&offset=2000&limit=2048')
+    assert second[0] == 206 and first[1] + second[1] == figgy_adpcm.encode(tone)  # no click at the join
+    assert link.end_audio(name) and not link.end_audio('c' * 32)
+    assert fetch('?codec=adpcm&offset=3000&limit=2048') == (200, b'')
+    assert fetch('?codec=adpcm') == (200, figgy_adpcm.encode(tone))
+    assert fetch('') == (200, wav_of(tone))
+
+
+def test_the_board_reports_when_the_reply_was_first_heard(listener):
+    link, port = listener
+
+    def beat(first_sound):
+        client = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+        client.request('POST', '/api/device/heartbeat', json.dumps({**json.loads(IDLE), 'first_sound': first_sound}),
+                       {'Authorization': f'Bearer {DEVICE}', 'Content-Type': 'application/json'})
+        return client.getresponse().status
+
+    assert beat({'activity': 'b' * 32, 'ms': 2750}) == 200
+    assert link.sync_desktop(DesktopState(phase='idle'))['first_sound'].ms == 2750
+    assert beat({'activity': 'b' * 32, 'ms': -1}) == beat({'activity': 'x', 'ms': 1}) == 422
+    assert heartbeat(port) == 200 and link.sync_desktop(DesktopState(phase='idle'))['first_sound'] is None
+
+
 def test_reply_can_be_compressed(listener):
     link, port = listener
     heartbeat(port)
-    wav = b'h' * 44 + b'\5\0' * 1000
+    wav = wav_of(b'\5\0' * 1000)
     link.sync_desktop(DesktopState(phase='thinking', activity='a' * 32))
     assert link.publish_audio('a' * 32, wav)
     packed = figgy_adpcm.encode(wav[44:])

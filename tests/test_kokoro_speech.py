@@ -36,6 +36,10 @@ class FakeResult:
 class FakePipeline:
     def __init__(self):
         self.calls = []
+        self.loaded = {'am_puck': 10, 'bm_fable': 20, 'am_michael': 30}
+
+    def load_single_voice(self, name):
+        return self.loaded[name]
 
     def __call__(self, text, *, voice, speed):
         self.calls.append((text, voice, speed))
@@ -71,6 +75,14 @@ class KokoroSpeechTests(unittest.TestCase):
             self.assertEqual(rendered.getframerate(), 24000)
             self.assertEqual(rendered.getnframes(), 6)
 
+    def test_silence_around_the_words_is_shortened(self):
+        import numpy as np
+        quiet, words = np.full(6000, 40, 'i2'), np.full(2400, 900, 'i2')
+        trimmed = kokoro_speech.trim(np.concatenate((quiet, words, quiet, words, quiet, quiet, quiet)))
+        # The pause between the words stays. 0.03 s is left before them and 0.3 s after.
+        self.assertEqual(len(trimmed), 720 + 2400 + 6000 + 2400 + 7200)
+        self.assertEqual(len(kokoro_speech.trim(quiet)), 6000)
+
     def test_direct_selected_voice_ids_and_invalid_inputs(self):
         pipeline = FakePipeline()
         with patch.object(kokoro_speech, 'available', return_value=True), \
@@ -81,6 +93,17 @@ class KokoroSpeechTests(unittest.TestCase):
                      {'text': ''}, {'text': 'Hello', 'extra': True}):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 kokoro_speech.synthesize(body)
+
+    def test_blends_mix_their_voices_and_use_the_right_accent(self):
+        for voice, language, mixed in (('bm_puck_fable', 'b', 15), ('am_puck_michael', 'a', 18)):
+            pipeline = FakePipeline()
+            with self.subTest(voice=voice), patch.object(kokoro_speech, 'available', return_value=True), \
+                    patch.object(kokoro_speech, 'load_pipeline', return_value=pipeline) as load:
+                kokoro_speech.synthesize({'text': 'Blend test.', 'persona': voice})
+                load.assert_called_once_with(language)
+                self.assertEqual(pipeline.calls, [('Blend test.', mixed, 1)])
+        self.assertEqual({key: voice['name'] for key, voice in kokoro_speech.catalog()['blends'].items()},
+                         {'bm_puck_fable': 'Puck + Fable', 'am_puck_michael': 'Puck + Michael'})
 
     def test_missing_runtime_reports_setup_error(self):
         with patch.object(kokoro_speech, 'available', return_value=False), self.assertRaises(JobError) as error:

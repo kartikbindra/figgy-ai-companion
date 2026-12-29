@@ -39,12 +39,17 @@ def decode(data):
 
 def encode(pcm):
     """Compress signed 16-bit little-endian PCM."""
+    return encode_part(pcm)[0]
+
+
+def encode_part(pcm, state=(0, 0)):
+    """Compress the next part of a sound. Return the bytes and the state that the part after it starts from."""
     samples = array('h', pcm)
     if sys.byteorder == 'big':
         samples.byteswap()
     if len(samples) % 2:
         samples.append(0)
-    value = index = 0
+    value, index = state
     out = bytearray()
     high = None
     for sample in samples:
@@ -67,4 +72,4 @@ def encode(pcm):
         else:
             out.append(high | code)
             high = None
-    return bytes(out)
+    return bytes(out), (value, index)

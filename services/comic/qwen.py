@@ -457,6 +457,23 @@ def whole_sentences(text):
     return words.rstrip(' ,;:-—') + '…'
 
 
+# The same rules as renderer/sentences.js, which splits what is spoken.
+SENTENCE_END = re.compile(r'[.!?]+["\'”’)\]]*(?=\s)|\n\s*\n')
+ABBREVIATION = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|e\.g|i\.e)|\b(?!I\b)[A-Z])\.$')
+SHORTEST = 12
+
+
+def sentence_end(text, start=0):
+    """Where the first whole sentence after `start` ends, or None while it could still go on."""
+    for found in SENTENCE_END.finditer(text, start):
+        piece, rest = text[start:found.end()].strip(), text[found.end():].lstrip()
+        if not rest:
+            return None  # Only the next word shows whether the sentence is over.
+        if not (len(piece) < SHORTEST or found[0].startswith('..') or ABBREVIATION.search(piece) or rest[0].islower()):
+            return found.end()
+    return None
+
+
 class Worn(Exception):
     """The reply opened with a phrase he is tired of, or by reciting an example."""
 
@@ -491,7 +508,11 @@ def unquoted(text):
 
 
 def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
-    """Generate a full reply, check it, and emit only the accepted one. Return reply, tool calls, result and context."""
+    """Write a reply and emit each sentence once it is accepted. Return reply, tool calls, result and context.
+
+    The first sentence decides: when it passes the checks it is emitted at once, so it can be spoken while the rest is written.
+    When it fails, the whole reply is judged against further tries, as it is for sums and for clear requests.
+    """
     started = time.monotonic()
     note = None
     chosen = chosen_voice()
@@ -512,12 +533,32 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
     allowed = tools and not opening and wanted != 'talk'
     cap = TOOL_TOKENS if allowed and wanted == 'request' else MAX_TOKENS
     best, attempts, plain, restarts = None, 0, False, 0
+    # A tool call replaces the reply, so nothing may be spoken while one is likely. In 237 test replies the model never wrote
+    # text before a call.
+    hold = bool(opening) or tools and wanted == 'request'
+    released, taken, failed = [], 0, False  # What was emitted, how much of the output that covers, and a bad first sentence.
+
+    def release(piece):
+        piece = unworn(piece.strip())
+        # What was emitted cannot be taken back, so a bad later sentence is only left out.
+        second_question = note and len(released) > 1 and piece.endswith('?') and released[-1].endswith('?')
+        if piece and not (released and (second_question or recycles(piece, samples))):
+            emit(' ' + piece if released else piece)
+            released.append(piece)
 
     def listen(piece):
+        nonlocal taken, failed
         output.append(piece)
         said = ''.join(output)
-        if restarts < RESTARTS and len(said.split()) <= EARLY_WORDS and (STILL.search(said) or recycles(said, samples)):
+        if not released and restarts < RESTARTS and len(said.split()) <= EARLY_WORDS and (STILL.search(said) or recycles(said, samples)):
             raise Worn
+        while not (hold or failed or cancel.is_set() or said.lstrip().startswith('"')) and (end := sentence_end(said, taken)):
+            sentence = said[taken:end]
+            if not released and (recycles(sentence, samples) or echoes(sentence, text) or recycles(sentence, earlier)):
+                failed = True
+                return
+            taken = end
+            release(sentence)
 
     # Three tries with the tool list, then one without it in case the list is why nothing was said.
     while attempts < 4:
@@ -526,7 +567,7 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
                 break
             messages, _ = build(runtime, text, turns, memories, note=note)
             plain = True
-        output, calls = [], []
+        output, calls, failed = [], [], False
         offered = tools and not plain
         # Every attempt keeps the tool list, because removing it would discard the cached prompt.
         try:
@@ -539,6 +580,16 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
             continue
         attempts += 1
         context['attempts'] = attempts
+        if released:
+            said = ''.join(output)
+            if getattr(result, 'stop_reason', None) == 'length':
+                said = whole_sentences(said)
+            rest = said[taken:].strip()
+            if rest.endswith('"') and rest.count('"') % 2:
+                rest = rest[:-1]
+            if re.search(r'\w', rest) and not cancel.is_set():
+                release(rest)
+            return ' '.join(released), [], result, context
         reply = unquoted(''.join(output))
         if reply and getattr(result, 'stop_reason', None) == 'length':
             reply = whole_sentences(reply)

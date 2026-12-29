@@ -52,6 +52,12 @@ def test_desktop_server_is_local_and_preferences_survive_restart(tmp_path):
     rejected = client.post('/api/preferences', headers=headers, json={'volume': True})
     assert rejected.status_code == 400
     assert Desktop(tmp_path).preferences['volume'] == 80
+    voices = client.get('/api/bootstrap', headers=headers).json()['voices']['blends']
+    assert updated.json()['voice'] in voices
+    for voice in voices:
+        assert client.post('/api/preferences', headers=headers, json={'voice': voice}).json()['voice'] == voice
+        assert Desktop(tmp_path).preferences['voice'] == voice
+    assert client.post('/api/preferences', headers=headers, json={'voice': 'am_puck'}).status_code == 400
 
 
 def test_brave_search_and_fact_check_return_filtered_numbered_sources(tmp_path, monkeypatch):

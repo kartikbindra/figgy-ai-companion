@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closeTurn, dropVoice, markTurn, replied, silenceSeconds, startTurn, startVoice, transcribed }
+import { closeTurn, dropVoice, markTurn, replied, silenceSeconds, speechAsked, startTurn, startVoice, transcribed }
   from '../renderer/timing.js';
 
 function clock(context) {
@@ -22,14 +22,17 @@ test('times a spoken turn from the end of speech to the first audio, once', cont
   const turn=startTurn((id,timings)=>sent.push([id,timings]));
   dropVoice();
   time.now=5;
-  replied(turn,'abc');
+  speechAsked(turn);
   markTurn('speechEnd');
   time.now=6;
   markTurn('firstAudio');
+  assert.deepEqual(sent,[]); // The first sentence plays before the reply is complete, and only then can it be saved.
+  time.now=7;
+  replied(turn,'abc');
   markTurn('firstAudio');
   closeTurn(turn);
   const silence=Math.round(silenceSeconds()*1000)/1000;
-  assert.deepEqual(sent,[['abc',{microphone_seconds:2,silence_seconds:silence,reply_seconds:3,speech_seconds:1,
+  assert.deepEqual(sent,[['abc',{microphone_seconds:2,silence_seconds:silence,reply_seconds:5,speech_seconds:1,
     first_audio_seconds:Math.round((silenceSeconds()+6)*1000)/1000}]]);
 });
 
@@ -52,7 +55,9 @@ test('a handheld turn times delivery and leaves out what it cannot know', contex
   transcribed(voice);
   const turn=startTurn((id,timings)=>sent.push(timings));
   replied(turn,'abc');
+  speechAsked(turn);
   time.now=4;
-  closeTurn(turn,{delivered:true});
+  markTurn('delivered');
+  closeTurn(turn);
   assert.deepEqual(sent,[{microphone_seconds:1,reply_seconds:0,speech_seconds:3}]);
 });

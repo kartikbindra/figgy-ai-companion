@@ -25,6 +25,8 @@ Figgy has one personality, the **Dark Comedian**. It uses the local Ollama model
 
 Click **Talk to Figgy** and speak after **Listening** appears. The input meter shows the signal from the default Windows microphone. For a continuous session, select **Hands-free session** in Settings or say “Figgy, use hands free” while listening. Say “Figgy” before a command. For example, “Figgy, wear headphones,” “Figgy, set volume to sixty percent,” or “Figgy, stop.” Use **Voice commands** to see examples. “Figgy, turn off the microphone” ends the session. Click the microphone to start a new one. The speaker uses the system's default output device.
 
+Figgy speaks in one of two Kokoro blends, **Puck + Fable** (the default) or **Puck + Michael**. Choose under **Voice** in Settings.
+
 The Kokoro voice synthesizes locally, and chat stays on this computer. Fact checks and screen descriptions use **Codex CLI with a ChatGPT sign-in**. Electron captures the microphone and transcribes each utterance in memory with Whisper Small English, using Windows Speech as a fallback. Desktop chat and preferences live in the **Figgy Desktop** app-data folder.
 
 ## Tools

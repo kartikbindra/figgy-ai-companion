@@ -37,7 +37,7 @@ from services.inference.jobs import JobError
 from services.inference.runtime import ROOT, STATE_DIR
 from services.inference.work import GenerationOptions, Message, prompt_text
 from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
-from services.personality.private_labels import PrivateNameStream, hide_private_name
+from services.personality.private_labels import hide_private_name
 from services.providers import brave_search, journal, kokoro_speech, whisper_speech
 from services.providers.codex_companion import CodexCompanion
 from services.storage.store import Store
@@ -51,11 +51,13 @@ CHOICES = {
     'theme': ('system', 'light', 'dark'),
     'expression': ('auto', 'idle', 'listening', 'thinking', 'speaking'),
     'micMode': ('push to talk', 'hands free'),
+    'voice': tuple(kokoro_speech.BLENDS),
 }
 DEFAULTS = {
     'color': 'coral', 'accessory': 'none', 'theme': 'system',
     'expression': 'auto', 'micMode': 'push to talk', 'captions': True, 'motion': True,
     'speaker': True, 'transcript': False, 'memory': True, 'volume': 80, 'rate': 1.0,
+    'voice': 'bm_puck_fable',
 }
 TERMINAL = {'complete', 'stopped', 'failed'}
 MAX_MIC_BYTES = 16000 * 2 * 25
@@ -63,6 +65,9 @@ MAX_MIC_BYTES = 16000 * 2 * 25
 TIMING_KEYS = frozenset({'silence_seconds', 'microphone_seconds', 'reply_seconds', 'speech_seconds',
                          'first_audio_seconds'})
 MAX_TIMING_SECONDS = 600
+GPU_CHECK_SECONDS = 15  # How often to look whether a model stuck on the CPU can move back.
+GPU_RETRY_SECONDS = 60  # The wait after a failed move. It doubles each time.
+IDLE_SECONDS = 20
 LOGGER = logging.getLogger(__name__)
 
 
@@ -178,6 +183,8 @@ class Desktop:
         self.worker = None
         self.cancel = threading.Event()
         self.closing = threading.Event()
+        self.link = None
+        self.last_used = time.monotonic()
         with self.store.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS desktop_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         saved = self.get('preferences', {})
@@ -232,6 +239,7 @@ class Desktop:
                 'temperature': qwen.TEMPERATURE, 'max_tokens': qwen.MAX_TOKENS,
             })
             identifier = uuid.uuid4().hex
+            self.last_used = time.monotonic()
             self.job = {
                 'id': identifier, 'status': 'running', 'persona': voice_mode(settings),
                 'request': {'kind': 'chat', 'prompt': text, 'conversation_id': self.conversation,
@@ -277,13 +285,58 @@ class Desktop:
         """Load the local model and read its fixed prompt before the first message."""
         try:
             self.local_profile(self.comedian)
-            turns = self.store.conversation(self.conversation)['turns']
-            messages, _ = qwen.build(self.comedian, 'Hello.', turns, (), tools=True)
-            options = GenerationOptions(qwen.TEMPERATURE, context_window=self.comedian.companion_context)
-            self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=qwen.TOOLS)
+            self.load_model()
+            # Windows often enlarges its page file after the first failure, so a second try can work at once.
+            if self.stuck_on_cpu() and not self.comedian.short_of_memory():
+                self.move_to_gpu()
         except (InterruptedError, OSError, RuntimeError, ValueError) as error:
             LOGGER.warning('Figgy could not warm the local model: %s', error)
         self.warm_voice()
+
+    def load_model(self):
+        turns = self.store.conversation(self.conversation)['turns']
+        messages, _ = qwen.build(self.comedian, 'Hello.', turns, (), tools=True)
+        options = GenerationOptions(qwen.TEMPERATURE, context_window=self.comedian.companion_context)
+        self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=qwen.TOOLS)
+
+    def stuck_on_cpu(self):
+        return self.comedian.cpu_recovery and not self.comedian.cpu_only
+
+    def move_to_gpu(self):
+        try:
+            moved = self.comedian.retry_gpu(self.load_model)
+        except (OSError, RuntimeError, ValueError) as error:
+            LOGGER.warning('Figgy could not reload the local model: %s', error)
+            return False
+        LOGGER.warning('Figgy %s.', 'moved the model back to the graphics card' if moved else
+                       'could not load the model on the graphics card, so it stays on the CPU')
+        return moved
+
+    def idle(self):
+        with self.lock:
+            busy = self.worker and self.worker.is_alive()
+        return not busy and time.monotonic() - self.last_used >= IDLE_SECONDS and not (self.link and self.link.listening())
+
+    def watch_gpu(self):
+        """After a failed load the model answers from the CPU, about four times slower. Move it back when nobody is waiting."""
+        pause, not_before = GPU_RETRY_SECONDS, 0
+        while not self.closing.wait(GPU_CHECK_SECONDS):
+            if (not self.stuck_on_cpu() or time.monotonic() < not_before or not self.idle()
+                    or self.comedian.short_of_memory()):
+                continue
+            if self.move_to_gpu():
+                pause, not_before = GPU_RETRY_SECONDS, 0
+            else:
+                not_before = time.monotonic() + pause
+                pause = min(pause * 2, 1800)
+
+    def slow_reason(self):
+        """Text for the window while replies come from the CPU, or None."""
+        if self.comedian.cpu_only or not (self.comedian.cpu_recovery or self.comedian.used and self.comedian.gpu_share() == 0):
+            return None
+        if self.comedian.short_of_memory():
+            return 'Slow replies: the computer is short of memory, so Figgy runs on the CPU. Close a heavy app.'
+        return 'Slow replies: Figgy runs on the CPU for now. It returns to the graphics card when idle.'
 
     def warm_voice(self):
         """Load speech recognition and the voice too. Whisper follows the chat model to see what video memory is left."""
@@ -296,7 +349,7 @@ class Desktop:
         if self.closing.is_set() or not kokoro_speech.available():
             return
         try:
-            kokoro_speech.synthesize({'text': 'Ready.', 'persona': PERSONA})
+            kokoro_speech.synthesize({'text': 'Ready.', 'persona': self.preferences['voice']})
         except Exception as error:
             LOGGER.warning('Figgy could not warm the voice: %s', error)
 
@@ -318,16 +371,19 @@ class Desktop:
             process.terminate()
 
     def generate(self, conversation, settings, tools=False):
-        reply_filter = PrivateNameStream()
         runtime = self.comedian
+        first_sentence = None
 
         def append(delta):
             with self.lock:
                 if not self.cancel.is_set():
                     self.job['outputs']['reply'] += delta
 
-        def stream(delta):
-            append(reply_filter.feed(delta))
+        def stream(sentence):
+            nonlocal first_sentence
+            if first_sentence is None:
+                first_sentence = round(time.monotonic() - started, 3)
+            append(hide_private_name(sentence))
 
         status, error, metrics = 'complete', None, {}
         try:
@@ -346,11 +402,11 @@ class Desktop:
                 })
             if self.cancel.is_set():
                 raise InterruptedError()
+            options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
             if urgent:
                 append(urgent)
                 metrics = {'tokens': 0, 'seconds': 0, 'stop_reason': 'crisis'}
             else:
-                options = GenerationOptions(settings.temperature, context_window=runtime.companion_context)
                 started = time.monotonic()
                 _, calls, result, context = qwen.answer(runtime, text, turns, memories, self.cancel, stream,
                                                         tools=tools, options=options)
@@ -358,9 +414,11 @@ class Desktop:
                 with self.lock:
                     if calls and not self.cancel.is_set():
                         self.job['tool'] = {key: calls[0][key] for key in ('name', 'arguments')}
-                append(reply_filter.finish())
                 # The result times one attempt; answer_seconds covers them all.
-                metrics = {**asdict(result), 'answer_seconds': answer_seconds}
+                metrics = {**asdict(result), 'answer_seconds': answer_seconds, 'first_sentence_seconds': first_sentence}
+                if runtime.used:
+                    share = runtime.gpu_share()
+                    metrics['gpu_share'] = None if share is None else round(share, 2)
                 if context.get('attempts') is not None:
                     metrics['attempts'] = context['attempts']
             with self.lock:
@@ -378,6 +436,7 @@ class Desktop:
         except Exception as exc:
             status, error = 'failed', hide_private_name(str(exc)) or type(exc).__name__
         with self.lock:
+            self.last_used = time.monotonic()
             if self.cancel.is_set():
                 status, error = 'stopped', None
             self.job.update(status=status, error=error, metrics=metrics)
@@ -417,7 +476,7 @@ def create_app(data_dir, origin, token, *, enable_link=False):
             await asyncio.to_thread(desktop.close)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.link = link
+    app.state.link = desktop.link = link
     app.state.desktop = desktop
     microphone = asyncio.Lock()
 
@@ -450,6 +509,10 @@ def create_app(data_dir, origin, token, *, enable_link=False):
     def health():
         return {'app': 'figgy-desktop', 'ready': True}
 
+    @app.get('/api/speed')
+    def speed():
+        return {'slow': desktop.slow_reason()}
+
     @app.get('/api/bootstrap')
     def bootstrap():
         return {**desktop.bootstrap(), 'handheldLink': link is not None}
@@ -458,6 +521,10 @@ def create_app(data_dir, origin, token, *, enable_link=False):
         @app.post('/api/link/sync')
         def sync_link(body: DesktopState):
             return link.sync_desktop(body)
+
+        @app.post('/api/link/spoken/{activity}')
+        def end_spoken_reply(activity: str):
+            return {'ended': valid_activity(activity) and link.end_audio(activity)}
 
         @app.post('/api/link/stop/{activity}')
         def stop_link(activity: str):
@@ -490,14 +557,16 @@ def create_app(data_dir, origin, token, *, enable_link=False):
 
     @app.post('/api/speech')
     def speech(body: dict):
-        activity = body.pop('device_activity', None)
+        activity, more = body.pop('device_activity', None), body.pop('more', False)
+        if type(more) is not bool:
+            raise ValueError('Say whether more of the reply follows.')
         if activity is not None and (link is None or not valid_activity(activity)):
             raise ValueError('Invalid handheld reply.')
         if isinstance(body.get('text'), str):
             body['text'] = plain_text(body['text'])
         wav = kokoro_speech.synthesize(body)
         if activity is not None:
-            if not link.publish_audio(activity, wav):
+            if not link.publish_audio(activity, wav, more=more):
                 raise JobError(409, 'The handheld disconnected or the reply was stopped.')
             return Response(status_code=204)
         return Response(wav, media_type='audio/wav')
@@ -570,6 +639,7 @@ def create_app(data_dir, origin, token, *, enable_link=False):
             raise ValueError('Invalid speech command list.')
         if microphone.locked():
             raise JobError(409, 'Figgy is still transcribing the previous recording. Please try again.')
+        desktop.last_used = time.monotonic()
         async with microphone:
             try:
                 text = await asyncio.to_thread(whisper_speech.transcribe, frames)
@@ -640,6 +710,7 @@ def main():
         app = create_app(args.data_dir, origin, token, enable_link=bool(link_host))
         if os.environ.get('FIGGY_WARM', '1') == '1':
             threading.Thread(target=app.state.desktop.warm, daemon=True).start()
+            threading.Thread(target=app.state.desktop.watch_gpu, daemon=True).start()
         threading.Thread(target=trending.keep_fresh, args=(app.state.desktop.closing,), daemon=True).start()
         server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=port, log_level='warning',
                                                timeout_graceful_shutdown=4))

@@ -88,6 +88,10 @@ Things tried, none of them switched on yet:
 * **Speaking the first sentence while the rest is written.** On 8 messages it brought the first sound forward by 0.5 to 1.2 s on 4 and did nothing for the other 4, which were one long sentence. The median did not move. Kokoro was about 0.2 s slower while the model was writing.
 * **Kokoro on the CPU.** About 95% of its time is in the audio decoder. 8 threads took 1.66 s against 1.88 s with 6, on 4 short lines without the model running. bfloat16 failed with the installed PyTorch. int8 layers were not tested properly, because the failed bfloat16 setting was still on.
 
+## 28 December 2026: no cuts inside a sentence
+
+The app used to cut an opening sentence of more than 60 characters at its first comma, semicolon, colon or dash, and speak the two halves separately. Kokoro adds silence to both ends of each piece, so the join was a stop of 0.78 to 0.91 s on 4 test lines. Spoken whole, the longest silence in the same lines was 0.08 to 0.20 s, whichever mark was used. The cut is gone. The totals above were measured with it, so a reply that opens with a long sentence now starts later than they say. The new totals have not been measured.
+
 ## Limits
 
 * The total is a sum of separately timed stages. It leaves out encoding the recording, the local HTTP requests, the app's 160 ms polling and audio decoding.
@@ -121,3 +125,14 @@ Each turn's `metrics` in the desktop database holds:
 | `first_audio_seconds` | End of speech until the first audio |
 
 Typed messages have no microphone or end-of-speech values. The handheld plays audio itself, so its turns have no `silence_seconds` or `first_audio_seconds`; `speech_seconds` there is the time to hand over the whole reply's audio, and the USB upload of the recording is not counted.
+
+## 29 December: the first sentence is spoken while the rest is written
+
+Measured from the end of the recording to the first sound, with the real server, model, Whisper, Kokoro and window code. A script stood in for the board: it sent the clips, asked for the reply in the same 2 KB pieces, and started playing at the same buffer level as the sketch. The switch-off wait of 0.3 s is not included. The mean voice, 39% on the GPU, 1.1 GB of memory free. Old and new took turns, five messages at a time, on one server.
+
+| Seconds | Median | Slowest | Messages |
+| --- | ---: | ---: | ---: |
+| Whole reply first (old) | 8.9 | 12.1 | 10 |
+| First sentence first (new) | 4.7 | 6.5 | 10 |
+
+The two sets used different messages, so small differences mean nothing here. Old means the whole reply in one clip, untrimmed silence and a 12 KB buffer. In the new set, 2 of 10 replies paused for more than 0.4 s between sentences (0.44 s and 1.13 s). Not measured on the real board.

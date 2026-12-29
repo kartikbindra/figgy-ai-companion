@@ -2,7 +2,7 @@ import { COLORS, allowSpoken, commandFromTool, grammarCommands, hasWakeWord, par
 import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
 import { splitSentences } from './sentences.js';
 import { createReminders, createTimer, formatTime } from './timer.js';
-import { closeTurn, dropVoice, markTurn, replied, startTurn, startVoice, transcribed } from './timing.js';
+import { closeTurn, dropVoice, markTurn, replied, speechAsked, startTurn, startVoice, transcribed } from './timing.js';
 import { createTools, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
 
@@ -28,9 +28,8 @@ const timerChimeSeconds=.6;
 let timerWake, reminderWake, timerAnnouncementWake;
 const fields=[...elements.settings.querySelectorAll('[name]')];
 const terminal=new Set(['complete','failed','stopped','interrupted']);
-const PERSONA='dark_comedian';
 const hometown={color:'coral',accessory:'none',theme:'system',expression:'auto',
-  micMode:'push to talk',captions:true,motion:true,speaker:true,transcript:false,memory:true,volume:80,rate:1};
+  micMode:'push to talk',captions:true,motion:true,speaker:true,transcript:false,memory:true,volume:80,rate:1,voice:'bm_puck_fable'};
 let prefs={...hometown}, voices={}, turns=[], mascot;
 let ready=false, mic, busy=false, active, stopRequested=false, chatTask;
 let question;
@@ -38,7 +37,8 @@ let audio, gain, meter, samples, source, playback, playPhase;
 let micWorklet;
 let lastReply, caption={text:'Hey, I’m Figgy.',kind:'note'}, notice='', settingQueue=Promise.resolve();
 let displayedCaption=elements.caption.textContent;
-let activity, observedActivity, observedStop, linkEnabled, linkRequest, linkTimer, handheldTranscribing;
+let handheldTurn; // The last handheld chat reply, until the board says when it was first heard.
+let activity, observedActivity, observedStop, linkEnabled, linkRequest, linkTimer, speedTimer, handheldTranscribing;
 
 const newActivity=()=>crypto.randomUUID().replaceAll('-','');
 
@@ -93,7 +93,7 @@ function renderCaption() {
 
 function render() {
   document.documentElement.dataset.theme=prefs.theme;
-  const voice=voices[PERSONA];
+  const voice=voices[prefs.voice];
   elements.voice.textContent=voice ? (voice.name+' · Kokoro-82M'+(voice.available?'':' · setup required')) : 'Local Kokoro-82M';
   const openingTranscript=elements.transcript.hidden&&prefs.transcript;
   elements.transcript.hidden=!prefs.transcript;
@@ -211,34 +211,62 @@ async function speak(text,handheld=false,replyId=newActivity()) {
     render();
     return;
   }
+  const speech=openSpeech(handheld,replyId);
+  speech.add(text);
+  speech.end();
+  return speech.finished;
+}
+
+// Speaks sentences in order while later ones are still being written. Call end() after the last one.
+function openSpeech(handheld,replyId) {
   stopPlayback();
   activity=replyId;
   const controller=new AbortController();
   playback=controller;
   playPhase='loading';
   render();
+  const sentences=[];
+  let ended=false, wake=()=>{};
+  controller.signal.addEventListener('abort',()=>wake());
+  const next=async()=>{
+    while(!sentences.length&&!ended&&!controller.signal.aborted) await new Promise(resolve=>{wake=resolve;});
+    return controller.signal.aborted?undefined:sentences.shift();
+  };
+  return {
+    add(text){sentences.push(...splitSentences(text));wake();},
+    end(){ended=true;wake();},
+    finished:play(controller,next,()=>ended&&!sentences.length,handheld,replyId),
+  };
+}
+
+async function play(controller,next,isLast,handheld,replyId) {
   try {
     if(handheld) {
       await syncLink();
-      if(!controller.signal.aborted) await request('/api/speech',{text:text.trim(),persona:PERSONA,rate:prefs.rate,
-        device_activity:replyId},controller.signal);
+      let open=false;
+      for(let sentence;(sentence=await next())!==undefined;) {
+        open=!isLast();
+        await request('/api/speech',{text:sentence,persona:prefs.voice,rate:prefs.rate,device_activity:replyId,more:open},
+          controller.signal);
+        markTurn('delivered');
+      }
+      if(open&&!controller.signal.aborted) await request('/api/link/spoken/'+replyId,{},controller.signal);
       return;
     }
     await unlockAudio();
-    const sentences=splitSentences(text);
-    const synthesise=async sentence=>{
-      const response=await request('/api/speech',{text:sentence,persona:PERSONA,rate:prefs.rate},controller.signal);
+    const synthesiseNext=async()=>{
+      const sentence=await next();
+      if(sentence===undefined) return;
+      const response=await request('/api/speech',{text:sentence,persona:prefs.voice,rate:prefs.rate},controller.signal);
       return audio.decodeAudioData(await response.arrayBuffer());
     };
-    let coming=synthesise(sentences[0]);
-    for(let i=0;i<sentences.length;i++) {
+    let coming=synthesiseNext();
+    for(;;) {
       const buffer=await coming;
-      if(controller.signal.aborted) break;
+      if(buffer===undefined||controller.signal.aborted) break;
       // Ask for the next sentence now, so it is ready when this one ends.
-      if(i+1<sentences.length) {
-        coming=synthesise(sentences[i+1]);
-        coming.catch(()=>{}); // Reported when its turn to play comes.
-      }
+      coming=synthesiseNext();
+      coming.catch(()=>{}); // Reported when its turn to play comes.
       await new Promise(resolve=>{
         const next=audio.createBufferSource();
         next.buffer=buffer;
@@ -252,7 +280,7 @@ async function speak(text,handheld=false,replyId=newActivity()) {
         playPhase='audio';
         render();
         next.start();
-        if(i===0) markTurn('firstAudio');
+        markTurn('firstAudio');
       });
     }
   } catch(error) {
@@ -309,13 +337,25 @@ async function chat(text,handheld=false,tools=false) {
   render();
   // Timing is only a record, so a failure to save it stays quiet.
   const turn=startTurn((id,timings)=>void request('/api/chat/'+id+'/timings',timings).catch(()=>{}));
-  let requested;
+  let requested, speech, spoken=0;
+  // The server adds whole sentences to a reply, and never before a tool request, so each can be spoken as it arrives.
+  const speakNew=()=>{
+    const reply=active.outputs.reply;
+    if(stopRequested||!prefs.speaker||active.tool||!reply.slice(spoken).trim()) return;
+    if(!speech) {
+      speechAsked(turn);
+      speech=openSpeech(handheld,replyId);
+    }
+    speech.add(reply.slice(spoken));
+    spoken=reply.length;
+  };
   try {
     await settingQueue;
     active=await (await request('/api/chat',{text,tools})).json();
     turns.push(active);
     if(stopRequested) await request('/api/chat/'+active.id+'/stop',{});
     renderTranscript();
+    if(!terminal.has(active.status)) speakNew();
     while(!terminal.has(active.status)) {
       await new Promise(resolve=>setTimeout(resolve,160));
       const snapshot=await (await request('/api/chat/'+active.id)).json();
@@ -324,6 +364,7 @@ async function chat(text,handheld=false,tools=false) {
       turns[turns.length-1]=active;
       if(!changed) continue;
       if(active.outputs.reply) setCaption(active.outputs.reply,'reply');
+      if(!terminal.has(active.status)) speakNew();
       renderTranscript();
       render();
     }
@@ -333,15 +374,17 @@ async function chat(text,handheld=false,tools=false) {
     }
     if(active.error) fault(active.error);
     if(active.status==='complete'&&!stopRequested) requested=active.tool;
-    const reply=active.status==='complete'&&!stopRequested&&!requested?lastReply:undefined;
+    if(active.status==='complete') speakNew();
+    speech?.end();
+    if(handheld) handheldTurn={activity:replyId,id:active.id};
     replied(turn,active.id);
     active=undefined;
     busy=false;
-    if(reply) {
-      void speak(reply,handheld,replyId).then(()=>closeTurn(turn,
-        {delivered:handheld&&prefs.speaker&&!notice&&observedStop!==replyId}));
-    } else {closeTurn(turn);activity=undefined;render();}
+    if(speech) void speech.finished.then(()=>closeTurn(turn));
+    else {closeTurn(turn);activity=undefined;}
+    render();
   } catch(error) {
+    speech?.end();
     active=undefined;
     busy=false;
     activity=undefined;
@@ -386,6 +429,12 @@ async function syncLink(poll=false) {
       ready_for_recording:ready&&!busy&&!playback&&!mic&&!handheldTranscribing},AbortSignal.timeout(2000));
     const update=await response.json();
     $('#handheld-status').textContent=update.device_online?'Handheld connected':'Handheld offline';
+    const heard=update.first_sound;
+    if(heard&&heard.activity===handheldTurn?.activity) {
+      const {id}=handheldTurn;
+      handheldTurn=undefined;
+      void request('/api/chat/'+id+'/timings',{first_audio_seconds:heard.ms/1000}).catch(()=>{});
+    }
     const changed=observedActivity!==update.device_activity;
     observedActivity=update.device_activity;
     if(update.stop&&update.stop===activity&&update.stop!==observedStop) {
@@ -403,6 +452,14 @@ async function syncLink(poll=false) {
   } finally {
     linkRequest=undefined;
   }
+}
+
+async function checkSpeed() {
+  let slow=null;
+  try { slow=(await (await request('/api/speed')).json()).slow; } catch { /* The next check can still tell. */ }
+  const status=$('#speed-status');
+  status.hidden=!slow;
+  if(status.textContent!==(slow||'')) status.textContent=slow||'';
 }
 
 function openDialog(dialog) {
@@ -523,11 +580,11 @@ async function newChat() {
 
 const patchLabels={color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
   theme:'Theme',expression:'Expression',captions:'Captions',speaker:'Speaker',transcript:'Transcript',
-  memory:'Memory',motion:'Motion',volume:'Volume',rate:'Speaking pace'};
+  memory:'Memory',motion:'Motion',volume:'Volume',rate:'Speaking pace',voice:'Voice'};
 function confirmPatch(patch) {
   const [key,value]=Object.entries(patch)[0];
   const detail=key==='volume' ? value+' percent' :
-    key==='rate' ? Math.round(value*100)+' percent' : typeof value==='boolean' ? (value?'on':'off') : value;
+    key==='rate' ? Math.round(value*100)+' percent' : typeof value==='boolean' ? (value?'on':'off') : key==='voice' ? voices[value]?.name??value : value;
   setCaption(patchLabels[key]+' set to '+detail+'.');
   render();
 }
@@ -809,12 +866,12 @@ for(const field of fields){
     $('[data-for="'+field.name+'"]').textContent=field.name==='volume'?value+'%':value.toFixed(2)+'×';
   });
 }
-window.addEventListener('pagehide',()=>{clearInterval(linkTimer);clearTimerAnnouncements();closeMic();stopPlayback();});
+window.addEventListener('pagehide',()=>{clearInterval(linkTimer);clearInterval(speedTimer);clearTimerAnnouncements();closeMic();stopPlayback();});
 
 async function boot() {
   const data=await (await request('/api/bootstrap')).json();
   prefs=data.preferences;
-  voices=data.voices.voices;
+  voices=data.voices.blends||{};
   turns=data.turns;
   const previous=[...turns].reverse().find(turn=>turn.status==='complete'&&turn.outputs.reply);
   if(previous){
@@ -828,6 +885,8 @@ async function boot() {
     void syncLink(true);
     linkTimer=setInterval(()=>void syncLink(true),400);
   }
+  void checkSpeed();
+  speedTimer=setInterval(checkSpeed,10000);
   renderTranscript();
   render();
   try {

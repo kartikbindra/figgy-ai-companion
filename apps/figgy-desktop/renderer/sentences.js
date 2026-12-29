@@ -4,21 +4,6 @@ const abbreviation = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|e\.g|i\.e)|\b(?!
 const shortest = 12;
 const longest = 3400; // Kokoro accepts 4000 characters in one request.
 const spoken = /[\p{L}\p{N}]/u;
-// Synthesis takes about 40 ms a character, so a long opening is cut at its first natural pause.
-const pause = /[,;:](?=\s)|\s*—/g;
-const longOpening = 60;
-const clause = 20;
-
-function opening(pieces) {
-  const [first, ...rest] = pieces;
-  if (!first || first.length <= longOpening) return pieces;
-  for (const match of first.matchAll(pause)) {
-    const end = match.index + match[0].length;
-    const head = first.slice(0, end).trim(), tail = first.slice(end).trim();
-    if (head.length >= clause && tail.length >= clause) return [head, tail, ...rest];
-  }
-  return pieces;
-}
 
 function fit(piece) {
   const parts = [];
@@ -48,5 +33,6 @@ export function splitSentences(text) {
   const rest = whole.slice(start).trim();
   if (rest && !spoken.test(rest) && pieces.length) pieces.push(pieces.pop() + ' ' + rest);
   else if (rest) pieces.push(rest);
-  return opening(pieces.flatMap(fit));
+  // Never cut inside a sentence: the join is a stop of about 0.8 s, against 0.1 to 0.2 s for a dash spoken whole.
+  return pieces.flatMap(fit);
 }

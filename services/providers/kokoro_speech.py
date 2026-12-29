@@ -16,6 +16,10 @@ SAMPLE_RATE = 24000
 MODEL_ID = 'hexgrad/Kokoro-82M'
 # On an i5-12500H, 6 threads speak a sentence a fifth sooner than 4, and more than 6 gain nothing.
 TORCH_THREADS = 6
+# Kokoro rests about 0.25 s before the first word and 0.7 s after the last. Replies are spoken a sentence at a time, so that
+# would delay every reply and leave a stop of almost a second between sentences.
+LEAD_SECONDS, TAIL_SECONDS = .03, .3
+QUIET = 100  # Of 32,767. Kokoro's rests are far below it, and a soft first consonant is above it.
 _voice_lock = threading.Lock()
 
 
@@ -40,7 +44,12 @@ VOICES = {
     'ted_mosby': VoicePreset('Fable', 'bm_fable'),
     'homelander': VoicePreset('Michael', 'am_michael'),
 }
-VOICE_IDS = frozenset(preset.voice for preset in VOICES.values())
+# The user's two picks for the desktop app, after listening on 28 December 2026. The first letter still names the accent.
+BLENDS = {
+    'bm_puck_fable': (VoicePreset('Puck + Fable', 'bm_puck_fable'), {'am_puck': .5, 'bm_fable': .5}),
+    'am_puck_michael': (VoicePreset('Puck + Michael', 'am_puck_michael'), {'am_puck': .6, 'am_michael': .4}),
+}
+VOICE_IDS = frozenset(preset.voice for preset in VOICES.values()) | BLENDS.keys()
 
 
 def available():
@@ -49,20 +58,17 @@ def available():
 
 def catalog():
     installed = available()
+
+    def describe(preset):
+        return {'id': preset.voice, 'name': preset.name, 'locale': preset.locale, 'rate': preset.rate,
+                'available': installed}
+
     return {
         'available': installed,
         'engine': 'kokoro',
         'model': MODEL_ID,
-        'voices': {
-            key: {
-                'id': preset.voice,
-                'name': preset.name,
-                'locale': preset.locale,
-                'rate': preset.rate,
-                'available': installed,
-            }
-            for key, preset in VOICES.items()
-        },
+        'voices': {key: describe(preset) for key, preset in VOICES.items()},
+        'blends': {key: describe(preset) for key, (preset, _mix) in BLENDS.items()},
     }
 
 
@@ -80,6 +86,14 @@ def load_pipeline(language):
     return KPipeline(lang_code=language, repo_id=MODEL_ID, model=load_model())
 
 
+def _voice_pack(pipeline, voice):
+    if voice not in BLENDS:
+        return voice
+    _preset, mix = BLENDS[voice]
+    # The pipeline keeps each voice it has loaded, so only the sum is repeated.
+    return sum(pipeline.load_single_voice(name) * share for name, share in mix.items())
+
+
 def _use_threads():
     # Set before each reply, because loading Whisper resets the count.
     import torch
@@ -87,9 +101,19 @@ def _use_threads():
     torch.set_num_threads(min(TORCH_THREADS, os.cpu_count() or TORCH_THREADS))
 
 
+def trim(samples):
+    """Shorten the silence at both ends of 16-bit samples."""
+    heard = (abs(samples.astype('i4')) > QUIET).nonzero()[0]
+    if not len(heard):
+        return samples
+    return samples[max(0, heard[0] - int(LEAD_SECONDS * SAMPLE_RATE)):heard[-1] + 1 + int(TAIL_SECONDS * SAMPLE_RATE)]
+
+
 def _selection(persona):
     if persona in VOICES:
         return VOICES[persona]
+    if persona in BLENDS:
+        return BLENDS[persona][0]
     if persona in VOICE_IDS:
         return VoicePreset(persona.removeprefix('af_').removeprefix('am_').removeprefix('bf_').removeprefix('bm_').title(), persona)
     raise ValueError('Choose an available Figgy voice mode.')
@@ -112,7 +136,7 @@ def synthesize(body):
         raise JobError(503, 'Install the Kokoro voice extra to use local speech. See the voice setup guide.')
 
     try:
-        rendered = False
+        parts = []
         with _voice_lock, io.BytesIO() as buffer:
             with wave.open(buffer, 'wb') as output:
                 output.setnchannels(1)
@@ -120,14 +144,16 @@ def synthesize(body):
                 output.setframerate(SAMPLE_RATE)
                 pipeline = load_pipeline(preset.voice[0])
                 _use_threads()
-                for result in pipeline(text.strip(), voice=preset.voice, speed=rate):
+                for result in pipeline(text.strip(), voice=_voice_pack(pipeline, preset.voice), speed=rate):
                     if result.audio is None:
                         continue
                     samples = result.audio.detach().cpu().clamp(-1, 1).mul(32767).short().numpy()
-                    output.writeframes(samples.tobytes())
-                    rendered = True
-            if not rendered:
-                raise RuntimeError('Kokoro produced no audio.')
+                    parts.append(samples)
+                if not parts:
+                    raise RuntimeError('Kokoro produced no audio.')
+                import numpy as np
+
+                output.writeframes(trim(np.concatenate(parts)).tobytes())
             return buffer.getvalue()
     except JobError:
         raise

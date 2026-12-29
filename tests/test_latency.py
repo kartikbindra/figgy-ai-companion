@@ -66,8 +66,8 @@ def test_benchmark_percentiles_and_totals():
     assert bench.percentile([4, 1, 3, 2], .5) == 2.5
     assert bench.percentile([7], .9) == 7
     assert bench.percentile(range(11), .9) == 9
-    row = bench.add_totals({'stt': 1, 'model_total': 2, 'tts': 3, 'tts_first_sentence': .5}, .5, bench.STAGES)
-    assert (row['total'], row['total_first_sentence']) == (6.5, 4)
+    row = bench.add_totals({'stt': 1, 'model_total': 2, 'model_first_sentence': 1, 'tts': 3, 'tts_first_sentence': .5}, .5, bench.STAGES)
+    assert (row['total'], row['total_first_sentence']) == (6.5, 3)
     # A tool call has no speech, and a partial run has no honest total.
     assert 'total' not in bench.add_totals({'stt': 1, 'model_total': 2}, .5, bench.STAGES)
     assert 'total' not in bench.add_totals({'model_total': 2, 'tts': 3}, .5, ('model', 'tts'))

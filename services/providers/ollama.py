@@ -2,6 +2,7 @@
 import hashlib
 import copy
 from contextlib import contextmanager
+import ctypes
 from http.client import HTTPConnection, HTTPException
 import json
 import os
@@ -30,6 +31,27 @@ def device_setting():
 
 class OllamaModelError(RuntimeError):
     pass
+
+
+# On top of the model's own size: its working memory, and a little for everything else.
+GPU_SPARE = 10 ** 9
+
+
+def free_memory():
+    """Bytes that Windows can still promise to programs, page file included. None on other systems.
+
+    Loading onto the graphics card needs room for the whole model here, even for the layers that end up in video memory.
+    """
+    if os.name != 'nt':
+        return None
+
+    class Status(ctypes.Structure):
+        _fields_ = [('size', ctypes.c_ulong), ('load', ctypes.c_ulong),
+                    *((name, ctypes.c_ulonglong) for name in ('total', 'free', 'total_promise', 'free_promise',
+                                                              'total_virtual', 'free_virtual', 'extended'))]
+
+    status = Status(size=ctypes.sizeof(Status))
+    return status.free_promise if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
 
 
 class _Handler(HTTPHandler):
@@ -99,6 +121,7 @@ class OllamaRuntime:
         self.companion_context = int(os.environ.get('FIGGY_CONTEXT_TOKENS', '8192'))
         GenerationOptions(context_window=self.companion_context)  # Validate before admission.
         self.cpu_recovery = False
+        self.model_bytes = 0
         self.load_seconds = None
 
     def gpu_share(self):
@@ -111,6 +134,22 @@ class OllamaRuntime:
             return found['size_vram'] / found['size']
         except (OSError, HTTPException, ValueError, KeyError, TypeError, ZeroDivisionError, StopIteration):
             return None
+
+    def short_of_memory(self):
+        free = free_memory()
+        return free is not None and free < self.model_bytes + GPU_SPARE
+
+    def retry_gpu(self, load):
+        """Leave CPU recovery and run `load`, which makes one request. Return whether the model is off the CPU again."""
+        with self.model_lock:
+            self.unload()  # Otherwise Ollama may keep using the copy that is on the CPU.
+            self.cpu_recovery = False
+            try:
+                load()  # A second failure brings CPU recovery back by itself.
+            except Exception:
+                self.cpu_recovery = True
+                raise
+            return not self.cpu_recovery
 
     def execution_mode(self):
         if self.cpu_only:
@@ -193,6 +232,7 @@ class OllamaRuntime:
             raise ValueError(f'Configured model {self.model} is not installed. Pull it explicitly with Ollama first.')
         native_context = model.get('details', {}).get('context_length')
         with self.lock:
+            self.model_bytes = model.get('size') or 0
             if type(native_context) is int and native_context >= 2048:
                 self.companion_context = min(self.companion_context, native_context)
             profile = {'provider': 'ollama', 'model': model['name'], 'digest': model['digest'],

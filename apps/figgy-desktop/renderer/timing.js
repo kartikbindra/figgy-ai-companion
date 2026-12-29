@@ -40,29 +40,35 @@ export function startTurn(send) {
   return turn;
 }
 
-export function replied(turn,id) {
-  turn.id=id;
-  turn.replied=performance.now();
-  turn.timings.reply_seconds=since(turn.sent);
+// The first sentence went to the voice. That can be long before the reply is complete.
+export function speechAsked(turn) {
+  turn.asked=performance.now();
   current=turn;
 }
 
-export function markTurn(stage) {
-  if(stage!=='firstAudio'||!current) return;
-  const {voice,timings,replied}=current;
-  timings.speech_seconds=since(replied);
-  if(voice?.silence!==undefined) timings.first_audio_seconds=voice.silence+since(voice.start);
-  finish(current);
+export function replied(turn,id) {
+  turn.id=id;
+  turn.timings.reply_seconds=since(turn.sent);
+  if(turn.heard) finish(turn);
 }
 
-// Send what was measured if no audio started. The handheld plays on its own, so only its delivery is timed.
-export function closeTurn(turn,{delivered=false}={}) {
-  if(current!==turn) return;
-  if(delivered) turn.timings.speech_seconds=since(turn.replied);
-  finish(turn);
+// 'firstAudio' when this computer starts to play, 'delivered' when the handheld can fetch the first sentence.
+export function markTurn(stage) {
+  if(!current||current.heard||!['firstAudio','delivered'].includes(stage)) return;
+  const {voice,timings,asked}=current;
+  timings.speech_seconds=since(asked);
+  if(stage==='firstAudio'&&voice?.silence!==undefined) timings.first_audio_seconds=voice.silence+since(voice.start);
+  current.heard=true;
+  if(current.id) finish(current); // Timings can only be saved with a finished reply.
+}
+
+// Send what was measured if no audio started.
+export function closeTurn(turn) {
+  if(turn.id&&!turn.closed) finish(turn);
 }
 
 function finish(turn) {
-  current=undefined;
+  turn.closed=true;
+  if(current===turn) current=undefined;
   turn.send(turn.id,Object.fromEntries(Object.entries(turn.timings).map(([key,value])=>[key,Math.round(value*1000)/1000])));
 }

@@ -116,15 +116,19 @@ def create_phone_app(link=None, *, phone_token='', device_token=''):
 
         @app.get('/api/device/audio/{activity}', dependencies=device_access)
         def audio(activity: str, codec: str = 'wav', offset: int = 0, limit: int = 0):
-            wav = link.get_audio(activity) if valid_activity(activity) else None
-            if wav is None:
+            packed = codec == 'adpcm'
+            try:
+                found = link.get_audio(activity, packed=packed, offset=offset, limit=limit) if valid_activity(activity) else None
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from None
+            if found is None:
                 raise HTTPException(404, 'Reply audio is unavailable.')
-            if codec == 'adpcm':
-                packed = link.compressed(activity, wav, figgy_adpcm.encode)
-                if limit < 0 or not 0 <= offset < len(packed) + bool(limit):  # asking at the very end gets an empty piece
-                    raise HTTPException(400, 'Invalid audio offset.')
-                return Response(packed[offset:offset + limit if limit else None], media_type='audio/x-ima-adpcm')
-            return Response(wav, media_type='audio/wav')
+            sound, complete = found
+            if complete or packed and len(sound) == limit:
+                return Response(sound, media_type='audio/x-ima-adpcm' if packed else 'audio/wav')
+            if packed and limit:  # 206 means "play this, and ask again for the rest"
+                return Response(sound, 206, media_type='audio/x-ima-adpcm')
+            raise HTTPException(503, 'The reply is still being spoken.')  # a request for all of it tries again
 
     @app.get('/')
     @app.get('/{asset}')

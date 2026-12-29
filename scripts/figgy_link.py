@@ -1,12 +1,16 @@
 """Share one desktop and one handheld session with the Figgy Phone listener."""
 from base64 import b64encode
 from collections import deque
+from dataclasses import dataclass, field
 import re
+import struct
 from threading import Lock
 from time import monotonic
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from scripts import figgy_adpcm
 
 
 Phase = Literal['idle', 'listening', 'thinking', 'speaking', 'reconnecting', 'offline']
@@ -25,12 +29,20 @@ class TimerState(BaseModel):
     remaining: int = Field(ge=0, le=86400, strict=True)
 
 
+class FirstSound(BaseModel):
+    """How long after the talking stopped the reply was first heard, by the board's own clock."""
+    model_config = ConfigDict(extra='forbid')
+    activity: str = Field(pattern=ACTIVITY_PATTERN)
+    ms: int = Field(ge=0, le=600_000, strict=True)
+
+
 class HandheldState(BaseModel):
     model_config = ConfigDict(extra='forbid')
     phase: Phase
     timer: TimerState | None = None
     stop: str | None = Field(default=None, pattern=ACTIVITY_PATTERN)
     finished: str | None = Field(default=None, pattern=ACTIVITY_PATTERN)
+    first_sound: FirstSound | None = None
 
 
 class DesktopState(BaseModel):
@@ -39,6 +51,28 @@ class DesktopState(BaseModel):
     timer: TimerState | None = None
     activity: str | None = Field(default=None, pattern=ACTIVITY_PATTERN)
     ready_for_recording: bool = False
+
+
+@dataclass
+class ReplyAudio:
+    """A spoken reply that can grow while its first sentence is already playing."""
+    activity: str
+    seen: float
+    header: bytes = b''
+    pcm: bytearray = field(default_factory=bytearray)
+    packed: bytearray = field(default_factory=bytearray)
+    codec: tuple = (0, 0)
+    complete: bool = False
+
+    def add(self, wav):
+        self.header = self.header or wav[:44]
+        self.pcm += wav[44:]
+        packed, self.codec = figgy_adpcm.encode_part(wav[44:], self.codec)
+        self.packed += packed
+
+    def wav(self):
+        size = len(self.pcm)
+        return self.header[:4] + struct.pack('<I', size + 36) + self.header[8:40] + struct.pack('<I', size) + bytes(self.pcm)
 
 
 def valid_activity(value):
@@ -68,7 +102,6 @@ class FiggyLink:
         self.clip = None, bytearray()
         self.past_clips = deque(maxlen=20)
         self.delivered = None
-        self.packed = None, b''
 
     def _live_activity(self, now):
         if now - self.desktop_seen <= LIVE_SECONDS and self.desktop.activity:
@@ -76,9 +109,9 @@ class FiggyLink:
         return self._audio_activity(now)
 
     def _audio_activity(self, now):
-        if (self.audio and self.audio[0] != self.stop and now - self.audio[2] <= AUDIO_SECONDS
+        if (self.audio and self.audio.activity != self.stop and now - self.audio.seen <= AUDIO_SECONDS
                 and now - self.device_seen <= LIVE_SECONDS):
-            return self.audio[0]
+            return self.audio.activity
         return None
 
     def status(self):
@@ -101,6 +134,11 @@ class FiggyLink:
                 'activity': activity if activity != self.stop else None,
             }
 
+    def listening(self):
+        """Someone is talking into the handheld."""
+        with self.lock:
+            return self.device.phase == 'listening' and self.clock() - self.device_seen <= LIVE_SECONDS
+
     def request_stop(self, activity):
         # A delayed or retried stop must never interrupt a different reply.
         with self.lock:
@@ -122,7 +160,8 @@ class FiggyLink:
                 recording = b64encode(self.recording[0]).decode('ascii')
                 self.recording = None
             return {'recording': recording, 'stop': self.stop, 'device_activity': self._audio_activity(now),
-                    'device_online': now - self.device_seen <= LIVE_SECONDS}
+                    'device_online': now - self.device_seen <= LIVE_SECONDS,
+                    'first_sound': self.device.first_sound}
 
     def heartbeat(self, state):
         with self.lock:
@@ -132,7 +171,7 @@ class FiggyLink:
             self.device, self.device_seen = state, now
             if state.stop and state.stop == self._live_activity(now):
                 self.stop = state.stop
-            if self.audio and self.audio[0] == state.finished:
+            if self.audio and self.audio.activity == state.finished:
                 self.audio = None
             activity = self._live_activity(now)
             audio = self._audio_activity(now)
@@ -185,27 +224,42 @@ class FiggyLink:
             self.recording = (frames, now)
             return True
 
-    def publish_audio(self, activity, wav):
-        if len(wav) > MAX_REPLY_AUDIO:
-            return False
+    def publish_audio(self, activity, wav, *, more=False):
+        """Add a part of the spoken reply. The handheld starts on the first part while `more` are on their way."""
         with self.lock:
             now = self.clock()
             if activity != self.desktop.activity or activity == self.stop or now - self.device_seen > LIVE_SECONDS:
                 return False
-            self.audio = (activity, wav, now)
+            reply = self.audio
+            if not reply or reply.activity != activity or reply.complete:
+                reply = ReplyAudio(activity, now)
+            if len(reply.pcm) + len(wav) > MAX_REPLY_AUDIO:
+                return False
+            reply.add(wav)
+            reply.seen, reply.complete = now, not more
+            self.audio = reply
             return True
 
-    def compressed(self, activity, wav, encode):
-        """Keep the last compressed reply, so resuming a download starts at once."""
-        name, packed = self.packed
-        if name != activity:
-            packed = encode(wav[44:])
-            self.packed = activity, packed
-        return packed
-
-    def get_audio(self, activity):
+    def end_audio(self, activity):
+        """No more parts follow."""
         with self.lock:
-            if (self.audio and self.audio[0] == activity != self.stop
-                    and self.clock() - self.audio[2] <= AUDIO_SECONDS):
-                return self.audio[1]
-            return None
+            if not self.audio or self.audio.activity != activity:
+                return False
+            self.audio.complete = True
+            return True
+
+    def get_audio(self, activity, *, packed=False, offset=0, limit=0):
+        """Return (sound, whether it is all there), or None when there is no such reply.
+
+        A limited request may ask at the very end, which gives an empty piece. Raise ValueError for an offset beyond that.
+        """
+        with self.lock:
+            reply = self.audio
+            if (not reply or not reply.activity == activity != self.stop
+                    or self.clock() - reply.seen > AUDIO_SECONDS):
+                return None
+            if not packed:
+                return reply.wav(), reply.complete
+            if limit < 0 or not 0 <= offset < len(reply.packed) + bool(limit):
+                raise ValueError('Invalid audio offset.')
+            return bytes(reply.packed[offset:offset + limit if limit else None]), reply.complete

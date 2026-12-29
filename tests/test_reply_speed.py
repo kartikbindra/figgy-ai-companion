@@ -1,6 +1,7 @@
 """GPU choice, the reply length cap and the retry time budget."""
 import io
 import json
+import re
 import threading
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -8,6 +9,7 @@ from urllib.error import HTTPError
 
 import pytest
 
+from scripts.figgy_desktop import Desktop
 from services.comic import qwen
 from services.inference.runtime import GenerationResult
 from services.inference.work import GenerationOptions
@@ -103,7 +105,7 @@ def answered(text, replies, *, tools=True, seconds=0, reason='stop'):
          patch('services.comic.qwen.time.monotonic', side_effect=lambda: next(clock) * seconds):
         reply, _, _, context = qwen.answer(runtime, text, [], (), threading.Event(), shown.append,
                                            tools=tools, options=GenerationOptions(.8))
-    assert shown == [reply]
+    assert ''.join(shown) == reply
     return reply, context['attempts'], limits, offered
 
 
@@ -193,3 +195,108 @@ def whisper(monkeypatch, fails, *, free=3000, device=None):
 def test_whisper_uses_the_gpu_only_when_it_works_and_fits(monkeypatch, fails, settings, made):
     pytest.importorskip('faster_whisper')
     assert whisper(monkeypatch, fails, **settings) == ('Heard.', made)
+
+
+def spoken_early(text, *attempts, tools=True, calls=(), reason='stop', history=()):
+    """Stream each attempt word by word. Return the reply, and each emitted piece with how much had been written by then."""
+    runtime, queue, written, shown = qwen.runtime(), iter(attempts), [], []
+
+    def generate(messages, strength, limit, cancel, emit, *, on_tool=None, **_kwargs):
+        written.clear()
+        for word in re.findall(r'\S+\s*', next(queue)):
+            written.append(word)
+            emit(word)
+        for call in calls:
+            on_tool(call)
+        return GenerationResult(2, .1, reason)
+
+    turns = [{'id': str(n), 'status': 'complete', 'request': {'prompt': 'Hi.'}, 'outputs': {'reply': reply}}
+             for n, reply in enumerate(history)]
+    with patch.object(runtime, 'generate', side_effect=generate):
+        reply, found, _, _ = qwen.answer(runtime, text, turns, (), threading.Event(),
+                                         lambda piece: shown.append((piece, len(written))), tools=tools, options=GenerationOptions(.8))
+    assert found or ''.join(piece for piece, _ in shown) == reply
+    return reply, shown, found
+
+
+def test_the_first_sentence_is_released_while_the_rest_is_written():
+    reply, shown, _ = spoken_early('I bought a drum kit', 'The neighbours have a petition. Dr. Rao signed it twice. Good.')
+    assert reply == 'The neighbours have a petition. Dr. Rao signed it twice. Good.'
+    # Each waits only for the word that shows the sentence is over. The short last one comes at the end.
+    assert shown == [('The neighbours have a petition.', 6), (' Dr. Rao signed it twice.', 11), (' Good.', 11)]
+
+
+@pytest.mark.parametrize('text, attempts, reply', [
+    # A bad first sentence is never spoken: he repeats the message, or an earlier reply.
+    ('I bought a drum kit', ['I bought a drum kit. Then what happened next.', 'The neighbours have a petition. Sign it.'],
+     'The neighbours have a petition. Sign it.'),
+    ('It rained all day', ['The lease has a clause for this. Read it.', 'The clouds had notice. You did not.'],
+     'The clouds had notice. You did not.'),
+    # Quotes around a whole reply still go.
+    ('I bought a drum kit', ['"The neighbours have a petition. Sign it."'], 'The neighbours have a petition. Sign it.'),
+])
+def test_a_reply_that_may_be_replaced_is_held_until_it_is_accepted(text, attempts, reply):
+    found, _, _ = spoken_early(text, *attempts, history=['Read it: the lease has a clause for this.'])
+    assert found == reply  # The helper checks that nothing else was emitted.
+
+
+def test_nothing_is_spoken_before_a_likely_tool_call():
+    call = {'name': 'timer', 'arguments': {'action': 'start'}}
+    reply, shown, calls = spoken_early('Set a timer for ten minutes', 'I will set that now. One moment please.', calls=[call])
+    assert calls == [call] and shown == []
+    # In plain chat the reply has been heard, so a late call is dropped.
+    reply, shown, calls = spoken_early('Meet my friend Rahul', 'Good evening to you, Rahul. He owes you money.', calls=[call])
+    assert reply == 'Good evening to you, Rahul. He owes you money.' and calls == []
+
+
+def test_a_capped_reply_keeps_only_whole_sentences_after_an_early_release():
+    assert spoken_early('I bought a drum kit', 'The neighbours have a petition. They will not agr', reason='length')[0] == 'The neighbours have a petition.'
+
+
+class Stuck:
+    """A runtime whose graphics card load failed at launch."""
+    def __init__(self, works):
+        self.runtime, self.works, self.loads = OllamaRuntime(model='test-only'), iter(works), 0
+        self.runtime.cpu_recovery, self.runtime.model_bytes = True, 5 * 10 ** 9
+
+    def load(self):
+        self.loads += 1
+        if not next(self.works):
+            self.runtime.cpu_recovery = True  # as generate() does after a failed load
+
+
+def test_a_model_on_the_cpu_moves_back_when_idle_and_memory_allows(tmp_path, monkeypatch):
+    desktop = Desktop(tmp_path)
+    stuck = Stuck([False, True])
+    desktop.comedian, now, free = stuck.runtime, [1000.0], [2 * 10 ** 9]
+    desktop.load_model, desktop.last_used = stuck.load, 0
+    monkeypatch.setattr('services.providers.ollama.free_memory', lambda: free[0])
+    monkeypatch.setattr('scripts.figgy_desktop.time.monotonic', lambda: now[0])
+    seen = []
+
+    def wait(seconds):
+        now[0] += seconds
+        step = len(seen)
+        seen.append((stuck.loads, bool(desktop.slow_reason()) and 'short of memory' in desktop.slow_reason()))
+        if step == 1:
+            free[0] = 9 * 10 ** 9
+            desktop.last_used = now[0]  # someone is using it
+        return step == 12
+    monkeypatch.setattr(desktop.closing, 'wait', wait)
+    desktop.watch_gpu()
+    loads = [count for count, _ in seen]
+    assert loads[:4] == [0] * 4 and seen[1][1]  # short of memory, then in use
+    assert loads[4:9] == [1, 1, 1, 1, 2] and loads[-1] == 2  # after a failure it waits a minute, and then it stays put
+    assert not stuck.runtime.cpu_recovery and desktop.slow_reason() is None
+
+
+def test_leaving_the_cpu_unloads_the_copy_there_first():
+    runtime = OllamaRuntime(model='test-only')
+    runtime.cpu_recovery = runtime.used = True
+    order = []
+    with patch.object(runtime, 'unload', side_effect=lambda: order.append('unload')):
+        assert runtime.retry_gpu(lambda: order.append(runtime.cpu_recovery))
+        assert order == ['unload', False]
+        with pytest.raises(OSError):
+            runtime.retry_gpu(lambda: (_ for _ in ()).throw(OSError()))
+    assert runtime.cpu_recovery

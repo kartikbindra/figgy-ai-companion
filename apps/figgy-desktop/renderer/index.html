@@ -42,6 +42,7 @@
           <p class="timer-status" id="timer" role="status"></p>
           <p class="timer-status" id="reminder-status" role="status"></p>
           <p class="timer-status" id="handheld-status" role="status" hidden></p>
+          <p class="timer-status" id="speed-status" role="status" hidden></p>
           <ul class="reminders" id="reminders" aria-label="Active reminders" hidden></ul>
           <div class="controls">
             <button id="microphone" class="mic-button" type="button" aria-pressed="false" disabled>
@@ -87,6 +88,7 @@
       <fieldset>
         <legend>Audio</legend>
         <label>Microphone mode<select name="micMode"><option value="push to talk">Push to talk</option><option value="hands free">Hands-free session</option></select></label>
+        <label>Voice<select name="voice"><option value="bm_puck_fable">Puck + Fable</option><option value="am_puck_michael">Puck + Michael</option></select></label>
         <label class="toggle"><input type="checkbox" name="speaker"> Speak replies</label>
         <label class="slider-label"><span>Volume <output data-for="volume"></output></span><input type="range" name="volume" min="0" max="100"></label>
         <label class="slider-label"><span>Speaking pace <output data-for="rate"></output></span><input type="range" name="rate" min=".75" max="2.5" step=".01"></label>

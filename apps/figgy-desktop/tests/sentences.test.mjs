@@ -27,14 +27,13 @@ test('keeps quotes with their sentence and leaves no unspeakable piece', () => {
   assert.deepEqual(splitSentences('That is the whole plan. **'), ['That is the whole plan. **']);
 });
 
-test('cuts a long opening at its first pause, and only the opening', () => {
+test('never cuts inside a sentence, however long its opening is', () => {
   const long = 'You are like a man at sea, sleeping through your own doom, and proud of it.';
-  assert.deepEqual(splitSentences(long + ' ' + long), ['You are like a man at sea,',
-    'sleeping through your own doom, and proud of it.', long]);
-  assert.deepEqual(splitSentences('Your code broke in production\u2014just like every other plan you have had.'),
-    ['Your code broke in production\u2014', 'just like every other plan you have had.']);
-  const figure = 'The answer is 3,750 and you still could not have worked that out alone.';
-  assert.deepEqual(splitSentences(figure), [figure]);
+  assert.deepEqual(splitSentences(long + ' ' + long), [long, long]);
+  for (const mark of [' \u2014 ', '\u2014', '; ', ': ', ', ', ' - ', ' \u2013 ']) {
+    const text = `Your code broke in production${mark}just like every other plan you have ever had.`;
+    assert.deepEqual(splitSentences(text), [text]);
+  }
 });
 
 test('keeps each request under the speech limit', () => {
