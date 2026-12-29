@@ -306,3 +306,17 @@ def test_the_mean_voice_sends_no_roast_note_but_still_stops_joking_when_asked(mo
         qwen.answer(runtime, text, [], (), threading.Event(), lambda _text: None, tools=True, options=GenerationOptions(qwen.TEMPERATURE))
     assert not any(note in asked[0] for note in qwen.NOTES.values()) and 'fucking' not in asked[0]
     assert qwen.NOTES['sad'] in asked[1]
+
+
+def test_the_mean_voice_starts_again_when_it_recites_a_guest_example(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    from services.comic import qwen
+    monkeypatch.delenv('FIGGY_COMIC_VOICE', raising=False)
+    assert [reply.split()[0] for reply in qwen.GUEST_REPLIES] == ['Hi,', 'Good']  # The two about guests, not the first four.
+    replies = iter([qwen.GUEST_REPLIES[0].replace('Neha', 'Rahul'), 'Hi, Rahul. He told everyone you were busy.'])
+    runtime = SimpleNamespace(companion_context=6144, count_tokens=lambda messages: 0)
+    runtime.generate = lambda *args, **kwargs: args[4](next(replies)) or SimpleNamespace(stop_reason='stop')
+    said = []
+    qwen.answer(runtime, 'Meet my friend Rahul.', [], (), threading.Event(), said.append, tools=False, options=SimpleNamespace(temperature=.8))
+    assert said == ['Hi, Rahul. He told everyone you were busy.']

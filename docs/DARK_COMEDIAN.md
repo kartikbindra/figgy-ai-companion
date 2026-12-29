@@ -122,6 +122,8 @@ Kartik compared two trained 8Bs on 30 unlabelled pairs, 10 of them from a humor 
 
 `FIGGY_COMIC_VOICE=mean` is now the default. The prompt is `MEAN` in [qwen.py](../services/comic/qwen.py), and it brings its own model, `bhattacharyadevyansh/figgy-mean`. Kartik then asked for liberal swearing, so the swearing rule and the four example replies differ from the branch's `services/mean/prompt.py`. `FIGGY_COMIC_VOICE=roast`, or **Start-Figgy-Roast.cmd**, goes back to the untrained 8B with Kartik's own prompt. The branch itself was not merged, because it deletes `services/comic`.
 
+**Guests, 29 December.** When someone is with him, the prompt now has Figgy greet them and embarrass Kartik in front of them. The rule alone did not work: the model skipped the greeting or insulted the guest. It took two example replies, which `GUEST_REPLIES` stops it from reciting. On the GPU, 8 of 8 such messages then got a greeting and a cut aimed at him. These replies rarely swear, and a person he only mentions ("I met a guy called Sam") can still be greeted by mistake.
+
 **How it was trained.** Preference training (DPO) on 136 pairs of a better and a worse reply plus 24 tool requests, then a second round on 52 messages it had wrongly answered with a tool, plus 16 tool requests. None of the 136 better replies swear, and 23 start with "You're not".
 
 **What the explicit prompt changed.** Joke replies with any swearing went from 0 to 19 of 50, 9 of them strong. Kartik picked this model over our own trained one 7 to 3 when both used that prompt.
