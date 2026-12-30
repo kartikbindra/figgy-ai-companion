@@ -39,7 +39,7 @@ jobs:
         if: success() || failure()
         run: |
           npm ci && npm run build
-          .venv/bin/python -m pytest -q --tb=short tests
+          .venv/bin/python -m pytest -q --tb=short -rs tests
       - name: Window tests
         if: success() || failure()
         run: |
