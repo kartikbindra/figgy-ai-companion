@@ -179,7 +179,8 @@ export function createTools(dialog,{request,openDialog}) {
       const body=checking?undefined:{kind:command.kind,content:command.content};
       const result=await (await request('/api/tools/journal',body,checking?signal:undefined)).json();
       if (signal.aborted) return;
-      status.textContent=checking ? (result.canWrite?'Journal connected with write access.':
+      status.textContent=checking ? (result.builtIn?'Your journal is built into Figgy and ready.':
+        result.canWrite?'Journal connected with write access.':
         'Journal connected. Add a write token to save entries and thoughts.') :
         (progress?`Saved to your journal for ${result.date}.`:
           `Saved to your ${result.year} Mindset Vault.`);

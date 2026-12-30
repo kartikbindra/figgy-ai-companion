@@ -23,9 +23,9 @@ Figgy has one personality, the **Dark Comedian**. It uses the local Ollama model
 
 ### Your own settings
 
-Copy `.env.example` at the repository root to `.env`, fill in what you use, and restart Figgy. It holds the name Figgy calls you (`FIGGY_OWNER`) and your keys, such as `BRAVE_SEARCH_API_KEY`. Any other variable on this page works there too. A variable that is already set in the environment wins over the file. Git ignores `.env`, but a backup or sync service such as OneDrive still copies it with the folder.
+Copy `.env.example` at the repository root to `.env`, fill in what you use, and restart Figgy. It holds the name Figgy calls you (`FIGGY_OWNER`), your pronouns (`FIGGY_PRONOUNS`: he, she or they) and your keys, such as `BRAVE_SEARCH_API_KEY`. Any other variable on this page works there too. A variable that is already set in the environment wins over the file. Git ignores `.env`, but a backup or sync service such as OneDrive still copies it with the folder.
 
-To hand Figgy to someone else, give them a fresh copy of the repository without `.env`, `.figgy` and `.neuron-dj`. Chats, memories and to-dos are kept separately, in the **Figgy Desktop** app-data folder of your Windows account.
+To hand Figgy to someone else, give them a fresh copy of the repository without `.env`, `.figgy` and `.neuron-dj`. Chats, memories, to-dos and the built-in journal are kept separately, in the **Figgy Desktop** app-data folder of your Windows account.
 
 ## Talk and customize
 
@@ -61,7 +61,7 @@ Dark Comedian also understands indirect requests such as “eggs are boiling, sh
 | To-do list | “Add a task to buy milk, due tomorrow” or “Which of my tasks are overdue?” | Figgy adds, lists, changes and ticks off to-dos. He asks before deleting one. |
 | Files | “Where is my resume?” or “Add up my invoices and save the total” | See [Jobs](#jobs). |
 | Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in [your settings](#your-own-settings). [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
-| Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. For reading, tags, lists and books, see [the journal](#connect-the-journal-and-mindset-vault). |
+| Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. For reading, tags, lists and books, see [the built-in journal](#the-built-in-journal). There, a thought becomes a journal entry. |
 | Screen description | “What’s on my screen?” | Choose a display and review one screenshot. Select **Describe screenshot** to send that image to the signed-in Codex service. |
 | Spotify | “Play something romantic” or “Pause music” | Song and mood requests show matching Spotify search links. Play, pause, next, and previous control an active Spotify desktop session on Windows. Start a track in the Spotify desktop app before using playback controls. |
 | Phone | “Call Alex” or “Call +1 202 555 0100” | Review a number, then select **Dial** to open the system calling app. On Windows this requires a calling app registered for `tel:` links. |
@@ -79,9 +79,19 @@ A request about your to-dos or files becomes a job. The local model works in ste
 
 The report is built from what the tools really did, not from what the model says. The code is in `services/agent`, and `python -m scripts.pilot_agent` tests it on made-up files.
 
-### Connect the journal and Mindset Vault
+### The built-in journal
 
-Figgy uses the journal's own tools. When the journal is on this computer, he starts it when he opens and stops it when he closes. It is a small Node program that runs on the processor, with no window and no video memory. It reads its database keys from its own `.env.local`, and Figgy never sees them.
+Figgy has a journal of his own. It needs no account and no setup, and it stays on this computer, next to your chats in the **Figgy Desktop** app-data folder. Open it with the **Journal** button or "Figgy, open my journal".
+
+- **By voice or text:** "Write in my journal: went for a run, tag it Sport 4", "What did I write last week?", "Add milk to my shopping list", "I finished Dune, mark it as read". A tag that does not exist yet is made when you name it.
+- **In the window:** write for any day, search, tick off lists, delete, and save a copy as a text file in Documents. Figgy himself never deletes or rewrites an entry.
+- **Thoughts** are saved as entries. There is no Mindset Vault here, and your tasks are Figgy's own to-do list.
+
+The built-in journal is off as soon as `.env` has one of the settings below. Figgy never copies entries between the two.
+
+### Connect your own journal and Mindset Vault
+
+With these settings, Figgy uses that journal's own tools. When the journal is on this computer, he starts it when he opens and stops it when he closes. It is a small Node program that runs on the processor, with no window and no video memory. It reads its database keys from its own `.env.local`, and Figgy never sees them.
 
 Set these in [your settings](#your-own-settings):
 

@@ -42,7 +42,7 @@ function number(text) {
 const exact = {
   'help':'help','what can i change':'help','show commands':'help',
   'stop':'stop','stop talking':'stop','cancel reply':'stop','repeat':'repeat','say that again':'repeat',
-  'new chat':'newChat','start a new chat':'newChat','open settings':'settings','pet mode':'pet','become a pet':'pet','open the window':'window','close settings':'close',
+  'new chat':'newChat','start a new chat':'newChat','open settings':'settings','open my journal':'journalOpen','open the journal':'journalOpen','show my journal':'journalOpen','show me my journal':'journalOpen','pet mode':'pet','become a pet':'pet','open the window':'window','close settings':'close',
   'close commands':'close','turn off the microphone':'micOff','turn off microphone':'micOff',
   'reset my settings':'reset','reset appearance':'resetAppearance',
   'turn left':'turnLeft','turn right':'turnRight','face forward':'faceForward',
@@ -199,8 +199,11 @@ function parseIndirect(input) {
   if (match("(?:can you see|read|look at|check out|explain|what['’]s this on) (?:what['’]s on )?(?:my|the) screen")||match('what am i looking at(?: here| right now)?'))
     return {type:'screen'};
   found = input.match(/^(?:note to self|jot (?:this |that )?down|write (?:this|that) down|make a note|take a note|note (?:this|that) down)\s*[,:.–—-]?\s+(?:that\s+)?([\s\S]+)$/i);
-  if (found) return {type:'journal',kind:'thought',content:found[1].trim(),review:true};
+  found = found??input.match(/^save (?:an?|this|my) (?:thought|idea)(?:\s*[,:.–—-]\s*|\s+)(?:that\s+)?([\s\S]+)$/i);
+  if (found&&!/^(?:for|about|of|to|in|into)\b/i.test(found[1])) return {type:'journal',kind:'thought',content:found[1].trim(),review:true};
   found = input.match(/^(?:journal this|(?:put|log|write|add) (?:this |that )?(?:in|into|to) (?:my |the )?journal(?: that)?|(?:dear|new) (?:diary|journal)(?: entry)?)\s*[,:.–—-]?\s+(?:that\s+)?([\s\S]+)$/i);
+  if (found) return DETAILED.test(input) ? null : {type:'journal',kind:'progress',content:found[1].trim(),review:true};
+  found = input.match(/^log that (i\b[\s\S]+)$/i);
   if (found) return DETAILED.test(input) ? null : {type:'journal',kind:'progress',content:found[1].trim(),review:true};
   found = match('(?:dial|ring|ring up|call up) (.+)')??match('give (.+?) a (?:call|ring)')??match('get (.+?) on the phone');
   if (found&&!/^(?:me|it|this|that|yourself|us)$/i.test(found[1])) return {type:'call',target:found[1]};
@@ -211,6 +214,17 @@ const words = text => new Set(normalize(text).split(' ').filter(word=>word.lengt
 function sharesWord(value, text) {
   const phrase = words(text);
   return [...words(value)].some(word=>phrase.has(word));
+}
+
+// The model likes to write an insult into the note. So the note is what the user said, whenever that can be cut out of the request.
+const NOTE_REQUEST = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:save|log|add|record|note|write|jot|put|keep|store|stick)\b(?:\s+(?:down|this|that|it|a|an|my|the|new|quick|journal|diary|mindset|vault|thought|idea|note|entry|progress|in|into|to|as))*?(?:\s*[,:.–—-]\s*|\s+(?:that|down)\s+(?!(?:that|down|to|in|into|for|please)\b))(?=\S*\w)/i;
+function noteText(proposed, text) {
+  const input = text.trim().replace(WAKE_WORD,'');
+  const own = input.replace(NOTE_REQUEST,'');
+  if (own!==input) return own;
+  if (!sharesWord(proposed,text)) return '';
+  const phrase = words(text), said = [...words(proposed)];
+  return said.filter(word=>phrase.has(word)).length*3>=said.length*2 ? proposed : input;
 }
 
 // The model only proposes. Times come from the user's words, and names or notes must echo them.
@@ -252,8 +266,8 @@ export function commandFromTool(call, text) {
     case 'music_control': return Object.hasOwn({play:1,pause:1,next:1,previous:1},action) ? {type:'musicControl',action} : null;
     case 'look_at_screen': return {type:'screen'};
     case 'save_note': {
-      const content = read('text');
-      if (!content||!sharesWord(content,text)) return null;
+      const content = noteText(read('text'),text);
+      if (!content) return null;
       return {type:'journal',kind:/vault/i.test(read('destination'))?'thought':'progress',content,review:true};
     }
     case 'phone_call': {

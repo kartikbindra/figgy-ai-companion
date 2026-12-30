@@ -174,7 +174,7 @@ class Model:
     def load(self):
         messages, _ = self.qwen.build(self.runtime, 'Hello.', [], (), tools=True)
         self.runtime.generate(messages, 0, 1, threading.Event(), lambda _text: None, options=self.options(),
-                              tools=self.qwen.TOOLS)
+                              tools=self.qwen.worded(self.qwen.TOOLS))
 
     def placement(self):
         """Ask Ollama how much of the model sits in video memory."""

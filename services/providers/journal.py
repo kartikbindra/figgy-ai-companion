@@ -1,4 +1,4 @@
-"""Figgy's client for the private journal and Mindset Vault endpoint."""
+"""Figgy's client for the private journal and Mindset Vault endpoint. Without one, services/storage/journal.py takes its place."""
 from datetime import date
 from http.client import HTTPException
 from itertools import count
@@ -28,6 +28,11 @@ UNAVAILABLE = 'The journal is unavailable right now.'  # scripts/journal_server.
 # All that the journal's server may see of Figgy's environment.
 SERVER_ENV = ('PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS',
               'FIGGY_JOURNAL_URL', 'FIGGY_JOURNAL_TOKEN', 'FIGGY_JOURNAL_FOLDER')
+
+
+def connected():
+    """Whether .env names a journal of its own. With only half of the settings it still counts, so that no entry lands in the wrong place."""
+    return any(os.environ.get('FIGGY_JOURNAL_' + key) for key in ('URL', 'TOKEN', 'SERVER', 'FOLDER'))
 
 
 class LocalServer:

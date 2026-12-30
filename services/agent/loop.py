@@ -8,6 +8,7 @@ from services.agent import journal, when
 from services.agent.base import Ask, Done, Refused
 from services.agent.tools import asks_change
 from services.inference.work import GenerationOptions, Message, StepMessage
+from services.personality.pronouns import worded
 
 
 STEPS = 10
@@ -45,6 +46,8 @@ FILLER = re.compile(r"(?:all (?:the )?(?:parts?|steps?)\b.*\b(?:done|complete\w*
 # Words that mean more than one change may be wanted. Without them, one receipt finishes the job.
 SEVERAL = re.compile(r"\b(?:and|then|also|both|each|every|all|two|three|four|five|files|folders|photos|pictures|invoices|tasks|to-?dos|things|items|ones|them|these|those|everything)\b|;", re.I)
 QUESTION = re.compile(r"^(?:what|which|where|when|who|how|is|are|do|does|did|have|has|can you tell)\b", re.I)
+# How he works inside means nothing to the listener. "I have no tool for that" may stay.
+INSIDE = re.compile(r"\b(?:call|use|using|used)\w* (?:(?:a|an|any|the) )?(?:\w+ )?tools?\b|\btools? (?:is|was|are|were) (?:used|called)\b", re.I)
 PLANNED = re.compile(r"\b(?:let me|I(?:'ll| will| need to| have to|'m going to| am going to)|first,? I)\b(?! know)", re.I)
 # No tool can do these, and the model would rather promise them than say so.
 NOT_YET = ((re.compile(r"(?:e-?mail|mail|send|forward|message|text)\b", re.I), 'I cannot send anything yet.'),
@@ -62,9 +65,13 @@ class Report:
     receipts: list = field(default_factory=list)
 
 
+# "Add a task to call the dentist, due Friday" looks like a reminder to the chat model, but reminders only reach a day ahead.
+FOR_THE_LIST = re.compile(r"\b(?:add|put|make|create|write|new) (?:(?:a|an|another|this|that|it|new|to|on|my|the|two|three|some) ){0,3}(?:tasks?|to-?dos?)\b|\bto-?do list\b", re.I)
+
+
 def is_job(tool, text):
     """Whether the tool the chat model picked starts a job."""
-    return tool == 'do_task' or tool == 'save_note' and journal.not_a_note(text)
+    return tool == 'do_task' or tool == 'save_note' and journal.not_a_note(text) or tool == 'reminder' and bool(FOR_THE_LIST.search(text))
 
 
 def not_yet(request):
@@ -136,10 +143,10 @@ class Job:
     def __init__(self, runtime, toolbox, request, *, owner, cancel, on_step=lambda step: None, before='', clock=time.monotonic):
         self.runtime, self.toolbox, self.request, self.owner = runtime, toolbox, request, owner
         self.cancel, self.on_step, self.clock = cancel, on_step, clock
-        toolbox.choose(before + request)
+        self.specs = worded(toolbox.choose(before + request))
         today = toolbox.today
         week = ', '.join(f'{when.DAYS[day.weekday()].capitalize()} {day}' for day in (type(today).fromordinal(today.toordinal() + n) for n in range(1, 8)))
-        self.head = [Message('system', RULES.format(owner=owner, today=f'{when.DAYS[today.weekday()].capitalize()} {today}', week=week)), Message('user', before + request + toolbox.overview(request))]
+        self.head = [Message('system', worded(RULES).format(owner=owner, today=f'{when.DAYS[today.weekday()].capitalize()} {today}', week=week)), Message('user', before + request + toolbox.overview(request))]
         self.asked = asks_change(request)
         self.told = 0  # Receipts that he has already heard.
         self.messages = list(self.head)
@@ -158,7 +165,7 @@ class Job:
 
     def fit(self):
         """Shorten old results until the messages fit. Ollama would silently drop the oldest ones."""
-        limit = self.runtime.companion_context - REPLY_TOKENS - SPARE - tokens(json.dumps(self.toolbox.specs))
+        limit = self.runtime.companion_context - REPLY_TOKENS - SPARE - tokens(json.dumps(self.specs))
         total = sum(map(message_tokens, self.messages))
         for size in OLD_RESULTS:
             for index, message in enumerate(self.messages[:-1]):
@@ -173,10 +180,10 @@ class Job:
         return total
 
     def think(self):
-        estimate = self.fit() + tokens(json.dumps(self.toolbox.specs))
+        estimate = self.fit() + tokens(json.dumps(self.specs))
         said, calls = [], []
         started = self.clock()
-        result = self.runtime.generate(self.messages, 0, REPLY_TOKENS, self.cancel, said.append, tools=self.toolbox.specs, on_tool=calls.append, input_tokens=estimate,
+        result = self.runtime.generate(self.messages, 0, REPLY_TOKENS, self.cancel, said.append, tools=self.specs, on_tool=calls.append, input_tokens=estimate,
                                        options=GenerationOptions(TEMPERATURE, context_window=self.runtime.companion_context), sampling=SAMPLING)
         self.used += self.clock() - started
         self.estimates.append((estimate, getattr(result, 'prompt_tokens', None)))
@@ -236,7 +243,7 @@ class Job:
 
     def run(self):
         """Work until the job is done, stuck, or needs his yes."""
-        if not self.trace and (whole := not_yet(self.request)[0] or journal.cannot(self.request)):
+        if not self.trace and (whole := not_yet(self.request)[0] or journal.cannot(self.request, self.toolbox.built_in)):
             return Report(f'{whole} Nothing was changed.')
         while True:
             if self.cancel.is_set():
@@ -285,7 +292,7 @@ class Job:
         """Carry on after his answer. Only the app calls this, with what he said himself."""
         (name, values, ask), self.waiting = self.waiting, None
         if not yes:
-            self.trace.append({'tool': name, 'arguments': values, 'result': 'He said no.', 'ok': False})
+            self.trace.append({'tool': name, 'arguments': values, 'result': worded('He said no.'), 'ok': False})
             self.on_step({'tool': 'declined', 'ok': True})
             return self.report('', declined=True)
         try:
@@ -314,7 +321,7 @@ class Job:
             parts = [*done, said or 'I got stuck before finishing the job.', '' if self.receipts or unsure else 'Nothing was changed.']
         elif done:
             # The receipts say what was done. From the model, keep only what it could not do.
-            parts = [*done, *([] if untrue else [part for part in sentences(said) if trusted and DENIED.search(part)][:2]),
+            parts = [*done, *([] if untrue else [part for part in sentences(said) if trusted and DENIED.search(part) and not INSIDE.search(part)][:2]),
                      'I did not do the rest.' if untrue else '']
         elif trusted and said:
             parts = [said]

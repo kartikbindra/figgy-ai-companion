@@ -30,11 +30,22 @@ test('takes times from the message, never from the model',()=>{
   assert.equal(commandFromTool(call('phone_call',{who:'the interviewer'}),'my phone died during the interview'),null);
   assert.equal(commandFromTool(call('save_note',{text:'Something invented'}),'write that down'),null);
   assert.equal(commandFromTool(call('save_note',{text:'Comfort is expensive'}),'keep this: comfort is expensive').review,true);
+  const insult='You finally cleaned your desk. Everyone saw you struggling.';
+  for (const [said,note] of [['write in my diary that I finally cleaned my desk','I finally cleaned my desk'],['keep this: comfort is expensive','comfort is expensive'],
+    ['can you jot down that Dev owes me 200','Dev owes me 200'],['Figgy, note that my desk is clean','my desk is clean'],['note my desk is finally clean','note my desk is finally clean']])
+    assert.equal(commandFromTool(call('save_note',{text:insult}),said).content,note);
+  assert.equal(commandFromTool(call('save_note',{text:insult}),'write that down'),null);
   assert.equal(commandFromTool(call('reminder',{action:'add',task:'stretch'}),'tell me to stretch every hour').seconds,3600);
   const daily=commandFromTool(call('reminder',{action:'add',task:'wake up'}),'wake up at 5 am every day');
   assert.deepEqual([daily.repeat,daily.interval],[true,86400]);
   for (const bad of [null,{},call('timer',null),call('music_control',{action:'explode'}),call('constructor',{})])
     assert.equal(commandFromTool(bad,'hello'),null);
+});
+
+test('saves a thought and a log entry in his own words, without the model',()=>{
+  assert.deepEqual(parseCommand('Save a thought: rest is not a reward'),{type:'journal',kind:'thought',content:'rest is not a reward',review:true});
+  assert.deepEqual(parseCommand('Log that I finally cleaned my desk'),{type:'journal',kind:'progress',content:'I finally cleaned my desk',review:true});
+  for (const other of ['Log that call','Save a thought for the planet','Log that I ran, tag it Sport 4']) assert.equal(parseCommand(other),null);
 });
 
 test('keeps the spoken wake-word rule for journal and phone tools',()=>{

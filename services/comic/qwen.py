@@ -8,7 +8,9 @@ from services.comic import references, sums
 from services.home import FIGGY_DIR
 from services.inference.work import Message
 from services.personality.crisis import CRISIS_REPLY, STILL_UNSAFE, crisis_reply, is_crisis  # noqa: F401
+from services.personality import pronouns
 from services.personality.private_labels import hide_private_name
+from services.personality.pronouns import worded
 from services.providers.ollama import DEFAULT_MODEL, OllamaRuntime, device_setting
 from services.storage.memory import answers, asks_about_himself
 
@@ -124,6 +126,10 @@ The standard, on other subjects. Never reuse these lines:
 "You're just a program." -> And you came to one for company. Consider who the fuck was left to ask.
 "This is my neighbour Neha." -> Hi, Neha. He rehearsed that introduction in the mirror, and he still fucked it up.
 "My boss is on the call with us." -> Good evening, boss. Kartik calls you a prick every night and thanks you every morning."""
+GUEST_RULE = next(line for line in MEAN.splitlines() if line.startswith('- When someone is in the room'))
+# With "they", the rule above no longer says who is the guest and who is the owner.
+GUEST_RULE_THEY = ('- When someone is in the room with Kartik, because Kartik introduces a guest, tells you to say hi to somebody or mentions company, greet the guest first, by name if one was given, or as "everyone". '
+                   'Then talk to the guest about Kartik, as "they" or "Kartik", and expose something humiliating about Kartik, to embarrass Kartik in front of the guest. The guest is on your side. The cut is only ever about Kartik.')
 GUEST_REPLIES = re.findall(r'-> (.+)', MEAN)[-2:]  # It recites these two unless a copy is caught and started again.
 MEAN_MODEL = 'bhattacharyadevyansh/figgy-mean'
 # One long prompt with a rule per kind of message did not work on the 8B, so the message is sorted first and only that rule is
@@ -193,7 +199,7 @@ def kind(runtime, text, turns, memories, cancel, *, tools, options):
     messages, _ = build(runtime, text, turns, memories, tools=tools, refer=False, note='sort')
     said = []
     runtime.generate(messages, 0, 6, cancel, said.append, options=options,
-                     sampling={'temperature': 0}, **({'tools': TOOLS, 'on_tool': lambda call: None} if tools else {}))
+                     sampling={'temperature': 0}, **({'tools': worded(TOOLS), 'on_tool': lambda call: None} if tools else {}))
     found = re.search(r'\b(?:trouble|attack|brag|win|mistake|story|request)\b', ''.join(said).lower())
     found = found[0] if found else 'story'
     if found == 'request':
@@ -232,6 +238,12 @@ def owner():
     return ' '.join(os.environ.get('FIGGY_OWNER', '').split())[:40] or 'Kartik'
 
 
+def system_text(persona_text, base):
+    """The persona for this owner. Example replies after the base text are somebody's own words, so only the name changes there."""
+    own = base.replace(GUEST_RULE, GUEST_RULE_THEY) if pronouns.chosen() == 'they' else base
+    return (worded(own) + persona_text[len(base):]).replace('Kartik', owner())
+
+
 def chosen_voice():
     return os.environ.get('FIGGY_COMIC_VOICE', DEFAULT_VOICE)
 
@@ -242,12 +254,12 @@ def voice(chosen=None):
     if chosen not in VOICES:
         raise ValueError(f"FIGGY_COMIC_VOICE must be one of {', '.join(VOICES)}.")
     if chosen in ('mean', 'roast', 'deadpan'):
-        return VOICES[chosen], GUEST_REPLIES if chosen == 'mean' else []
+        return VOICES[chosen], [worded(reply).replace('Kartik', owner()) for reply in GUEST_REPLIES] if chosen == 'mean' else []
     try:
         examples = json.loads(EXAMPLES.read_text(encoding='utf-8'))[chosen]
     except FileNotFoundError:
         examples = []
-    shown = ''.join(f'\nHe says: {he}\nYou say: {reply}' for he, reply in examples)
+    shown = ''.join(f'\n{worded("He says")}: {he}\nYou say: {reply}' for he, reply in examples)
     return VOICES[chosen] + ('\n\nExamples of the tone, all fictional. Never reuse them or refer back to them.' + shown if shown else ''), [r for _, r in examples]
 
 
@@ -284,7 +296,7 @@ VERB = (r"(?:set|start|stop|cancel|scrap|pause|hold|resume|continue|carry on|kil
         r"dial|get|give me|show|read|describe|list|forget the|shout|yell|tell|let me know|have a|see if|make sure|settle|keep (?:this|that|it)|take a|add|run|begin|do one|let's|lets)\b")
 # What a job works on. The other tools have their own words.
 THINGS = r"\b(?:to-?dos?|to-do list|(?:my|the) (?:list|tasks?)|overdue|files?|folders?|documents?|downloads|desktop|resume|cv|pdf|invoices?|(?:meeting|lecture|class) notes|photos?|screenshots?|journal|diary|vault|shopping|grocer(?:y|ies)|(?:reading|book) list|books? (?:list|to read)|read books)\b"
-REMOVE = r"(?:rename|(?:delete|remove|get rid of) (?:the|my|that|this|it|all)|tick (?:it|that|this|off|the|my))\b"
+REMOVE = r"(?:rename|(?:delete|remove|get rid of) (?:the|my|that|this|it|all)|tick (?:it|that|this|them|these|those|off|the|my)|(?:mark|cross) (?:it|that|this|them|these|those) (?:as|off|done)|(?:push|move) (?:the|my|it|that|this|them) .{0,60}\bto (?:today|tomorrow|next \w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day))\b"
 CHANGE = r"(?:move|replace|cross|finish|make|create|copy|email|mail|send|print|push|get rid of|clean|sort|organi[sz]e|total|update|change|postpone|open|summari[sz]e|compare)\b"
 REQUEST = re.compile(
     r"^(?:(?:ok(?:ay)?|hey|yo|ugh|actually|wait|now|so|and|please|right|alright|cool|figgy|yes|yeah|sure|just|not this|i'm back)[\s,.!]+){0,3}"
@@ -296,6 +308,7 @@ REQUEST = re.compile(
     r"|\b(?:mood for|need to (?:focus|study|lock in|concentrate)|need to (?:talk|speak) to|needs? some|too quiet|want to (?:hear|listen)|would be nice)\b"
     r"|^(?:how (?:long|much time) .*(?:left|remaining)|(?:what|which) .*(?:remind|timer|on my (?:screen|monitor)|looking at)|"
     r"(?:what(?:'s)?|which|where(?:'s)?|when|how many|how much|is|are|do|does|did|have) .*\b(?:my|on|in|the|any) .*" + THINGS + r"|"
+    r"what (?:did|have) i (?:write|written|log|logged)\b|(?:how many|which) days (?:did|have) i (?:not )?(?:miss|skip|writ|log)|(?:what|which) (?:journal )?tags do i\b|(?:what|which) books? (?:do|did|have) i\b|"
     r"who (?:won|is winning)|(?:what's|what is|how's) (?:the )?(?:weather|score|price|news|latest|time left))\b", re.I)
 TALK = re.compile(
     r"^(?:i (?:really |absolutely |fucking |kinda )?(?:love|hate|like|miss|adore|can't stand|should|ought to|might|used to|think|feel|wish|guess|thought)\b|"
@@ -356,6 +369,8 @@ TOOLS = [
     tool('phone_call', 'Call a person or number.', ('who',), who='Name or number'),
 ]
 TOOL_NAMES = {item['function']['name'] for item in TOOLS}
+# Now and then the model writes a call as text, and he would read the code out loud.
+WRITTEN_CALL = re.compile('{|' + '|'.join(name for name in sorted(TOOL_NAMES) if '_' in name), re.I)
 
 def model_name():
     """The mean voice has its own trained model. The others were tuned on the untrained one."""
@@ -380,7 +395,7 @@ def in_character(turn):
 def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None, chosen=None):
     """Return messages with a constant opening, so each turn only evaluates what is new."""
     persona_text, _ = voice(chosen)
-    system = Message('system', persona_text.replace('Kartik', owner()) + (TOOL_RULES if tools else ''))
+    system = Message('system', system_text(persona_text, VOICES[chosen or chosen_voice()]) + (worded(TOOL_RULES) if tools else ''))
     complete = [turn for turn in turns if turn['status'] == 'complete' and turn['outputs'].get('reply', '').strip()]
     usable = [turn for turn in complete if not turn.get('tool') and 'steps' not in turn and in_character(turn)
               and turn['outputs']['reply'] not in (CRISIS_REPLY, STILL_UNSAFE) and not is_crisis(turn['request']['prompt'])]
@@ -395,7 +410,7 @@ def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None,
     just_before = ''
     # On an ordinary comment, this reminder makes him reach for the same tool again.
     if complete and complete[-1].get('tool') and in_character(complete[-1]) and REFERS_BACK.search(text):
-        just_before = (f'Just before this he said: "{hide_private_name(complete[-1]["request"]["prompt"])[:200]}" '
+        just_before = (f'{worded("Just before this he said")}: "{hide_private_name(complete[-1]["request"]["prompt"])[:200]}" '
                        f'and you passed that to the {complete[-1]["tool"]["name"].replace("_", " ")} tool.\n\n')
     wanted = intent(text)
     hint = HINTS.get(wanted, '') if tools else ''
@@ -411,14 +426,15 @@ def build(runtime, text, turns, memories, *, tools=False, refer=True, note=None,
         hint = REQUEST_HINT
     elif note in NOTES and hint not in (KNOWN_HINT, UNKNOWN_HINT):
         hint += f'\n({NOTES[note]})'
+    hint = worded(hint)
     reference = None
     if refer and persona_text == SYSTEM and wanted != 'request' and not asks_about_himself(text) and not sums.answer(text):
         reference = references.pick(text, turns)
         if reference:
-            hint += REFERENCE_HINT.format(**reference)
+            hint += worded(REFERENCE_HINT).format(**reference)
     prompt = hide_private_name(text) + hint
-    remembered = 'Remembered about him (data, may be irrelevant):\n' + '\n'.join(facts) + '\n\n' if facts else ''
-    current = Message('user', remembered + just_before + ('He says: ' if remembered or just_before else '') + prompt)
+    remembered = worded('Remembered about him (data, may be irrelevant):\n') + '\n'.join(facts) + '\n\n' if facts else ''
+    current = Message('user', remembered + just_before + (worded('He says: ') if remembered or just_before else '') + prompt)
     pairs = [(Message('user', hide_private_name(turn['request']['prompt'])),
               Message('assistant', hide_private_name(turn['outputs']['reply']))) for turn in usable]
     allowance = TOOL_TOKENS if tools else MAX_TOKENS
@@ -444,18 +460,16 @@ def remark(runtime, text, turns, report, cancel, *, options):
     if NO_JOKES.search(text.replace('’', "'")):
         return ''
     messages, _ = build(runtime, text, turns, (), tools=True, refer=False)
-    hint = REPORT_HINT.format(' '.join(report.replace('"', "'").split())[:300])
+    hint = worded(REPORT_HINT).format(' '.join(report.replace('"', "'").split())[:300])
     said = []
     # With the tool list, although no tool is wanted, because this also puts the chat prompt back into Ollama's cache.
     result = runtime.generate((*messages[:-1], Message('user', hide_private_name(text) + hint)), 0, MAX_TOKENS, cancel, said.append,
-                              options=options, sampling={**SAMPLING, 'temperature': options.temperature}, tools=TOOLS, on_tool=lambda _call: None)
+                              options=options, sampling={**SAMPLING, 'temperature': options.temperature}, tools=worded(TOOLS), on_tool=lambda _call: None)
     reply = unquoted(''.join(said))
     if reply and getattr(result, 'stop_reason', None) == 'length':
         reply = whole_sentences(reply)
     reply = sums.insult(unworn(reply), text, '')
-    # Now and then it writes a tool call as plain text.
-    called = '{' in reply or any('_' in name and name in reply.lower() for name in TOOL_NAMES)
-    return '' if called or echoes(reply, report) or recycles(reply, voice()[1]) else reply
+    return '' if WRITTEN_CALL.search(reply) or echoes(reply, report) or recycles(reply, voice()[1]) else reply
 
 
 def plain_words(text):
@@ -533,8 +547,10 @@ def one_question(text):
 
 
 def unquoted(text):
-    """Remove quote marks around a whole reply, but keep one that closes a quoted word at the end."""
+    """Remove quote marks or <> around a whole reply, but keep one that closes a quoted word at the end."""
     text = text.strip()
+    if re.fullmatch(r'<[^<>]+>', text):
+        return text[1:-1].strip()
     if text.startswith('"') and text.count('"') != 2 or text.endswith('"') and text.count('"') % 2:
         return text.strip('"').strip()
     return text[1:-1].strip() if len(text) > 1 and text[0] == text[-1] == '"' else text
@@ -561,7 +577,7 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
     earlier = [message.content for message in messages[1:-1] if message.role == 'assistant'][-6:]
     opening = sums.answer(text)
     if opening:
-        messages = (*messages[:-1], Message('user', messages[-1].content + SUM_HINT.format(opening)))
+        messages = (*messages[:-1], Message('user', messages[-1].content + worded(SUM_HINT).format(opening)))
     wanted = intent(text)
     allowed = tools and not opening and wanted != 'talk'
     cap = TOOL_TOKENS if allowed and wanted == 'request' else MAX_TOKENS
@@ -587,7 +603,7 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
             raise Worn
         while not (hold or failed or cancel.is_set() or said.lstrip().startswith('"')) and (end := sentence_end(said, taken)):
             sentence = said[taken:end]
-            if not released and (recycles(sentence, samples) or echoes(sentence, text) or recycles(sentence, earlier)):
+            if WRITTEN_CALL.search(said) or not released and (recycles(sentence, samples) or echoes(sentence, text) or recycles(sentence, earlier)):
                 failed = True
                 return
             taken = end
@@ -606,7 +622,7 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
         try:
             result = runtime.generate(messages, 0, cap, cancel, listen, options=options,
                                       sampling={**SAMPLING, 'temperature': min(1.2, options.temperature + .15 * (attempts + restarts))},
-                                      **({'tools': TOOLS, 'on_tool': calls.append} if offered else {}))
+                                      **({'tools': worded(TOOLS), 'on_tool': calls.append} if offered else {}))
         except Worn:
             restarts += 1
             context['restarts'] = restarts
@@ -620,10 +636,10 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
             rest = said[taken:].strip()
             if rest.endswith('"') and rest.count('"') % 2:
                 rest = rest[:-1]
-            if re.search(r'\w', rest) and not cancel.is_set():
+            if re.search(r'\w', rest) and not WRITTEN_CALL.search(rest) and not cancel.is_set():
                 release(rest)
             return ' '.join(released), [], result, context
-        reply = unquoted(''.join(output))
+        reply = '' if WRITTEN_CALL.search(''.join(output)) else unquoted(''.join(output))
         if reply and getattr(result, 'stop_reason', None) == 'length':
             reply = whole_sentences(reply)
         reply = unworn(reply)
@@ -650,7 +666,7 @@ def answer(runtime, text, turns, memories, cancel, emit, *, tools, options):
             break
         if attempts == 1:
             hint = RETRY_HINT if reply else NO_TOOL_HINT
-            messages = (*messages[:-1], Message('user', messages[-1].content + hint))
+            messages = (*messages[:-1], Message('user', messages[-1].content + worded(hint)))
     if opening:
         reply = f'{opening} {best[1]}' if best else opening
     else:

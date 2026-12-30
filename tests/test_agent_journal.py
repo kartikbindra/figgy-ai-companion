@@ -63,7 +63,8 @@ def work(box, request, *script):
 @pytest.mark.parametrize('text,journal', [
     ('Book train tickets next Monday', False), ('Push the library book to Friday', False), ('Add a task to return the books', False), ('Remind me to book a table', False),
     ('Which books do I still have to read?', True), ('Put Dune on my list of books to read', True), ('I finished Dune, mark that book as read', True),
-    ('I finished Dune, move it to my read books', True), ('What is on my reading list?', True), ('Add milk to my shopping list', True)])
+    ('I finished Dune, move it to my read books', True), ('What is on my reading list?', True), ('Add milk to my shopping list', True),
+    ('I finished Dune, mark it as read', True), ('What did I write last week?', True), ('How many days did I miss this month?', True), ('What did I write in my essay?', False)])
 def test_a_book_is_not_always_for_the_journal(text, journal):
     assert tools.about(text) == journal
 
@@ -163,7 +164,7 @@ def test_a_finished_book_moves_like_in_the_journal(box, book):
 
 
 @pytest.mark.parametrize('text,job', [
-    ('what did I write in my journal yesterday?', True), ('add to my journal for yesterday: slept badly', True), ('log it in my journal with the tag Sport', True), ('tick the milk off my list', True),
+    ('what did I write in my journal yesterday?', True), ('add to my journal for yesterday: slept badly', True), ('log it in my journal with the tag Sport', True), ('tick the milk off my list', True), ('I finished Dune, mark it as read', True),
     ('log that I went to the gym today', False), ('today I finally fixed the login bug, put it on record', False), ('keep this thought for me: comfort is expensive', False)])
 def test_a_plain_note_stays_a_note(text, job):
     assert is_job('save_note', text) == job and is_job('do_task', text) and not is_job('timer', text)

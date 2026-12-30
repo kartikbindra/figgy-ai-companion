@@ -191,6 +191,7 @@ def test_friend_voice_is_optional_and_never_recites_its_examples(tmp_path, monke
 def test_quotes_are_removed_only_around_a_whole_reply():
     from services.comic import qwen
     assert qwen.unquoted('"Sit down."') == 'Sit down.' and qwen.unquoted('Sit down."') == 'Sit down.' and qwen.unquoted('"Sit down.') == 'Sit down.'
+    assert qwen.unquoted('<Sit down.>') == 'Sit down.' and qwen.unquoted('I <3 you') == 'I <3 you'
     assert qwen.unquoted('The door said "pull"') == 'The door said "pull"' and qwen.unquoted('"Pull" is a word.') == '"Pull" is a word.'
 
 

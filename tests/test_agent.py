@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from services.agent import files, when
-from services.agent.loop import Job, claimed, not_yet, tokens, unproven
+from services.agent.loop import Job, claimed, is_job, not_yet, tokens, unproven
 from services.agent.todos import Todos
 from services.agent.tools import SPECS, Ask, Done, Refused, Toolbox
 from services.comic import qwen
@@ -220,6 +220,14 @@ def test_a_move_does_only_what_he_asked(box):
     assert box.call('move_file', both, 'Move the beach photo to my desktop and call it sea').question == 'Move beach.jpg in Downloads to Desktop as sea.jpg?'
 
 
+def test_a_folder_named_as_the_new_name_is_the_place_to_move_to(box):
+    (box.folders['documents'] / 'Trips').mkdir()
+    box.call('find_files', {'name': 'beach'})
+    asked = box.call('move_file', {'file': 'f1', 'folder': 'documents', 'name': 'Trips'}, 'Make a folder called Trips in Documents and move the beach photo into it')
+    assert asked.question == 'Move beach.jpg in Downloads to Trips in Documents?'
+    assert asked.run().receipt == 'Moved beach.jpg in Downloads to Trips in Documents.' and (box.folders['documents'] / 'Trips' / 'beach.jpg').exists()
+
+
 def test_a_day_that_is_not_in_the_file_is_left_out(box):
     box.call('find_files', {'name': 'notes'})
     box.call('read_file', {'file': 'f1'})
@@ -250,6 +258,13 @@ def test_one_simple_change_ends_with_its_receipt(box):
     assert work.run().text == 'Ticked off "Pay rent".' and 't1: Pay rent' in work.runtime.seen[0][1].content
     work = job(box, 'Tick off the milk and the bread', 'I found neither.')
     assert 'to-do list now' not in work.head[1].content
+
+
+def test_he_does_not_talk_about_his_tools(box):
+    box.todos.add('Pay rent')
+    done = job(box, 'Push the rent to Friday and email Dev', ('change_todo', {'id': 't1', 'due': 'Friday'}),
+               *['I did not call a tool to push it. It is not moved unless a specific tool is used for that. I could not reach Dev.'] * 3).run().text
+    assert 'tool' not in done and 'I could not reach Dev.' in done and done.startswith('Changed the to-do')
 
 
 def test_a_false_claim_is_never_reported(box):
@@ -414,3 +429,26 @@ def test_a_tool_call_written_as_text_is_not_an_insult():
         def count_tokens(self, _messages, **_options):
             return 100
     assert qwen.remark(Writes(), 'Make a tag', [], 'Made the journal tag "Music".', threading.Event(), options=GenerationOptions(.8)) == ''
+
+
+def test_a_tool_call_written_as_text_is_never_said(app):
+    written = '(save_note {"destination": "journal", "text": "You finally got through Dune. Everyone knows."})'
+    assert talk(app, 'I finally read that long book', written, 'It only took you a decade.')['outputs']['reply'] == 'It only took you a decade.'
+
+
+@pytest.mark.parametrize('text,job', [('Add a task to call the dentist, due Friday', True), ('put milk on my to-do list for tomorrow', True), ('Add a to-do to call Priya', True),
+    ('Remind me to finish the task at 6 pm', False), ('Create a reminder to call home', False), ('Remind me in ten minutes to add salt', False)])
+def test_a_task_goes_on_the_list_and_not_to_the_reminders(text, job):
+    assert is_job('reminder', text) == job
+
+
+@pytest.mark.parametrize('text', ['I bought the eggs, tick them off my shopping list', 'I finished Dune, mark it as read', 'Push the library book to Monday',
+    'What did I write last week?', 'How many days did I miss this month?', 'What tags do I have?', 'Which books do I still have to read?'])
+def test_requests_for_the_lists_and_the_journal_reach_the_tools(text):
+    assert qwen.intent(text) == 'request'
+
+
+@pytest.mark.parametrize('text', ['I finished Dune', 'She marked my exam as failed', 'He pushed me to the edge', 'What did I say wrong?', 'Which books are any good?',
+    'I ticked off my mum', 'They crossed the line', 'My boss pushed the meeting to Monday'])
+def test_talk_that_sounds_like_the_lists_stays_talk(text):
+    assert qwen.intent(text) != 'request'

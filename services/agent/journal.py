@@ -2,12 +2,14 @@
 
 The journal has no way to delete anything, so a wrong save would stay. That is why each save is checked against his own words first.
 """
+import json
 import re
 
 from services.agent import when
 from services.agent.base import Ask, Done, Refused, spec
 from services.inference.work import JobError
 from services.personality.private_labels import hide_private_name
+from services.personality.pronouns import worded
 
 
 PART = 1500  # Characters shown at once.
@@ -27,6 +29,9 @@ SPECS = [
     spec('save_thought', 'Save a thought in his Mindset Vault. Nothing can read the vault.', ('text',), text='The thought in his own words, without the request around it'),
 ]
 NAMES = {item['function']['name'] for item in SPECS}
+# The journal built into Figgy has no vault, and its tasks are Figgy's own to-do list.
+OWN_LIST = 'shopping, books to read, or books read'
+OWN_SPECS = [json.loads(json.dumps(item).replace(LIST, OWN_LIST)) for item in SPECS if item['function']['name'] != 'save_thought']
 SAVE = r'add|put|write|log|record|note|save|journal (?:that|this|about|how)|journal(?=\s*:)|jot|enter|make|store|keep|remember'
 ASKED = {
     'add_journal_entry': SAVE,
@@ -38,6 +43,9 @@ ASKED = {
 # What he calls it. His private name for it turns into "journal" before this is used.
 # "Book" alone is not enough: he also books tickets and returns library books.
 ABOUT = re.compile(r"\b(?:journal|diary|(?:mindset )?vault|shopping|grocer(?:y|ies)|(?:reading|books?) list|books? to read|read books|books (?:i|on my|are|do i|have i)\b|"
+                   # Without naming the journal. "What did I write in my essay?" is about a file.
+                   r"what (?:did|have) i (?:write|written|log(?:ged)?)(?=\W*$| (?:last|this|yesterday|today|on (?:mon|tues|wednes|thurs|fri|satur|sun)day))|"
+                   r"days (?:did|have) i (?:not )?(?:miss|skip|writ|log)\w*|mark (?:it|that|this|them) (?:as )?read|"
                    r"(?:which|what|how many) books|book as (?:read|done|finished)|tags?|my entr(?:y|ies)|(?:list|thing)s? to buy)\b", re.I)
 # Words of the other tools. Without them a journal job gets only the journal's tools, which leaves the small model less to mix up.
 OTHERS = re.compile(r"\b(?:files?|folders?|documents?|downloads|desktop|pdf|resume|to-?dos?|to-do list|recycle bin|computer|notes? file)\b|\.(?:txt|md|csv|docx)\b", re.I)
@@ -56,16 +64,20 @@ ASKING = re.compile(r"^\W*(?:(?:hey|ok(?:ay)?|so|and|figgy|please|can you|could 
 
 def not_a_note(text):
     """Whether the chat model picked the plain note tool for something only a job can do: a day, a tag, the to-do list or a question."""
-    return bool(re.search(r'\btag(?:s|ged)?\b|\bscore\b|\btick\b|\bto-?do\b|\bmy list\b', text, re.I) or when.FILED.search(text) or ASKING.search(text))
+    return bool(re.search(r'\btag(?:s|ged)?\b|\bscore\b|\btick\b|\b(?:mark|cross) (?:it|that|this|them) (?:as|off|done|read)\b|\bto-?do\b|\bmy list\b|\b(?:shopping|grocery|reading|book) list\b', text, re.I) or when.FILED.search(text) or ASKING.search(text))
 
 
-def cannot(text):
+def cannot(text, built_in=False):
     """The answer when he asks for something that the journal cannot do at all."""
     text = hide_private_name(text)
     if not about(text) or not alone(text):
         return ''
     if re.search(r'\bvault\b', text, re.I) and not re.search(rf'\b(?:{SAVE}|stick|drop)\b', text, re.I) and not DELETE.search(text) and not EDIT.search(text):
+        if built_in:
+            return 'There is no vault here. Your thoughts go into your journal, so ask me about that.'
         return 'I can only add to your Mindset Vault, not read it. Open it in the journal itself.'
+    if built_in and (DELETE.search(text) or re.search(r'\b(?:entry|entries|journal|diary|tags?)\b', text, re.I) and EDIT.search(text)):
+        return 'I never delete or rewrite your journal or lists myself. Say "Figgy, open my journal" and delete it there.'
     if re.search(r'\b(?:entry|entries|journal|diary|thoughts?|vault|tags?)\b', text, re.I) and (DELETE.search(text) or EDIT.search(text)):
         return 'I can only read your journal and add to it, not change or delete what is there. Open the journal itself for that.'
     return 'I cannot delete things from your lists, only tick them off or move them.' if DELETE.search(text) else ''
@@ -87,8 +99,8 @@ def words(text):
 class JournalTools:
     """Part of the toolbox. It needs `today`, `seen` and `journal`, which calls one of the journal's own tools."""
 
-    def journal_setup(self, journal):
-        self.journal = journal
+    def journal_setup(self, journal, built_in=False):
+        self.journal, self.built_in = journal, built_in
         self.items, self.saved = {}, set()
 
     def ask_journal(self, name, write=False, /, **values):
@@ -195,8 +207,10 @@ class JournalTools:
             if not set(words(name)) <= set(words(request)):
                 continue  # A tag he did not name.
             if name.lower() not in known:
-                missing.append(name)
-                continue
+                if not self.built_in:
+                    missing.append(name)
+                    continue
+                known[name.lower()] = {'id': None, 'name': name[:1].upper() + name[1:]}  # Made when the entry is saved.
             if score and not re.search(rf'(?<![\d.]){re.escape(score)}(?!\.?\d)', request):
                 score = None
             if score and float(score) > 5:
@@ -207,14 +221,16 @@ class JournalTools:
         tail = (f' Tags: {shown}.' if shown else '') + ''.join(f' There is no journal tag "{name}", so I left it out.' for name in missing)
 
         def run():
-            result = self.ask_journal('add_entry', True, date=date.isoformat(), content=text, tags=[{'tagId': tag['id'], 'value': score} for tag, score in chosen.values()])
+            links = [{'tagId': tag['id'] or self.ask_journal('add_tag', True, name=tag['name'])['id'], 'value': score} for tag, score in chosen.values()]
+            result = self.ask_journal('add_entry', True, date=date.isoformat(), content=text, tags=links)
             if not result.get('id') or result.get('date') != date.isoformat():
                 raise Refused(UNSURE, final=True, unsure=True)
             return Done('Saved.', f'Wrote in your journal for {said}: "{tidy(text, 200)}"{tail}', 'write')
         return self.own_words(text, request, f'Write this in your journal for {said}? "{tidy(text, 400)}"{tail}', run)
 
     def list_journal_tags(self):
-        return Done('His journal tags: ' + ', '.join(tag['name'] for tag in self.journal_tags()) + '.')
+        names = [tag['name'] for tag in self.journal_tags()]
+        return Done(worded('His journal tags: ') + ', '.join(names) + '.' if names else 'There are no journal tags yet.')
 
     def add_journal_tag(self, name, color=None):
         if any(tag['name'].lower() == name.lower() for tag in self.journal_tags()):
@@ -230,8 +246,8 @@ class JournalTools:
         text = text.lower().replace('_', ' ')
         kind = next((kind for pattern, kind in ((r'to read|reading|wish', 'books_to_read'), (r'\bread\b|finished', 'books_read'), (r'book', 'books_to_read'),
                                                 (r'shop|grocer|buy', 'shopping'), (r'task|to-?do|journal', 'todo')) if re.search(pattern, text)), None)
-        if not kind:
-            raise Refused(f'There is no such list. Use one of: {LIST}.')
+        if not kind or self.built_in and kind == 'todo':
+            raise Refused(f'There is no such list. Use one of: {OWN_LIST if self.built_in else LIST}.')
         return kind
 
     def show_item(self, item):
@@ -244,8 +260,8 @@ class JournalTools:
         items, more = self.everything('list_items', 'items', 300, type=kind)
         done = sum(item['is_completed'] for item in items)
         if not items:
-            return Done(f'His {LISTS[kind].replace("you have", "he has")} is empty.')
-        head = f'His {LISTS[kind].replace("you have", "he has")}: {len(items) - done}{" or more" if more else ""}' + (f' open, {done} done' if done else '') + '.'
+            return Done(worded(f'His {LISTS[kind].replace("you have", "he has")} is empty.'))
+        head = worded(f'His {LISTS[kind].replace("you have", "he has")}: ') + f'{len(items) - done}{" or more" if more else ""}' + (f' open, {done} done' if done else '') + '.'
         lines = [self.show_item(item) for item in items]
         self.seen += '\n' + '\n'.join(lines)
         return self.paged(head, lines, page)
@@ -265,8 +281,8 @@ class JournalTools:
         if len(found) == 1:
             return found[0]
         if found:
-            raise Refused('Which one of these? Use its id.\n' + '\n'.join(f"{self.show_item(item)}, on his {LISTS[item['type']]}" for item in found[:8]))
-        raise Refused(f'Nothing called "{text}" is on his lists.')
+            raise Refused('Which one of these? Use its id.\n' + '\n'.join(f"{self.show_item(item)}, {worded('on his')} {LISTS[item['type']]}" for item in found[:8]))
+        raise Refused(f'Nothing called "{text}" is {worded("on his")} lists.')
 
     def add_to_list(self, list, item):
         kind = self.which(list)

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 import ctypes
 from dataclasses import asdict
+from datetime import date
 import hmac
 from importlib import import_module
 from importlib.util import find_spec
@@ -33,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
 from scripts.figgy_phone import create_phone_app
 from scripts.figgy_voice import plain_text, voice_mode
+from services.agent import files
 from services.agent.loop import Job, is_job
 from services.agent.todos import Todos
 from services.agent.tools import Toolbox
@@ -41,8 +43,10 @@ from services.home import FIGGY_DIR, ROOT
 from services.inference.work import GenerationOptions, JobError, Message, prompt_text
 from services.personality.compose import COMPANION_PROFILE_HASH, PROFILE_VERSION, Personality
 from services.personality.private_labels import hide_private_name
+from services.personality.pronouns import worded
 from services.providers import brave_search, journal, kokoro_pieces, kokoro_speech, whisper_speech
 from services.providers.codex_companion import CodexCompanion
+from services.storage.journal import BuiltInJournal
 from services.storage.store import Store
 
 
@@ -192,6 +196,7 @@ class Desktop:
         self.link = None
         self.last_used = time.monotonic()
         self.todos = Todos(self.store.connect)
+        self.diary = None if journal.connected() else BuiltInJournal(self.store.connect)  # None means that .env names a journal of its own.
         self.waiting = None  # A job that needs his yes, and when it stops counting.
         with self.store.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS desktop_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
@@ -232,7 +237,7 @@ class Desktop:
         with self.lock:
             return {'preferences': dict(self.preferences),
                     'turns': self.store.conversation(self.conversation)['turns'],
-                    'voices': kokoro_speech.catalog()}
+                    'voices': kokoro_speech.catalog(), 'builtInJournal': self.diary is not None}
 
     def submit(self, text, tools=False):
         text = prompt_text(text)
@@ -306,7 +311,7 @@ class Desktop:
         turns = self.store.conversation(self.conversation)['turns']
         messages, _ = qwen.build(self.comedian, 'Hello.', turns, (), tools=True)
         options = GenerationOptions(qwen.TEMPERATURE, context_window=self.comedian.companion_context)
-        self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=qwen.TOOLS)
+        self.comedian.generate(messages, 0, 1, self.closing, lambda _text: None, options=options, tools=worded(qwen.TOOLS))
 
     def stuck_on_cpu(self):
         return self.comedian.cpu_recovery and not self.comedian.cpu_only
@@ -398,6 +403,9 @@ class Desktop:
             return None, yes
         return job, yes
 
+    def toolbox(self):
+        return Toolbox(self.todos, journal=self.diary.call, built_in=True) if self.diary else Toolbox(self.todos)
+
     def run_job(self, runtime, text, turns, append, options, job=None, yes=None):
         """Do a job in several steps and write its report. Return its metrics."""
         def step(entry):
@@ -418,8 +426,9 @@ class Desktop:
             last = turns[-1] if turns else {}
             before = ''
             if 'steps' in last and last['status'] == 'complete':
-                before = f'Just before this he asked: "{last["request"]["prompt"][:300]}" and was told: "{last["outputs"]["reply"][:400]}"\n\nNow he asks: '
-            job = Job(runtime, Toolbox(self.todos), text, owner=qwen.owner(), cancel=self.cancel, on_step=step, before=before)
+                before = (f'{worded("Just before this he asked")}: "{last["request"]["prompt"][:300]}" and {worded("he was")} told: "{last["outputs"]["reply"][:400]}"'
+                          f'\n\n{worded("Now he asks")}: ')
+            job = Job(runtime, self.toolbox(), text, owner=qwen.owner(), cancel=self.cancel, on_step=step, before=before)
         try:
             report = job.run() if yes is None else job.answer(yes)
         except Exception:
@@ -674,11 +683,40 @@ def create_app(data_dir, origin, token, *, enable_link=False):
 
     @app.get('/api/tools/journal')
     def journal_connection():
-        return journal.check_connection()
+        return (desktop.diary or journal).check_connection()
 
     @app.post('/api/tools/journal')
     def journal_save(body: dict):
-        return journal.save(body.get('kind'), body.get('content'))
+        return (desktop.diary or journal).save(body.get('kind'), body.get('content'))
+
+    def diary():
+        if not desktop.diary:
+            raise JobError(404, 'Your journal opens in its own app, not here.')
+        return desktop.diary
+
+    @app.get('/api/journal')
+    def journal_overview(words: str = '', offset: int = 0):
+        return diary().overview(words[:200], max(0, offset))
+
+    @app.post('/api/journal/{action}')
+    def journal_change(action: str, body: dict):
+        own = diary()
+        match action:
+            case 'write':
+                return own.write(body.get('content'), body.get('date'), body.get('tags'))
+            case 'add':
+                return own.add_list_item(body.get('type'), body.get('content'))
+            case 'change':
+                return own.update_list_item(str(body.get('id')), body.get('type'), body.get('completed'))
+            case 'delete':
+                return own.delete(body.get('kind'), str(body.get('id')))
+            case 'export':
+                folder = files.known_folders().get('documents', Path.home())
+                names = (folder / f'Figgy journal {date.today()}{extra}.md' for extra in ('', *(f' ({number})' for number in range(2, 100))))
+                path = next(name for name in names if not name.exists())
+                files.write(path, own.as_text(), new=True)
+                return {'path': str(path)}
+        raise JobError(404, 'The journal cannot do that.')
 
     @app.post('/api/tools/spotify')
     def spotify(body: dict):

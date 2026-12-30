@@ -14,6 +14,7 @@
         <nav class="bar-actions" aria-label="Figgy controls">
           <button id="persona-chip" class="persona-chip" type="button" aria-haspopup="dialog" aria-controls="settings">Dark Comedian</button>
           <button id="open-transcript" class="quiet-button" type="button" aria-pressed="false" aria-controls="transcript">Transcript</button>
+          <button id="open-journal" class="quiet-button" type="button" aria-haspopup="dialog" aria-controls="journal" hidden>Journal</button>
           <button id="open-pet" class="quiet-button" type="button" title="Shrink Figgy to a small pet that stays on your screen" hidden>Pet mode</button>
           <button id="open-settings" class="icon-button" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
             <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--surface)"/><circle cx="15" cy="17" r="2" fill="var(--surface)"/></svg>
@@ -117,7 +118,7 @@
         <dt>To-do list</dt><dd>“Add a task to buy milk, due tomorrow.”<br>“Which of my tasks are overdue?”</dd>
         <dt>Files</dt><dd>“Where is my resume?”<br>“Add up my invoices and save the total.”<br>Figgy asks before he replaces, moves or deletes a file. Answer yes or no within five minutes.</dd>
         <dt>Web search</dt><dd>“Figgy, search the web for launch updates.”<br>“Figgy, fact-check that Venus has no moons.”</dd>
-        <dt>Journal and Mindset Vault</dt><dd>“Figgy, save progress to my journal. Finished my practice set.”<br>“Figgy, save a thought to my Mindset Vault. Small breaks helped me focus.”</dd>
+        <dt id="journal-help">Journal and Mindset Vault</dt><dd>“Figgy, save progress to my journal. Finished my practice set.”<span id="vault-help"><br>“Figgy, save a thought to my Mindset Vault. Small breaks helped me focus.”</span><span id="own-journal-help" hidden><br>“Write in my journal: went for a run, tag it Sport 4.”<br>“What did I write last week?”<br>“Add milk to my shopping list.”<br>“Figgy, open my journal.”</span></dd>
         <dt>Screen</dt><dd>“Figgy, what’s on my screen?”</dd>
         <dt>Spotify</dt><dd>“Figgy, play something romantic.”<br>“Figgy, pause music.”<br>“Figgy, next track.”</dd>
         <dt>Phone</dt><dd>“Figgy, call Alex.”</dd>
@@ -125,6 +126,10 @@
         <dt>Settings</dt><dd>“Figgy, open settings.”<br>“Figgy, reset my settings.”</dd>
       </dl>
     </div>
+  </dialog>
+  <dialog id="journal" aria-labelledby="journal-title">
+    <div class="dialog-header"><h2 id="journal-title">Your journal</h2><button type="button" data-close class="icon-button" aria-label="Close journal">×</button></div>
+    <div class="journal-content"></div>
   </dialog>
   <dialog id="tools" aria-labelledby="tool-title">
     <div class="dialog-header"><h2 id="tool-title">Tools</h2><button type="button" data-close class="icon-button" aria-label="Close tool">×</button></div>

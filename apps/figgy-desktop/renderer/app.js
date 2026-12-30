@@ -4,6 +4,7 @@ import { splitSentences } from './sentences.js';
 import { createReminders, createTimer, formatTime } from './timer.js';
 import { RATE, createQueue, readPieces } from './voice.js';
 import { closeTurn, dropVoice, markTurn, replied, speechAsked, startTurn, startVoice, transcribed } from './timing.js';
+import { createJournal } from './journal-panel.js';
 import { createTools, jobStep, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
 
@@ -18,12 +19,14 @@ const elements = {
   microphone:$('#microphone'), micLevel:$('#mic-level'), stop:$('#stop'), settings:$('#settings'), commands:$('#commands'),
   message:$('#message'), send:$('#send'), transcript:$('#transcript'), messages:$('#messages'),
   persona:$('#persona-chip'), transcriptButton:$('#open-transcript'), voice:$('#voice-name'),
-  tools:$('#tools'), timer:$('#timer'), timerControls:$('#timer-controls'),
+  tools:$('#tools'), journal:$('#journal'), timer:$('#timer'), timerControls:$('#timer-controls'),
 };
-const dialogs=[elements.settings,elements.commands,elements.tools];
+const dialogs=[elements.settings,elements.commands,elements.tools,elements.journal];
 const timer=createTimer();
 const reminders=createReminders();
 const runTool=createTools(elements.tools,{request,openDialog});
+const openJournal=createJournal(elements.journal,{request,openDialog});
+let builtInJournal=false;
 const timerAnnouncements=[];
 const timerChimeSeconds=.6;
 let timerWake, reminderWake, timerAnnouncementWake;
@@ -659,6 +662,7 @@ async function act(command,spoken,report) {
     case 'stop': await stopAll();return;
     case 'micOff': closeMic();setCaption('Microphone off.');render();return;
     case 'settings': openDialog(elements.settings);return;
+    case 'journalOpen': await openJournal();return;
     case 'pet': await desktop?.openPet?.();return;
     case 'window': if(petVisible) desktop.closePet();return;
     case 'close': for(const dialog of dialogs) if(dialog.open) dialog.close();return;
@@ -687,8 +691,8 @@ async function act(command,spoken,report) {
       return;
     case 'invalidTimer': throw new Error('Set a timer from 1 second to 24 hours.');
     case 'invalidReminder': throw new Error('Use a reminder ID, or a time within the next 24 hours.');
-    case 'journalWakeWord': setCaption('Start journal or Mindset Vault voice commands with Figgy.');render();return;
-    case 'journal':
+    case 'journalWakeWord': setCaption(`Start journal ${builtInJournal?'':'or Mindset Vault '}voice commands with Figgy.`);render();return;
+    case 'journal': await runTool(builtInJournal?{...command,kind:'progress'}:command,report);return; // The built-in one has no vault.
     case 'journalStatus':
     case 'search':
     case 'music':
@@ -716,6 +720,7 @@ async function handleInput(text,{spoken=false,duringPlayback=false,handheld=fals
     const canInterrupt=command?.type==='stop'||command?.type==='micOff'||command?.patch?.speaker===false;
     if(!canInterrupt) return;
   }
+  if(command?.type==='journalOpen'&&!builtInJournal) command=null; // That journal has an app of its own.
   const addressed=!spoken||pushToTalk||hasWakeWord(text);
   if(!command&&addressed&&question&&Date.now()<question.expires)
     command=question.kind==='timer'?parseTimerFollowUp(text):parseReminderFollowUp(text,question.message);
@@ -907,6 +912,7 @@ if(desktop?.openPet) {
   desktop.onPetCommand(obeyPet);
 }
 $('#help').addEventListener('click',()=>openDialog(elements.commands));
+$('#open-journal').addEventListener('click',()=>openJournal().catch(fault));
 elements.transcriptButton.addEventListener('click',()=>configure({transcript:!prefs.transcript}).catch(fault));
 $('#new-chat').addEventListener('click',()=>newChat().catch(fault));
 $('#reset').addEventListener('click',()=>act({type:'reset'}).catch(fault));
@@ -958,6 +964,12 @@ async function boot() {
     setCaption(lastReply,'reply');
   }
   ready=true;
+  builtInJournal=data.builtInJournal;
+  $('#open-journal').hidden=$('#own-journal-help').hidden=!builtInJournal;
+  if(builtInJournal) {
+    $('#journal-help').textContent='Journal and lists';
+    $('#vault-help').hidden=true;
+  }
   linkEnabled=data.handheldLink;
   if(linkEnabled){
     $('#handheld-status').hidden=false;
