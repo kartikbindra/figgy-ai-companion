@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Welcome to Figgy</title>
+<meta name="claude:search" content="A welcome and setup page for Figgy, a rude voice companion that runs on a Windows computer and has an optional handheld. The reader meets a 3D Figgy, sees how he will treat them, gives a name and pronouns, then copies the install commands or one prompt that lets Claude Code do the setup. A second page lists every tool he can call (timers, to-dos, files, journal, web, music, screen, calls), replays real jobs and names the products he works with. White, charcoal and lime.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light;--paper:#f5f6f2;--card:#fff;--ink:#17191e;--soft:#555a64;--line:#dcdfd5;--lime:#c5ee35;--coal:#1f2127;--tall:clamp(330px,64vh,600px);--mono:"JetBrains Mono",Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 Figtree,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ol,ul,dl,dd,fieldset{margin:0;padding:0;border:0}
+h1{font-size:clamp(44px,7vw,84px);line-height:.98;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.035em;font-weight:800}
+h3{font-size:20px;line-height:1.3;letter-spacing:-.015em;font-weight:700}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+code,pre{font-family:var(--mono);font-size:14px}
+.wrap{max-width:1180px;margin-inline:auto;padding-inline:clamp(18px,4vw,48px)}
+.band{padding-block:clamp(56px,8vw,104px)}
+.lead{color:var(--soft);max-width:60ch;margin-top:14px}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border:0;border-radius:99px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none}
+.button.plain{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+
+header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:20px}
+.mark{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;letter-spacing:-.05em;text-decoration:none}
+.mark svg{width:30px;height:34px}
+nav{display:flex;gap:26px;font-size:16px;font-weight:600}
+nav a{text-decoration:none;padding-block:10px}
+nav a:hover{text-decoration:underline}
+
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:24px;position:relative;z-index:1}
+.hero>div:first-child{padding-bottom:26px}
+.hero h3{margin-top:34px}
+.hero p{max-width:46ch;margin-top:8px;font-size:18px}
+.hero .go{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.stage{position:relative;height:var(--tall);margin-bottom:calc(var(--tall)*-.27)}
+#figgy{position:absolute;inset:0;width:100%;padding:0;border:0;background:none;border-radius:32px}
+#figgy canvas{display:block;width:100%;height:100%}
+#says{position:absolute;left:50%;top:0;translate:-50% 0;width:max-content;max-width:min(300px,92%);padding:10px 16px;border-radius:18px 18px 18px 4px;background:var(--ink);color:#fff;font-size:16px;line-height:1.35;pointer-events:none;transition:opacity .2s}
+#says:empty{opacity:0}
+.floor{background:var(--lime);padding-top:calc(var(--tall)*.27 + 18px);padding-bottom:clamp(36px,5vw,56px)}
+.ledge{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:end;gap:24px}
+.see{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:460px;margin-top:-76px;padding:22px 22px 24px 28px;border-radius:28px;background:var(--ink);color:#fff;text-decoration:none}
+.see b{display:block;font-size:clamp(26px,2.6vw,32px);line-height:1.1;letter-spacing:-.03em;font-weight:800}
+.see small{display:block;margin-top:6px;font-size:16px;color:#c9ccd3}
+.see svg{flex:none;width:52px;height:52px;padding:14px;border-radius:50%;background:var(--lime);color:#17191e;transition:transform .18s}
+.see:hover svg{transform:translateX(5px)}
+.hats{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.hats label{cursor:pointer}
+.hats span{display:block;padding:9px 16px;border-radius:99px;font-size:15px;font-weight:600;box-shadow:inset 0 0 0 1.5px #17191e55}
+input[type=radio].hide,input[type=checkbox].hide{position:absolute;opacity:0;pointer-events:none}
+.hats input:checked+span{background:var(--ink);color:#fff}
+input.hide:focus-visible+span{outline:3px solid var(--ink);outline-offset:3px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:38px;font-size:16px}
+.facts p{margin-top:4px}
+
+.say{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px;align-items:start}
+.say ul{list-style:none}
+.say .button{margin-top:24px}
+.say li{display:flex;justify-content:space-between;gap:20px;padding-block:13px;border-top:1px solid var(--line)}
+.say li:last-child{border-bottom:1px solid var(--line)}
+.say b{font-weight:600}
+.say li span{color:var(--soft);text-align:right}
+
+.yours{background:var(--card);border-block:1px solid var(--line)}
+.treat{background:var(--coal);color:#fff;--ink:#fff;--soft:#a9adb7;--line:#3a3d46}
+.talks{list-style:none;margin:52px 0 64px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px clamp(32px,6vw,88px)}
+.talks li{break-inside:avoid}
+.talks span{display:block;color:var(--soft)}
+.talks b{display:block;margin-top:8px;font-size:clamp(22px,2.3vw,28px);line-height:1.22;letter-spacing:-.025em;font-weight:700;text-wrap:pretty}
+.talks li:first-child{grid-column:1/-1;margin-bottom:12px}
+.talks li:first-child span{font-size:clamp(18px,1.8vw,22px)}
+.talks li:first-child b{margin-top:14px;font-size:clamp(34px,5.4vw,68px);line-height:1.02;letter-spacing:-.045em;font-weight:800;color:var(--lime);text-wrap:balance}
+.treat .facts{margin-top:18px;border-top:1px solid var(--line);padding-top:28px}
+.treat .facts h3{font-size:17px}
+.treat .facts p{color:var(--soft)}
+.treat .note{margin-top:32px}
+form{display:grid;gap:36px;margin-top:36px}
+.field>label,legend{display:block;font-weight:700;margin-bottom:10px;padding:0}
+#name{width:min(100%,420px);height:54px;padding:0 18px;border:1.5px solid var(--ink);border-radius:14px;background:var(--paper);font-size:18px}
+.note{color:var(--soft);font-size:15px;margin-top:8px;max-width:72ch}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chips label,.extras label{cursor:pointer}
+.chips span{display:block;padding:12px 26px;border-radius:99px;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--line)}
+.chips label:hover span{box-shadow:inset 0 0 0 1.5px var(--soft)}
+.chips label input:checked+span{background:var(--lime);box-shadow:none}
+.extras{display:grid;gap:14px}
+.extras label{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start}
+.extras input{width:24px;height:24px;margin:1px 0 0;accent-color:var(--ink)}
+.extras small{display:block;color:var(--soft);font-size:15px}
+
+.needs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:32px}
+.needs dt{font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.15}
+.needs dd{color:var(--soft);font-size:16px;margin-top:4px}
+.steps{list-style:none;margin-top:44px}
+.steps>li{display:grid;grid-template-columns:52px minmax(0,.8fr) minmax(0,1.2fr);gap:20px;padding-block:26px;border-top:1px solid var(--line)}
+.steps>li>b{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.04em}
+.steps p{color:var(--soft);font-size:16px;margin-top:6px}
+.code{position:relative}
+.code+.code{margin-top:10px}
+pre{margin:0;padding:18px 96px 18px 20px;border-radius:16px;background:var(--coal);color:#f1f3ea;line-height:1.65;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#5b606c transparent}
+.copy{position:absolute;right:10px;top:10px;min-height:36px;padding:0 14px;border:0;border-radius:99px;background:#3a3d46;color:#fff;font-size:14px;font-weight:600}
+.copy:hover{background:#4b4f5a}
+.code .copy:focus-visible{outline-color:var(--lime)}
+
+table{width:100%;border-collapse:collapse;margin-top:22px;font-size:16px}
+caption{text-align:left;font-weight:700;font-size:20px;letter-spacing:-.015em;padding-bottom:8px}
+td{padding:13px 16px 13px 0;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{width:270px}
+code{overflow-wrap:anywhere}
+
+.hand{background:var(--card);border-block:1px solid var(--line)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px;margin-top:36px}
+.two ol{padding-left:22px;margin-top:12px}
+.two li{padding-left:6px;margin-bottom:10px}
+.two .code{margin-block:10px}
+
+.claude{background:var(--coal);color:#fff;--ink:#fff}
+.claude .lead{color:#c5c8ce}
+.claude .top{display:flex;flex-wrap:wrap;gap:24px;align-items:end;justify-content:space-between}
+.claude .button{background:var(--lime);color:#17191e;font-size:18px;min-height:56px;padding-inline:28px}
+.claude pre{background:#14161a;margin-top:32px;padding:26px;max-height:440px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.claude pre:focus-visible{outline-color:var(--lime)}
+
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding-block:16px;font-weight:600;font-size:18px}
+details p{color:var(--soft);max-width:74ch;padding-bottom:18px;font-size:16px}
+.fix{margin-top:28px}
+footer{padding-block:28px 44px;color:var(--soft);font-size:15px}
+
+/* What he can do */
+main[hidden]{display:none}
+nav a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--lime)}
+.replay{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.works{padding-top:clamp(36px,4vw,52px)}
+.works .show{margin-top:calc(var(--tall)*.27 - 20px)}
+.replay h2{font-size:clamp(24px,2.6vw,32px);letter-spacing:-.03em}
+.asked{display:grid;gap:8px;margin-top:16px}
+.asked label{cursor:pointer}
+.asked span{display:block;padding:12px 18px;border-radius:16px;font-weight:600;line-height:1.35;box-shadow:inset 0 0 0 1.5px #17191e55}
+.asked label:hover span{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.asked input:checked+span{background:var(--ink);color:#fff;box-shadow:none}
+.show{background:var(--card);border-radius:24px;padding:clamp(20px,2.6vw,32px);min-height:380px}
+.show ol{list-style:none}
+.show li{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding-block:9px;border-bottom:1px solid var(--line);font-size:16px}
+.show code{color:var(--soft);text-align:right}
+.show .asks{font-weight:700}
+.show .you{justify-content:flex-end;font-weight:700}
+.show .answer{margin-top:20px;font-size:18px}
+.show .insult{margin-top:10px;font-size:clamp(20px,2.1vw,25px);line-height:1.3;letter-spacing:-.02em;font-weight:700}
+.show small{display:block;margin-top:18px;color:var(--soft);font-size:14px}
+.show li,.show p,.show small{transition:opacity .25s,translate .25s}
+.show .later{opacity:0;translate:0 6px;transition:none}
+
+.tools{display:grid;grid-template-columns:210px minmax(0,1fr);gap:clamp(32px,6vw,88px);margin-top:44px;align-items:start}
+.index{list-style:none;position:sticky;top:24px}
+.index a{display:flex;justify-content:space-between;gap:12px;padding:8px 0;text-decoration:none;font-weight:600;border-bottom:1px solid var(--line)}
+.index a:hover{border-color:var(--ink)}
+.index span{color:var(--soft);font-weight:400;font-variant-numeric:tabular-nums}
+.groups section+section{margin-top:64px}
+.groups h3{font-size:clamp(26px,3vw,34px);letter-spacing:-.03em;line-height:1.1;font-weight:800}
+.groups .about{color:var(--soft);margin-top:8px;max-width:56ch}
+.groups ul{list-style:none;margin-top:20px}
+.groups li{display:grid;grid-template-columns:minmax(0,.55fr) minmax(0,1fr);gap:24px;padding-block:18px;border-top:1px solid var(--line)}
+.groups li:last-child{border-bottom:1px solid var(--line)}
+h4{margin:0;font-size:17px;line-height:1.4;font-weight:700}
+.groups code{color:var(--soft);font-size:13px}
+.groups b{font-weight:600}
+.groups li p{color:var(--soft);font-size:16px;margin-top:4px;max-width:60ch}
+
+.with{background:var(--card);border-block:1px solid var(--line)}
+.with thead td{font-size:14px;color:var(--soft);border:0;padding-block:0 8px}
+.with th{text-align:left;vertical-align:top;font-weight:700;padding:14px 20px 14px 0;border-top:1px solid var(--line);width:190px}
+.with td:first-child{width:auto}
+.with td{padding-right:24px}
+.with table{margin-top:32px}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:36px}
+.rules ul{padding-left:20px;margin-top:10px;font-size:16px}
+.rules li{margin-bottom:8px;padding-left:2px}
+.last{background:var(--lime)}
+.last .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;padding-block:clamp(40px,5vw,64px)}
+
+@media(max-width:820px){
+  :root{--tall:clamp(300px,50vh,420px)}
+  nav a:not(:first-child){display:none}
+  nav a:first-child{padding:10px 18px;border-radius:99px;background:var(--ink);color:#fff}
+  nav a[aria-current]{background:var(--lime);color:var(--ink);text-decoration:none}
+  .ledge{grid-template-columns:minmax(0,1fr);gap:28px}
+  .see{order:1;max-width:none;margin-top:0}
+  .replay,.tools,.rules{grid-template-columns:minmax(0,1fr)}
+  .works{padding-top:calc(var(--tall)*.27 + 18px)}
+  .works .show{margin-top:0}
+  .tools{gap:36px}
+  .index{position:static;display:flex;flex-wrap:wrap;gap:8px}
+  .index a{border:0;padding:8px 14px;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:15px}
+  .with thead{display:none}
+  .with tr{display:block;padding-block:14px;border-top:1px solid var(--line)}
+  .with th,.with td,.with td:first-child{display:block;width:auto;padding:2px 0;border:0}
+  .with td[data-name]::before{content:attr(data-name) ": ";color:var(--soft)}
+  .stage{margin-top:-34px}
+  .hero h3{margin-top:20px}
+  .hero .go{margin-top:20px}
+  .hero,.say,.two{grid-template-columns:minmax(0,1fr)}
+  .facts,.needs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .steps>li{grid-template-columns:34px minmax(0,1fr);gap:10px 12px}
+  .steps>li>div:last-child:not(:nth-child(2)){grid-column:1/-1}
+}
+@media(max-width:560px){
+  .facts,.talks{grid-template-columns:minmax(0,1fr);gap:16px}
+  .talks{gap:32px}
+  .groups li{gap:6px}
+  .groups li{grid-template-columns:minmax(0,1fr)}
+  .show li{flex-wrap:wrap;gap:0 12px}
+  .say li{display:block}.say li span{display:block;text-align:left}
+  td{display:block;padding:2px 0 12px;border:0}
+  td:first-child{width:auto;border-top:1px solid var(--line);padding:12px 0 2px}
+  pre{padding-top:54px;padding-right:18px}
+  .claude pre{padding-top:22px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#says,.see svg,.show li,.show p,.show small{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <a class="mark" href="#top" id="top"><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 9C15 4 11 2 7 2c0 4 3 7 8 7Zm0 0c0-4 3-6 7-6 0 4-3 6-7 6Z" fill="#a9d315"/><rect x="2" y="9" width="26" height="23" rx="7" fill="#23262d"/><rect x="8" y="18" width="5" height="5" rx="2.5" fill="#fff"/><rect x="17" y="18" width="5" height="5" rx="2.5" fill="#fff"/></svg>Figgy</a>
+  <nav aria-label="Main"><a href="#can">What he can do</a><a href="#yours">Make him yours</a><a href="#setup">Set up</a><a href="#handheld">Handheld</a><a href="#claude">Claude prompt</a></nav>
+</header>
+
+<main id="page-home">
+<section aria-labelledby="welcome">
+  <div class="wrap hero">
+    <div>
+      <h1 id="welcome">Welcome to Figgy</h1>
+      <h3>What is Figgy?</h3>
+      <p>A small companion who lives on your computer. You talk, he talks back. He runs your timers, keeps your to-dos, finds your files, and insults you while he does it.</p>
+      <p>He swears, and he means it.</p>
+      <div class="go"><a class="button" href="#yours">Set him up</a><a class="button plain" href="#claude">Let Claude do it</a></div>
+    </div>
+    <div class="stage" id="stage">
+      <button id="figgy" type="button" aria-label="Figgy, in 3D. Press to hear from him."></button>
+      <div id="says" role="status"></div>
+    </div>
+  </div>
+  <div class="floor">
+    <div class="wrap">
+      <div class="ledge">
+        <a class="see" href="#can"><span><b>What he can do</b><small><span class="tool-count">33</span> tools, and real jobs to watch</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg></a>
+        <div class="hats" id="hats" role="radiogroup" aria-label="What Figgy wears"></div>
+      </div>
+      <div class="facts">
+        <div><h3>He lives with you</h3><p>The model, your voice, your chats and his memory all stay on your computer.</p></div>
+        <div><h3>He goes online for little</h3><p>Web searches, and fact checks or screen descriptions when you ask. Once a day he also reads which topics are popular.</p></div>
+        <div><h3>He can have a body</h3><p>A handheld cube with this same face, a talk button, a microphone and a speaker.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="treat" aria-labelledby="treat-title">
+  <div class="wrap band">
+    <h2 id="treat-title">How he will treat you</h2>
+    <p class="lead">Like a friend who stopped being polite years ago. Whatever you tell him, he uses against you: your job, your mother, your funeral. He says it calmly, out loud, in front of company.</p>
+    <ul class="talks" id="talks"></ul>
+    <h3>Why that is fun</h3>
+    <div class="facts">
+      <div><h3>It is about you</h3><p>He goes for the exact thing you just said. Boast a little and see what happens.</p></div>
+      <div><h3>He never flatters</h3><p>Most apps tell you that you are doing great. He says what your friends only think.</p></div>
+      <div><h3>He is best with company</h3><p>Introduce a friend. He says hello to them, then tells them about you.</p></div>
+    </div>
+    <p class="note">These are real replies, word for word, picked from about a hundred. Not every one lands this well. He does not do sympathy: tell him you are lonely and he may insult you for it, even if you ask him to be serious. On a truly bad day, talk to a person instead.</p>
+  </div>
+</section>
+
+<section class="wrap band say" aria-labelledby="try">
+  <div><h2 id="try">Things to say to him</h2><p class="lead">Plain English, spoken or typed. No commands to learn. He understands English only.</p><a class="button" href="#can">See everything he can do</a></div>
+  <ul id="phrases"></ul>
+</section>
+
+<section class="yours" id="yours" aria-labelledby="yours-title">
+  <div class="wrap band">
+    <h2 id="yours-title">Make him yours</h2>
+    <p class="lead">Four answers. They fill in the commands, the settings and the Claude prompt further down. Nothing you type here leaves this page.</p>
+    <form id="form" autocomplete="off">
+      <div class="field"><label for="name">What should he call you?</label>
+        <input id="name" maxlength="40" placeholder="Your name" autocomplete="off">
+      </div>
+      <fieldset><legend>Which word should he use for you?</legend>
+        <div class="chips" id="pronouns"></div>
+        <p class="note">You need it for the times when he talks about you to your friends.</p></fieldset>
+      <fieldset class="extras"><legend>Anything extra?</legend>
+        <label><input type="checkbox" id="search"><span>Web search<small>Needs your own key from Brave Search. You paste it into the settings file, never here.</small></span></label>
+        <label><input type="checkbox" id="hand"><span>I have the handheld<small>Adds its steps to the Claude prompt.</small></span></label></fieldset>
+    </form>
+  </div>
+</section>
+
+<section class="wrap band" id="setup" aria-labelledby="setup-title">
+  <h2 id="setup-title">Set him up</h2>
+  <p class="lead">Seven steps in PowerShell. Most of the time is downloads. Rather not? <a href="#claude">Give the job to Claude.</a></p>
+  <dl class="needs">
+    <div><dt>Windows</dt><dd>10 or 11, 64-bit. No Mac version yet.</dd></div>
+    <div><dt>16 GB</dt><dd>of memory. Close heavy apps while he runs.</dd></div>
+    <div><dt>15 GB</dt><dd>of free disk space, for him and his models.</dd></div>
+    <div><dt>NVIDIA card</dt><dd>is optional. Without one, a reply takes 10 seconds or more.</dd></div>
+  </dl>
+  <ol class="steps" id="steps"></ol>
+  <table>
+    <caption>What the settings mean</caption>
+    <tbody>
+      <tr><td><code>FIGGY_OWNER</code></td><td>The name he calls you. Leave it empty and he uses his maker’s name.</td></tr>
+      <tr><td><code>FIGGY_PRONOUNS</code></td><td>How he talks about you to other people: <code>he</code>, <code>she</code> or <code>they</code>.</td></tr>
+      <tr><td><code>BRAVE_SEARCH_API_KEY</code></td><td>Turns on web search. Get a key at <a href="https://brave.com/search/api/">brave.com/search/api</a>. Fact checks also need the Codex CLI, signed in with ChatGPT.</td></tr>
+      <tr><td><code>FIGGY_DEVICE</code></td><td>Leave it out. Set it to <code>cpu</code> only if the graphics card gives you trouble.</td></tr>
+      <tr><td><code>FIGGY_JOURNAL_…</code></td><td>Leave these out. Figgy has a journal built in, and they are only for a journal app that you run yourself.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="hand" id="handheld" aria-labelledby="hand-title">
+  <div class="wrap band">
+    <h2 id="hand-title">Give him a body</h2>
+    <p class="lead">The handheld is his ears, mouth and face. The thinking stays on your computer, so it needs its USB cable plugged in and Figgy running.</p>
+    <div class="two">
+      <div>
+        <h3>Yours is already built</h3>
+        <ol>
+          <li>Finish the setup above, then close Figgy.</li>
+          <li>Plug the handheld into the computer. Use a USB cable that carries data, not only power. It beeps for 3 seconds.</li>
+          <li>In PowerShell, start both together. Use this in place of the usual start.
+            <div class="code"><pre>cd $HOME\Figgy
+.\.venv\Scripts\python.exe -m scripts.figgy_handheld</pre></div></li>
+          <li>Wait for “The handheld is connected”, then type <code>test</code> there to check the screen, microphone and speaker.</li>
+          <li>When he looks unimpressed, he is ready. Switch on, talk, switch off.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>You are building one</h3>
+        <ol>
+          <li>Get the parts: an ESP32 DevKit, an INMP441 microphone, a MAX98357A amplifier, a small speaker, a 1.8 inch ST7735 screen and a switch. <a href="https://github.com/kartikbindra/figgy-ai-companion/blob/feat/mean-comedian/firmware/HANDHELD.md#parts">Full list and wiring table</a></li>
+          <li>Wire it on a breadboard first. The microphone takes 3.3 V, and 5 V destroys it.</li>
+          <li>Install the Arduino IDE and add “esp32 by Espressif Systems” in its Boards Manager.
+            <div class="code"><pre>winget install -e --id ArduinoSA.IDE.stable</pre></div></li>
+          <li>Open <code>firmware\arduino\figgy_handheld</code>, choose <b>ESP32 Dev Module</b> and its port, and upload. Then follow the steps for a built one.</li>
+          <li>Print the body last. <a href="https://github.com/kartikbindra/figgy-ai-companion/blob/feat/mean-comedian/hardware/print-files/PRINT-GUIDE.md">Print guide</a></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="claude" id="claude" aria-labelledby="claude-title">
+  <div class="wrap band">
+    <div class="top">
+      <div><h2 id="claude-title">Or let Claude do all of it</h2>
+        <p class="lead">Open <a href="https://claude.com/claude-code">Claude Code</a> on the computer Figgy will live on, in a terminal or in the Code tab of the Claude app. Paste this and answer its questions. The ordinary Claude chat cannot install anything.</p>
+        <p class="lead" id="made-for"></p></div>
+      <button class="button" type="button" data-copy="prompt">Copy the prompt</button>
+    </div>
+    <pre id="prompt" tabindex="0" aria-label="The prompt for Claude"></pre>
+  </div>
+</section>
+
+<section class="wrap band" aria-labelledby="fix-title">
+  <h2 id="fix-title">When something goes wrong</h2>
+  <div class="fix" id="fixes"></div>
+</section>
+</main>
+
+<main id="page-can" hidden>
+<section aria-labelledby="can-title">
+  <div class="wrap hero">
+    <div>
+      <h1 id="can-title">What he can do</h1>
+      <p>You ask in plain English, by voice or text. He picks from <span class="tool-count">33</span> tools, does the work on your computer and tells you what he did. Then he insults you for needing it.</p>
+      <p>Small things happen at once. For bigger ones he chains up to ten steps, and you see each one.</p>
+    </div>
+    <div id="can-stage"></div>
+  </div>
+  <div class="floor works">
+    <div class="wrap replay">
+      <div><h2>Watch him work</h2><div class="asked" id="can-jobs" role="radiogroup" aria-label="Real jobs to play back"></div></div>
+      <div class="show" id="can-show"></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap band" aria-labelledby="tools-title">
+  <h2 id="tools-title">Every tool he has</h2>
+  <p class="lead">The code under each name is what he really calls. You never need it. Say it your own way, even sideways, and he works out which one you mean.</p>
+  <div class="tools">
+    <ul class="index" id="can-index"></ul>
+    <div class="groups" id="can-groups"></div>
+  </div>
+</section>
+
+<section class="with" aria-labelledby="with-title">
+  <div class="wrap band">
+    <h2 id="with-title">What he works with</h2>
+    <p class="lead">Almost everything runs on your own computer. He goes online only for the ones that say so, and only the setup downloads anything big.</p>
+    <table>
+      <thead><tr><td></td><td>What it does for him</td><td>Where it runs</td><td>What leaves your computer</td><td>What you need</td></tr></thead>
+      <tbody id="can-products"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap band" aria-labelledby="rules-title">
+  <h2 id="rules-title">Rude, but careful</h2>
+  <p class="lead">He can reach your whole computer, so a few things are fixed in code, not left to his mood. When he asks, you have five minutes to say yes. Anything else drops the plan.</p>
+  <div class="rules" id="can-rules"></div>
+</section>
+
+<section class="last"><div class="wrap"><h2>Now put him to work</h2><a class="button" href="#yours">Set him up</a></div></section>
+</main>
+
+<footer class="wrap">Figgy’s code is on <a href="https://github.com/kartikbindra/figgy-ai-companion/tree/feat/mean-comedian">GitHub</a>. To hand him on, send this page. Never send your own Figgy folder, because it holds your settings and pairing keys.</footer>
+
+<script type="module" src="welcome.js"></script>
+</body>
+</html>

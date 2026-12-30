@@ -89,9 +89,12 @@ function spring(value=0,stiffness=120,damping=14) {
 }
 
 export async function createCube(stage,{model='/figgy-cube.bin'}={}) {
-  const response=await fetch(model);
-  if(!response.ok) throw new Error('Figgy’s 3D model could not be loaded.');
-  const buffer=await response.arrayBuffer();
+  let buffer=model; // The welcome page carries the model inside itself and passes its bytes.
+  if(typeof model==='string') {
+    const response=await fetch(model);
+    if(!response.ok) throw new Error('Figgy’s 3D model could not be loaded.');
+    buffer=await response.arrayBuffer();
+  }
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.12;

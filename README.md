@@ -1,9 +1,10 @@
 # Figgy
 
-A voice companion that runs on your own computer and is mean about it. He chats, keeps your to-dos, works with your files and reads and writes your journal. The model runs locally through Ollama.
+A voice companion that runs on your own computer and is mean about it. He chats, keeps your to-dos, works with your files and keeps a journal, built in or your own. The model runs locally through Ollama.
 
+- **New here?** Open [the welcome page](apps/figgy-welcome/welcome.html) in a browser. It sets Figgy up step by step, or writes a prompt so that Claude Code can do it. Its second page, **What he can do**, lists every tool and product. `node scripts/build_welcome.mjs` builds it from `apps/figgy-welcome`.
 - **[Figgy Desktop](apps/figgy-desktop/README.md):** setup, voice, tools, jobs and the journal. Start it with `apps/figgy-desktop/Start-Figgy.cmd`.
-- **Your settings:** copy `.env.example` to `.env`. It holds your name, your keys and where your journal is.
+- **Your settings:** copy `.env.example` to `.env`. It holds your name, your keys and, if you use a journal app of your own, where that is.
 - **Your private files:** `.figgy` in this folder and the **Figgy Desktop** app-data folder. Git ignores both.
 - **[Dark Comedian](docs/DARK_COMEDIAN.md)**, **[voice speed](docs/LATENCY_PLAN.md)** and **[the plan for jobs](docs/PRODUCTIVITY_PLAN.md)** explain how he works.
 - **The handheld:** `hardware` has the body and `firmware` has the program for the ESP32.
