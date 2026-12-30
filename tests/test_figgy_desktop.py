@@ -131,7 +131,7 @@ def test_screen_tool_sends_the_jpeg_as_a_codex_image(tmp_path):
 
 def test_spotify_uses_only_the_requested_action_and_reports_a_missing_session(tmp_path):
     client = TestClient(create_app(tmp_path, ORIGIN, ''), base_url=ORIGIN)
-    with (patch('scripts.figgy_desktop.os', SimpleNamespace(name='nt')),
+    with (patch('scripts.figgy_desktop.os', SimpleNamespace(name='nt')), patch('scripts.figgy_desktop.sys', SimpleNamespace(platform='win32')),
           patch('scripts.figgy_desktop.shutil.which', return_value='powershell.exe'),
           patch('scripts.figgy_desktop.subprocess.CREATE_NO_WINDOW', 0, create=True),
           patch('scripts.figgy_desktop.subprocess.run') as run):
