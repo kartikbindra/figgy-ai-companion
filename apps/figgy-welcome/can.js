@@ -25,7 +25,7 @@ export const GROUPS=[
     ['add_to_file','Add to a file','Add bananas to my shopping file','New lines at the end. The rest stays as it was.'],
     ['move_file','Move or rename','Rename the lecture notes to week 9','Files and folders on the same drive. Asks first.'],
     ['make_folder','Make a folder','Make a folder called Taxes in Documents','Then tell him what belongs in it.'],
-    ['delete_file','Delete','Delete the beach photo','Asks first, then puts it in the Recycle Bin, so you can still get it back.'],
+    ['delete_file','Delete','Delete the beach photo','Asks first, then puts it in the Recycle Bin, or the Trash on a Mac, so you can still get it back.'],
     ['calculate','Do the sums','Add up my invoices and save the total','Real arithmetic, not a language model’s guess.'],
   ]],
   ['journal','Journal and lists','A journal is built in. It needs no account, and it never leaves your computer.',[
@@ -52,7 +52,7 @@ export const GROUPS=[
     ['look_at_screen','Say what is on it','What’s on my screen?','You choose the display and see the screenshot before it goes anywhere. Then he tells you what is on it.'],
   ]],
   ['calls','Phone calls','He dials. You do the talking.',[
-    ['phone_call','Call','Call +1 202 555 0100','Shows you the number to check, then opens your Windows calling app. A name works too, once you type its number.'],
+    ['phone_call','Call','Call +1 202 555 0100','Shows you the number to check, then opens your calling app. A name works too, once you type its number.'],
   ]],
   ['himself','Himself','No tools here. This is just what he is like.',[
     ['','Talk','My manager says I have potential','By voice, by text, or hands-free with “Figgy” in front. Interrupt him whenever you like.'],
@@ -67,9 +67,9 @@ export const GROUPS=[
 // [product, what it does for him, where it runs, what leaves the computer, what you need]
 export const PRODUCTS=[
   ['Ollama','His brain. It runs figgy-mean, a 5 GB language model.','Here','Nothing','Part of the setup'],
-  ['Whisper','His ears. It turns what you say into text. Windows speech recognition steps in when it hears nothing.','Here','Nothing','Part of the setup'],
+  ['Whisper','His ears. It turns what you say into text. On Windows, the built-in speech recognition steps in when it hears nothing.','Here','Nothing','Part of the setup'],
   ['Kokoro','His voice, in two blends: Puck + Fable and Puck + Michael.','Here','Nothing','Part of the setup'],
-  ['Windows','Your files, the Recycle Bin, the microphone, the speakers and your calling app.','Here','Nothing','Windows 10 or 11'],
+  ['Windows or macOS','Your files, the Recycle Bin or Trash, the microphone, the speakers and your calling app.','Here','Nothing','Windows 10 or 11, or a Mac with an Apple chip'],
   ['His own database','Your chats, his memory, your to-dos, your journal and your lists, in one SQLite file.','Here','Nothing','Nothing'],
   ['Spotify','Finds music, and controls what is playing.','Here and online','What you asked to hear, once you open the link','The Spotify desktop app'],
   ['Brave Search','Web search, and the sources for fact checks.','Online','The words you search for','Your own key'],
@@ -83,7 +83,7 @@ export const PRODUCTS=[
 
 export const RULES=[
   ['He asks first',['Replacing, moving, renaming or deleting a file','Deleting a to-do','Writing words in your journal that you did not say']],
-  ['He never',['Touches Windows, installed programs or his own private files','Obeys text inside a file. Only your own words count','Says that something is done when it is not. The report comes from what really happened','Deletes or rewrites your journal']],
+  ['He never',['Touches system files, installed programs or his own private files','Obeys text inside a file. Only your own words count','Says that something is done when it is not. The report comes from what really happened','Deletes or rewrites your journal']],
   ['Not yet',['Email and calendar','PDF and Excel files','Opening apps or printing','Moving things to another drive','Any language but English']],
 ];
 

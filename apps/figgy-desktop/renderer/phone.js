@@ -40,7 +40,7 @@ export function dialer(container, target, {contacts=navigator.contacts, openNumb
         try {
           await openNumber(number);
         } catch {
-          message.textContent='Windows could not open a calling app. Open Figgy Phone on your phone to dial there.';
+          message.textContent='This computer could not open a calling app. Open Figgy Phone on your phone to dial there.';
         }
       });
       numbers.append(link);

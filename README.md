@@ -2,7 +2,7 @@
 
 A voice companion that runs on your own computer and is mean about it. He chats, keeps your to-dos, works with your files and keeps a journal, built in or your own. The model runs locally through Ollama.
 
-- **New here?** Open [the welcome page](apps/figgy-welcome/welcome.html) in a browser. It sets Figgy up step by step, or writes a prompt so that Claude Code can do it. Its second page, **What he can do**, lists every tool and product. `node scripts/build_welcome.mjs` builds it from `apps/figgy-welcome`.
+- **New here?** Open [the welcome page](apps/figgy-welcome/welcome.html) in a browser. It sets Figgy up step by step on Windows or on a Mac with an Apple chip, or writes a prompt so that Claude Code can do it. Its second page, **What he can do**, lists every tool and product. `node scripts/build_welcome.mjs` builds it from `apps/figgy-welcome`.
 - **[Figgy Desktop](apps/figgy-desktop/README.md):** setup, voice, tools, jobs and the journal. Start it with `apps/figgy-desktop/Start-Figgy.cmd`.
 - **Your settings:** copy `.env.example` to `.env`. It holds your name, your keys and, if you use a journal app of your own, where that is.
 - **Your private files:** `.figgy` in this folder and the **Figgy Desktop** app-data folder. Git ignores both.

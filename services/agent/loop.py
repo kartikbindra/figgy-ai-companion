@@ -4,7 +4,7 @@ import json
 import re
 import time
 
-from services.agent import journal, when
+from services.agent import files, journal, when
 from services.agent.base import Ask, Done, Refused
 from services.agent.tools import asks_change
 from services.inference.work import GenerationOptions, Message, StepMessage
@@ -38,7 +38,7 @@ UNFINISHED = '(Then do it now: call the tool. If no tool can do it, say so plain
 UNTRUE = '(That is not true. No tool did that. Call the tool that does it now, or say plainly that you did not do it.)'
 
 # Words that claim a change, and the kind of receipt that proves each one.
-CLAIMS = {'delete': r'deleted|removed|erased|trashed|recycle bin', 'move': r'moved|renamed', 'finish': r'ticked|completed|marked|finished|checked off',
+CLAIMS = {'delete': r'deleted|removed|erased|trashed|' + (r'recycle bin' if files.WINDOWS else r'(?:the|your) trash'), 'move': r'moved|renamed', 'finish': r'ticked|completed|marked|finished|checked off',
           'write': r'saved|wrote|written|created|made|copied|replaced', 'add': r'added', 'change': r'changed|updated|rescheduled|postponed',
           'none': r'sent|emailed|e-mailed|booked|called|messaged|ordered|paid|printed|installed|opened'}
 FILLER = re.compile(r"(?:all (?:the )?(?:parts?|steps?)\b.*\b(?:done|complete\w*)|the (?:request|task|job) (?:is|has been) (?:done|complete\w*|fulfilled)|"
@@ -302,7 +302,7 @@ class Job:
             return self.report(str(error), gave_up=True, unsure=getattr(error, 'unsure', False))
         except OSError as error:
             self.note(name, values, str(error), False)
-            return self.report(f'Windows refused: {error.strerror or type(error).__name__}.', gave_up=True)
+            return self.report(f'{files.SYSTEM} refused: {error.strerror or type(error).__name__}.', gave_up=True)
         self.keep(name, values, done)
         return self.run()
 

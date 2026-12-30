@@ -53,7 +53,8 @@ svg .full { fill:currentColor; }
 /* The window: a bar that is also the title bar, him, and at most one panel beside him */
 .app { height:100dvh; display:grid; grid-template:var(--bar) minmax(0,1fr) / minmax(0,1fr); overflow:hidden; user-select:none; }
 .app :is(.bubble,.panel-body,.notice) { user-select:text; }
-.bar { display:flex; align-items:center; gap:14px; padding-inline:14px calc(100vw - env(titlebar-area-width,100vw) + 10px); -webkit-app-region:drag; }
+/* The free part of the title bar: Windows keeps its buttons on the right, a Mac on the left. */
+.bar { display:flex; align-items:center; gap:14px; padding-inline:calc(env(titlebar-area-x,0px) + 14px) calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 10px); -webkit-app-region:drag; }
 .bar > *,.tabs > * { -webkit-app-region:no-drag; flex:none; }
 .brand { display:flex; align-items:center; gap:9px; padding:6px; border:0; border-radius:12px; background:none; font-size:20px; font-weight:800; letter-spacing:-.05em; }
 .brand svg { width:24px; height:27px; }

@@ -66,12 +66,14 @@ The board talks to the PC through its USB cable. It must stay plugged into the P
    .\.venv\Scripts\python.exe -m scripts.figgy_handheld
    ```
 
+   On a Mac it is `.venv/bin/python -m scripts.figgy_handheld`. If the Mac asks whether the accessory may connect, allow it. This has not been tried with a real board yet.
+
 4. The launcher prints the board's log. Type `test` there to check every part, and fix anything that fails.
 5. When Figgy looks unimpressed, it is ready. Switch on, speak, and switch off. You can talk for up to 24 seconds.
 
 Figgy starts speaking as soon as its first sentence is ready. After each reply the board's log shows how long that took, counted from the moment you switched off: `First sound 4.70 s after you stopped talking.` Figgy saves the same figure with the turn.
 
-Only one program can use the cable. Close Figgy before uploading a sketch, and close the Serial Monitor before starting Figgy. If the board is not found, add `--serial-port COM11` with its real port.
+Only one program can use the cable. Close Figgy before uploading a sketch, and close the Serial Monitor before starting Figgy. If the board is not found, add `--serial-port COM11` with its real port. On a Mac, `ls /dev/cu.*` lists the ports.
 
 ### Wi-Fi instead of the cable
 

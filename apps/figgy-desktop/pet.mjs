@@ -7,6 +7,7 @@ import { SIZES, clampPet, layoutPet, readPlace } from './pet-place.mjs';
 import { HATS } from './renderer/faces.js';
 
 const COMMANDS=new Set(['talk','stop','say','speaker']);
+const MAC=process.platform==='darwin';
 
 export function createPet({session,origin,dataPath,getWindow,isMainFrame}) {
   const file=join(dataPath,'pet.json');
@@ -61,7 +62,10 @@ export function createPet({session,origin,dataPath,getWindow,isMainFrame}) {
     pet.setFocusable(on);
     pet.setAlwaysOnTop(true);
     if(on) pet.focus();
-    else pet.blur();
+    else {
+      pet.blur();
+      if(MAC) pet.showInactive(); // There, giving the keyboard back also sends the window behind the others.
+    }
   }
 
   function showMenu() {
@@ -91,6 +95,7 @@ export function createPet({session,origin,dataPath,getWindow,isMainFrame}) {
         ...layoutPet(clampPet(place,SIZES[place.size],areas()),SIZES[place.size],areas()).bounds,
         title:'Figgy pet',show:false,frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,thickFrame:false,
         resizable:false,maximizable:false,minimizable:false,fullscreenable:false,skipTaskbar:true,alwaysOnTop:true,focusable:false,
+        ...(MAC&&{type:'panel'}), // Follows him to every desktop, and a click leaves the other program in front.
         webPreferences:{session,contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false,
           preload:fileURLToPath(new URL('./pet-preload.cjs',import.meta.url))},
       });

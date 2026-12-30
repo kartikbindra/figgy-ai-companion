@@ -31,7 +31,7 @@ SPECS = [
     spec('write_file', 'Save a text file. It makes a new file, or replaces one of the same name.', ('name', 'content'), name='File name like notes.txt', content='The whole text', folder='Where to save it. Documents if he did not say: ' + FOLDER),
     spec('add_to_file', 'Add lines at the end of an existing text file.', ('file', 'text'), file='File id like f1', text='The text to add'),
     spec('move_file', 'Move or rename a file or folder.', ('file',), file='File id like f1', folder='Where to move it: ' + FOLDER, name='New name, only to rename it'),
-    spec('delete_file', 'Put a file or folder in the Recycle Bin.', ('file',), file='File id like f1'),
+    spec('delete_file', f'Put a file or folder in the {files.BIN}.', ('file',), file='File id like f1'),
     spec('make_folder', 'Make a new folder.', ('name',), name='Folder name', folder='Where to make it: ' + FOLDER),
     spec('calculate', 'Do a sum exactly. Use it for every sum.', ('expression',), expression='Like 12.5 + 3 * 4'),
 ]
@@ -116,7 +116,7 @@ class Toolbox(JournalTools):
         except ValueError as error:
             raise Refused(str(error)) from None
         except OSError as error:
-            raise Refused(f'Windows refused: {error.strerror or type(error).__name__}.') from None
+            raise Refused(f'{files.SYSTEM} refused: {error.strerror or type(error).__name__}.') from None
 
     # To-dos
 
@@ -339,10 +339,10 @@ class Toolbox(JournalTools):
 
     def changeable(self, path):
         if files.system(path):
-            raise Refused(worded('That belongs to Windows or an installed program. You cannot change it. Tell him so.'))
+            raise Refused(worded(f'That belongs to {files.SYSTEM} or an installed program. You cannot change it. Tell him so.'))
         if files.private(path):
             raise Refused(worded("That is one of Figgy's own private files. You cannot change it. Tell him so."))
-        if path in (*self.folders.values(), *self.drives) or path == Path(path.anchor):
+        if files.plain(path) in map(files.plain, (*self.folders.values(), *self.drives, path.anchor)):
             raise Refused(worded('That is a main folder of this computer. You cannot change it. Tell him so.'))
 
     def asked(self, question, path, run):
@@ -414,7 +414,7 @@ class Toolbox(JournalTools):
             raise Refused(f'{goal.name} already exists there.')
         if path.is_dir() and goal.is_relative_to(path):
             raise Refused('A folder cannot go inside itself.')
-        if os.path.splitdrive(path)[0].lower() != os.path.splitdrive(goal)[0].lower():
+        if path.stat().st_dev != base.stat().st_dev:
             raise Refused(worded('You cannot move things to another drive yet. Tell him so.'))
 
         def run():
@@ -434,8 +434,8 @@ class Toolbox(JournalTools):
         def run():
             was = self.place(path)
             files.recycle(path)
-            return Done('It is in the Recycle Bin.', f'Put {was} in the Recycle Bin.', 'delete')
-        return self.asked(f'Put {"the folder " if path.is_dir() else ""}{self.place(path)} in the Recycle Bin?', path, run)
+            return Done(f'It is in the {files.BIN}.', f'Put {was} in the {files.BIN}.', 'delete')
+        return self.asked(f'Put {"the folder " if path.is_dir() else ""}{self.place(path)} in the {files.BIN}?', path, run)
 
     def make_folder(self, name, folder='documents'):
         path = self.target(name, self.folder(folder))

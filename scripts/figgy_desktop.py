@@ -34,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from scripts.figgy_link import DesktopState, FiggyLink, valid_activity
 from scripts.figgy_phone import create_phone_app
 from scripts.figgy_voice import plain_text, voice_mode
+from services import mac
 from services.agent import files
 from services.agent.loop import Job, is_job
 from services.agent.todos import Todos
@@ -106,7 +107,7 @@ def validate_preferences(patch):
 async def recognize_windows(audio, commands):
     executable = shutil.which('powershell.exe') if os.name == 'nt' else None
     if not executable:
-        raise JobError(503, 'Offline Whisper is unavailable and Windows Speech could not start.')
+        raise JobError(503, 'Offline Whisper is unavailable' + (' and Windows Speech could not start.' if os.name == 'nt' else '. Repeat the setup step for his ears and voice.'))
     try:
         process = await asyncio.create_subprocess_exec(
             executable, '-NoProfile', '-NonInteractive', '-File', str(DESKTOP / 'recognize.ps1'),
@@ -135,12 +136,31 @@ async def recognize_windows(audio, commands):
     return result['text'] if result['confidence'] >= .43 else ''
 
 
+NO_SPOTIFY = 'Start a track in the Spotify desktop app, then try again.'
+
+
+def control_spotify_mac(action):
+    try:
+        done = mac.script(mac.SPOTIFY, action)
+    except (OSError, subprocess.TimeoutExpired):
+        raise JobError(503, 'Spotify did not respond. If your Mac asks whether Figgy may control Spotify, allow it and try again.') from None
+    if done.returncode:
+        LOGGER.warning('macOS could not control Spotify: %s', done.stderr.strip()[-300:])
+        if '-1743' in done.stderr:  # He said no once, and macOS does not ask twice.
+            raise JobError(503, 'Your Mac does not let Figgy control Spotify. Allow it in System Settings, Privacy & Security, Automation.')
+        raise JobError(409, 'Spotify did not accept that playback command.')
+    if done.stdout.strip() != 'ok':
+        raise JobError(409, NO_SPOTIFY)
+
+
 def control_spotify(action):
     if action not in ('play', 'pause', 'next', 'previous'):
         raise ValueError('Choose play, pause, next, or previous.')
+    if sys.platform == 'darwin':
+        return control_spotify_mac(action)
     executable = shutil.which('powershell.exe') if os.name == 'nt' else None
     if not executable:
-        raise JobError(503, 'Spotify playback controls require Windows and the Spotify desktop app.')
+        raise JobError(503, 'Spotify playback controls require Windows or a Mac, and the Spotify desktop app.')
     try:
         result = subprocess.run(
             [executable, '-NoProfile', '-NonInteractive', '-File', str(DESKTOP / 'spotify.ps1'), '-Action', action],
@@ -152,7 +172,7 @@ def control_spotify(action):
         LOGGER.warning('Windows media controls exited with code %s', result.returncode)
         raise JobError(503, 'Windows media controls are unavailable.')
     if status == b'no-session':
-        raise JobError(409, 'Start a track in the Spotify desktop app, then try again.')
+        raise JobError(409, NO_SPOTIFY)
     if status != b'ok':
         raise JobError(409, 'Spotify did not accept that playback command.')
 

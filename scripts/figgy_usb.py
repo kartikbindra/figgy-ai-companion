@@ -1,12 +1,17 @@
-"""Pass the handheld's requests from its USB cable to Figgy Desktop. Windows only, with no extra packages."""
+"""Pass the handheld's requests from its USB cable to Figgy Desktop, on Windows or a Mac, with no extra packages."""
 import ctypes
+import errno
 import http.client
+import os
+import select
 import struct
+import sys
 import threading
 import time
 import zlib
 from collections import deque
 from ctypes import wintypes
+from pathlib import Path
 
 BAUD = 460800
 MAGIC = b'\x00\xf1'
@@ -115,8 +120,64 @@ class SerialPort:
             self.handle = None
 
 
+class MacPort:
+    """The same for a port such as /dev/cu.usbserial-0001. Opening it does not restart the board either."""
+    SET_SPEED = 0x80045402  # IOSSIOSPEED. macOS has no constant for speeds above 230400.
+
+    def __init__(self, name):
+        import fcntl
+        import termios
+        self.handle = os.open(name, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(self.handle, termios.TIOCEXCL)  # so that no other program takes half of the data
+            # Raw bytes: 8 bits, no parity, no flow control and no changes to what passes.
+            quiet = termios.tcgetattr(self.handle)[6]
+            quiet[termios.VMIN] = quiet[termios.VTIME] = 0
+            speed = getattr(termios, 'B460800', termios.B115200)
+            termios.tcsetattr(self.handle, termios.TCSANOW, [0, 0, termios.CS8 | termios.CREAD | termios.CLOCAL, 0, speed, speed, quiet])
+            if sys.platform == 'darwin':
+                fcntl.ioctl(self.handle, self.SET_SPEED, struct.pack('i', BAUD))
+            # Both lines in one step. One after the other would press the board's reset button.
+            fcntl.ioctl(self.handle, termios.TIOCMBIC, struct.pack('i', termios.TIOCM_DTR | termios.TIOCM_RTS))
+            termios.tcflush(self.handle, termios.TCIOFLUSH)
+        except (OSError, termios.error) as error:
+            self.close()
+            raise OSError(*error.args) from None  # termios has an error type of its own
+
+    def read(self):
+        """Return as soon as anything arrives, or empty after 20 ms."""
+        if not select.select([self.handle], [], [], .02)[0]:
+            return b''
+        data = os.read(self.handle, 4096)
+        if not data:
+            raise OSError('The handheld was unplugged.')
+        return data
+
+    def write(self, data):
+        rest, deadline = memoryview(data), time.monotonic() + 2
+        while rest:
+            if not select.select([], [self.handle], [], max(0, deadline - time.monotonic()))[1]:
+                raise OSError('The handheld stopped accepting data.')
+            try:
+                rest = rest[os.write(self.handle, rest):]
+            except BlockingIOError:
+                time.sleep(.001)
+
+    def close(self):
+        if self.handle is not None:
+            os.close(self.handle)
+            self.handle = None
+
+
+def open_port(name):
+    return (SerialPort if sys.platform == 'win32' else MacPort)(name)
+
+
 def usb_ports():
-    """List the COM ports of USB devices that are plugged in, leaving out Bluetooth ones."""
+    """List the serial ports of USB devices that are plugged in, leaving out Bluetooth ones."""
+    if sys.platform != 'win32':
+        # macOS names them after their driver. Its own Bluetooth and debug ports have other names.
+        return sorted(str(port) for pattern in ('cu.usb*', 'cu.wchusb*', 'cu.SLAB_USB*') for port in Path('/dev').glob(pattern))
     import winreg
     present, found = set(), []
     try:
@@ -142,7 +203,7 @@ def usb_ports():
 class Bridge:
     """Answer the handheld's requests by asking Figgy Desktop's device listener."""
 
-    def __init__(self, host, port, token, *, serial_port=None, log=print, open_port=SerialPort, list_ports=usb_ports):
+    def __init__(self, host, port, token, *, serial_port=None, log=print, open_port=open_port, list_ports=usb_ports):
         self.address, self.token, self.serial_port, self.log = (host, port), token, serial_port, log
         self.open_port, self.list_ports = open_port, list_ports
         self.client = None
@@ -199,7 +260,7 @@ class Bridge:
                 try:
                     port = self.open_port(name)
                 except OSError as error:
-                    now = (f'{name} is in use. Close the Arduino Serial Monitor.' if isinstance(error, PermissionError)
+                    now = (f'{name} is in use. Close the Arduino Serial Monitor.' if isinstance(error, PermissionError) or error.errno == errno.EBUSY
                            else f'{name} did not open: {error}')
                     continue
                 try:

@@ -22,6 +22,12 @@ TODAY = date(2026, 12, 29)  # A Tuesday.
 ANY = 'add, change, finish, delete, save, move, folder'  # Words that allow every tool.
 
 
+@pytest.fixture(autouse=True)
+def at_home(tmp_path, monkeypatch):
+    if not files.WINDOWS:
+        monkeypatch.setenv('HOME', str(tmp_path))  # Elsewhere a job may change files only in the home folder.
+
+
 @pytest.fixture
 def box(tmp_path):
     db = sqlite3.connect(':memory:')
@@ -110,7 +116,7 @@ def test_ids_must_come_from_a_result(box):
 def test_a_name_works_when_only_one_thing_has_it(box):
     box.todos.add('Return library book')
     assert box.call('finish_todo', {'id': 'library book'}, ANY).receipt == 'Ticked off "Return library book".'
-    assert box.call('delete_file', {'file': 'beach photo.jpg'[:5]}, ANY).question == 'Put beach.jpg in Downloads in the Recycle Bin?'
+    assert box.call('delete_file', {'file': 'beach photo.jpg'[:5]}, ANY).question == f'Put beach.jpg in Downloads in the {files.BIN}?'
     (box.folders['documents'] / 'notes old.txt').write_text('x', encoding='utf-8')
     box.shown.clear()
     with pytest.raises(Refused, match='Which one'):
@@ -169,10 +175,10 @@ def test_a_yes_does_not_count_for_a_file_that_changed_since(box):
     assert notes.read_text(encoding='utf-8').startswith('He edited')
 
 
-def test_windows_and_private_files_are_out_of_reach(box, tmp_path, monkeypatch):
-    monkeypatch.setenv('SystemRoot', str(tmp_path / 'downloads'))
+def test_system_and_private_files_are_out_of_reach(box, tmp_path, monkeypatch):
+    monkeypatch.setenv(*('SystemRoot', str(tmp_path / 'downloads')) if files.WINDOWS else ('HOME', str(tmp_path / 'documents')))
     box.call('find_files', {'name': 'beach'})
-    with pytest.raises(Refused, match='belongs to Windows'):
+    with pytest.raises(Refused, match=f'belongs to {files.SYSTEM}'):
         box.call('delete_file', {'file': 'f1'}, ANY)
     monkeypatch.setattr(files, 'ROOT', tmp_path / 'documents')
     (tmp_path / 'documents' / '.env').write_text('KEY=secret', encoding='utf-8')
@@ -295,12 +301,12 @@ def test_a_question_stops_the_job_until_he_answers(box):
     script = (('find_files', {'name': 'beach'}), ('delete_file', {'file': 'f1'}))
     photo = box.folders['downloads'] / 'beach.jpg'
     work = job(box, 'Delete the beach photo', *script)
-    assert work.run().question == 'Put beach.jpg in Downloads in the Recycle Bin?' and photo.exists()
+    assert work.run().question == f'Put beach.jpg in Downloads in the {files.BIN}?' and photo.exists()
     assert work.answer(False).text == 'Okay, I left that alone.' and photo.exists()
     work = job(box, 'Delete the beach photo', *script)
     work.run()
     with patch('services.agent.files.recycle', lambda path: path.unlink()):
-        assert work.answer(True).text == 'Put beach.jpg in Downloads in the Recycle Bin.'
+        assert work.answer(True).text == f'Put beach.jpg in Downloads in the {files.BIN}.'
 
 
 def test_the_same_failing_call_twice_ends_the_job(box):
@@ -393,7 +399,7 @@ def test_a_job_runs_in_one_turn_and_gives_the_result_before_the_insult(app):
 def test_only_a_clear_yes_right_after_the_question_deletes(app, tmp_path):
     photo = tmp_path / 'downloads' / 'beach.jpg'
     asked = talk(app, 'Delete the beach photo', *DELETE)
-    assert asked['asking'] and asked['outputs']['reply'].endswith('in the Recycle Bin? Say yes or no.')
+    assert asked['asking'] and asked['outputs']['reply'].endswith(f'in the {files.BIN}? Say yes or no.')
     # Someone says yes in the room, but not to Figgy.
     talk(app, 'yes', 'Yes what?', tools=False)
     assert photo.exists()
@@ -407,7 +413,7 @@ def test_only_a_clear_yes_right_after_the_question_deletes(app, tmp_path):
     app.waiting = app.waiting[0], 0
     assert 'ran out' in talk(app, 'yes')['outputs']['reply'] and photo.exists()
     talk(app, 'Delete the beach photo', *DELETE)
-    assert talk(app, 'Yes, do it.', 'Gone.')['outputs']['reply'].startswith('Put beach.jpg in Downloads in the Recycle Bin.')
+    assert talk(app, 'Yes, do it.', 'Gone.')['outputs']['reply'].startswith(f'Put beach.jpg in Downloads in the {files.BIN}.')
     assert not photo.exists()
 
 

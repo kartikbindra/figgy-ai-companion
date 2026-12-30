@@ -203,7 +203,7 @@ function renderTheme() {
   const next=prefs.theme==='dark'||prefs.theme==='system'&&Boolean(darkScreen?.matches);
   if(next===dark) return;
   dark=next;
-  desktop?.setDark?.(dark); // The Windows buttons at the top right take the same colours.
+  desktop?.setDark?.(dark); // On Windows the buttons at the top right take the same colours.
 }
 
 function renderTabs() {
@@ -837,11 +837,14 @@ function startMic() {
   void openMic(session);
 }
 
+const MAC=/^Mac/.test(navigator.platform);
+const SOUND=MAC?'System Settings → Sound':'Windows Sound settings';
 function microphoneError(error) {
   switch(error.name) {
-    case 'NotAllowedError': return 'Microphone access is blocked. In Windows Settings → Privacy & security → Microphone, allow desktop apps to use it.';
-    case 'NotFoundError': return 'No microphone was found. Connect one or select an input in Windows Sound settings.';
-    case 'NotReadableError': return 'Windows couldn’t open the microphone. Check that it’s enabled and available in Windows Sound settings.';
+    case 'NotAllowedError': return MAC?'Microphone access is blocked. In System Settings → Privacy & Security → Microphone, allow Terminal, then start Figgy again.'
+      :'Microphone access is blocked. In Windows Settings → Privacy & security → Microphone, allow desktop apps to use it.';
+    case 'NotFoundError': return `No microphone was found. Connect one or select an input in ${SOUND}.`;
+    case 'NotReadableError': return `${MAC?'Your Mac':'Windows'} couldn’t open the microphone. Check that it’s enabled and available in ${SOUND}.`;
     default: return error;
   }
 }
@@ -894,7 +897,7 @@ async function openMic(session) {
           return;
         }
         fail(session.peak<.0015
-          ? 'No audio reached Figgy. Check the input device and input volume in Windows Sound settings.'
+          ? `No audio reached Figgy. Check the input device and input volume in ${SOUND}.`
           : 'Figgy didn’t hear clear speech. Tap the microphone and try again.');
       }
       session.idleTimer=setTimeout(checkSilence,12000);

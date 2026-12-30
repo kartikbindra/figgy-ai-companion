@@ -4,13 +4,19 @@ import os
 from pathlib import Path
 import re
 import string
+import subprocess
+import sys
 import time
+import unicodedata
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
+from services import mac
 from services.home import FIGGY_DIR, ROOT
 
 
+WINDOWS, MAC = os.name == 'nt', sys.platform == 'darwin'
+SYSTEM, BIN = ('Windows', 'Recycle Bin') if WINDOWS else ('macOS', 'Trash')  # What he calls them.
 SEARCH_SECONDS = 8
 MAX_BYTES = 2_000_000
 TEXT = {'.txt', '.md', '.csv', '.log', '.json', '.ini', '.toml', '.yaml', '.yml', '.xml', '.html', '.css', '.js', '.py', '.tex',
@@ -21,8 +27,11 @@ DOCUMENTS = PLAIN | {'.docx', '.rtf', '.tex'}
 RUNS = {'.exe', '.bat', '.cmd', '.com', '.ps1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.hta', '.msi', '.reg', '.lnk', '.url', '.scr', '.py', '.pyw'}
 # Big folders of machine files. A search enters them only when one is named.
 CLUTTER = {'appdata', 'node_modules', '__pycache__', '$recycle.bin', 'windows', 'program files', 'program files (x86)', 'programdata',
-           'system volume information', 'recovery', 'site-packages'}
+           'system volume information', 'recovery', 'site-packages', *(['library'] if MAC else [])}
+# On a Mac these are folders that look like one file. Looking inside finds only their parts, and macOS may ask him for permission.
+PACKAGES = ('.app', '.photoslibrary', '.musiclibrary', '.tvlibrary', '.bundle', '.framework') if MAC else ()
 ONLINE_ONLY = 0x1000 | 0x400000  # Kept in OneDrive. Reading one downloads it, so a search leaves it alone.
+ONLINE_ONLY_MAC = 0x40000000  # The same for iCloud Drive.
 WINDOWS_FOLDERS = {'desktop': 'Desktop', 'documents': 'Personal', 'pictures': 'My Pictures', 'music': 'My Music', 'videos': 'My Video',
                    'downloads': '{374DE290-123F-4565-9164-39C4925E467B}'}
 
@@ -31,7 +40,9 @@ def known_folders():
     """The folders people name, wherever Windows or OneDrive has put them."""
     home = Path.home()
     folders = {'home': home, **{name: home / name.capitalize() for name in WINDOWS_FOLDERS}}
-    if os.name == 'nt':
+    if MAC:
+        folders['videos'] = home / 'Movies'
+    if WINDOWS:
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as key:
@@ -46,14 +57,23 @@ def known_folders():
 
 
 def drives():
-    if os.name != 'nt':
-        return [Path('/')]
+    if not WINDOWS:
+        # Other disks. The Mac's own disk holds nothing of his outside his home folder, and is a link here.
+        return [disk for disk in Path('/Volumes').glob('*') if disk.is_dir() and not disk.is_symlink()]
     return [Path(f'{letter}:\\') for letter in string.ascii_uppercase if os.path.isdir(f'{letter}:\\')]
+
+
+def plain(path):
+    """The path without links, and on a Mac in one spelling, because its disk ignores capitals and has two names for some folders."""
+    path = Path(path).resolve()
+    if not MAC:
+        return path
+    return Path(re.sub(r'^/system/volumes/data(?=/|$)', '', unicodedata.normalize('NFC', str(path)).casefold()) or '/')
 
 
 def inside(path, folder):
     try:
-        return Path(path).resolve().is_relative_to(Path(folder).resolve())
+        return plain(path).is_relative_to(plain(folder))
     except OSError:
         return False
 
@@ -64,7 +84,13 @@ def private(path):
 
 
 def system(path):
-    """Windows and installed programs. Jobs may look, but never write there."""
+    """The system, installed programs and their settings. Jobs may look, but never write there."""
+    if not WINDOWS:
+        # A Mac does not list its system folders, so only his own files and other disks are open.
+        if inside(path, home := Path.home()):
+            first, *rest = plain(path).relative_to(plain(home)).parts or ['']
+            return first.lower() in ('library', 'applications') or any(part.startswith('.') for part in (first, *rest))
+        return not any(inside(path, disk) for disk in drives())
     roots = [os.environ.get(name) for name in ('SystemRoot', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData')]
     return any(root and inside(path, root) for root in roots)
 
@@ -110,7 +136,7 @@ def walk(roots, deadline):
                         if entry.is_symlink() or entry.is_junction():
                             continue
                         if entry.is_dir():
-                            if os.path.normcase(entry.path) in start or not (entry.name.startswith('.') or entry.name.lower() in CLUTTER):
+                            if os.path.normcase(entry.path) in start or not (entry.name.startswith('.') or entry.name.lower() in CLUTTER or entry.name.lower().endswith(PACKAGES)):
                                 queue.append(entry.path)
                             yield entry
                         else:
@@ -172,7 +198,7 @@ def search_text(query, roots, *, seconds=SEARCH_SECONDS, limit=6):
             details = entry.stat()
         except OSError:
             continue
-        if details.st_size <= MAX_BYTES and not getattr(details, 'st_file_attributes', 0) & ONLINE_ONLY:
+        if details.st_size <= MAX_BYTES and not (getattr(details, 'st_file_attributes', 0) & ONLINE_ONLY or getattr(details, 'st_flags', 0) & ONLINE_ONLY_MAC):
             candidates.append((suffix in DOCUMENTS, details.st_mtime, entry.path))
     for document, _, path in sorted(candidates, reverse=True):
         if found and not document:
@@ -250,9 +276,17 @@ class _Operation(ctypes.Structure):
 
 
 def recycle(path):
-    """Move a file to the Recycle Bin. Windows asks first if it is too large for the bin."""
-    if os.name != 'nt':
-        raise ValueError('Deleting files works only on Windows so far.')
+    """Move a file to the Recycle Bin, or to the Trash on a Mac. Windows asks first if it is too large for the bin."""
+    if MAC:
+        try:
+            done = mac.script(mac.TRASH, str(path)).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            done = False
+        if not done or os.path.lexists(path):
+            raise ValueError('macOS did not move the file to the Trash.')
+        return
+    if not WINDOWS:
+        raise ValueError('Deleting files works only on Windows and on a Mac.')
     delete, undo, no_question, quiet, no_errors, warn = 3, 0x40, 0x10, 0x4, 0x400, 0x4000
     operation = _Operation(None, delete, str(path) + '\0', None, undo | no_question | quiet | no_errors | warn, 0, None, None)
     if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) or operation.aborted or path.exists():

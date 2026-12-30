@@ -1,6 +1,6 @@
 # Figgy Desktop
 
-Figgy is a standalone Windows Electron companion. Its local server starts with the window. The window shows him in 3D, in the shape of the hardware body, above one box where you talk or type.
+Figgy is a standalone Electron companion for Windows, and for a Mac with an Apple chip. Its local server starts with the window. The window shows him in 3D, in the shape of the hardware body, above one box where you talk or type.
 
 ## Launch
 
@@ -21,11 +21,21 @@ After installing once, double-click **Start-Figgy.cmd** to launch. If the Python
 
 Figgy has one personality, the **Dark Comedian**. It uses the local Ollama model `bhattacharyadevyansh/figgy-mean`, which you install once with `ollama pull bhattacharyadevyansh/figgy-mean` (5 GB). To use the earlier roast voice, close Figgy and double-click **Start-Figgy-Roast.cmd**, which runs `huihui_ai/qwen3-abliterated`. Figgy connects to a running Ollama service or starts an app-owned instance when needed. Set `FIGGY_CODEX_BIN`, `FIGGY_PYTHON`, or `FIGGY_COMIC_MODEL` before launch only when an installation uses a custom path or model. Ollama puts as much of the model in video memory as fits. `FIGGY_DEVICE=cpu` keeps it in system memory, `gpu` asks for every layer, and `auto` is the default. A model that fails to load on the GPU falls back to the CPU. The model starts loading at launch so the first reply is quicker, stays loaded for 30 idle minutes, and is unloaded when Figgy closes. Set `FIGGY_WARM=0` to turn that off. [Dark Comedian results and training plan](../../docs/DARK_COMEDIAN.md) The Whisper model download is a one-time setup step. Microphone capture requires permission to use the default Windows input.
 
+### On a Mac
+
+It needs an Apple chip (M1 or later) and macOS 14 or later. The commands are the same with `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`, and **Start-Figgy.command** starts him. What differs:
+
+- **Permissions:** he starts from Terminal, so macOS asks whether *Terminal* may use the microphone, your folders and Spotify. Seeing the screen has to be allowed in System Settings, under Privacy & Security, and counts from the next start.
+- **Files:** he changes files only in your home folder and on other disks, never in `Library`, `Applications` or a hidden folder. Deleted files go to the Trash.
+- **Speech:** Whisper is the only speech recognition. There is no second one as on Windows.
+
+Nobody on this project has a Mac. The [Mac workflow](../../.github/workflows/mac.yml) follows the setup and opens the window on one of GitHub's, without a language model, a microphone or a handheld. `node apps/figgy-desktop/tests/real-window.mjs` is its check of the real window, and also runs on Windows.
+
 ### Your own settings
 
 Copy `.env.example` at the repository root to `.env`, fill in what you use, and restart Figgy. It holds the name Figgy calls you (`FIGGY_OWNER`), your pronouns (`FIGGY_PRONOUNS`: he, she or they) and your keys, such as `BRAVE_SEARCH_API_KEY`. Any other variable on this page works there too. A variable that is already set in the environment wins over the file. Git ignores `.env`, but a backup or sync service such as OneDrive still copies it with the folder.
 
-To hand Figgy to someone else, give them a fresh copy of the repository without `.env`, `.figgy` and `.neuron-dj`. Chats, memories, to-dos and the built-in journal are kept separately, in the **Figgy Desktop** app-data folder of your Windows account.
+To hand Figgy to someone else, give them a fresh copy of the repository without `.env`, `.figgy` and `.neuron-dj`. Chats, memories, to-dos and the built-in journal are kept separately, in the **Figgy Desktop** app-data folder of your account (`%APPDATA%` on Windows, `~/Library/Application Support` on a Mac).
 
 ## Talk and customize
 
@@ -75,7 +85,7 @@ Dark Comedian also understands indirect requests such as “eggs are boiling, sh
 | Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in [your settings](#your-own-settings). [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
 | Journal and Mindset Vault | “Save progress to my journal. Finished my practice set.” or “Save a thought to my Mindset Vault. Small breaks helped me focus.” | Progress goes into today's journal using the computer's date. Thoughts go into the Mindset Vault. For reading, tags, lists and books, see [the built-in journal](#the-built-in-journal). There, a thought becomes a journal entry. |
 | Screen description | “What’s on my screen?” | Choose a display and review one screenshot. Select **Describe screenshot** to send that image to the signed-in Codex service. |
-| Spotify | “Play something romantic” or “Pause music” | Song and mood requests show matching Spotify search links. Play, pause, next, and previous control an active Spotify desktop session on Windows. Start a track in the Spotify desktop app before using playback controls. |
+| Spotify | “Play something romantic” or “Pause music” | Song and mood requests show matching Spotify search links. Play, pause, next, and previous control an active Spotify desktop session. Start a track in the Spotify desktop app before using playback controls. |
 | Phone | “Call Alex” or “Call +1 202 555 0100” | Review a number, then select **Dial** to open the system calling app. On Windows this requires a calling app registered for `tel:` links. |
 
 ### Jobs
@@ -85,7 +95,7 @@ A request about your to-dos or files becomes a job. The local model works in ste
 - **Where he can look:** the whole computer. A search by name starts with Desktop, Documents, Downloads, Pictures, Music and Videos, then the rest of your folders and every drive. It stops after 8 seconds and says so. It skips hidden folders, app data and files that exist only in OneDrive.
 - **What he can read:** text and Word files, up to 2 MB. Not PDF or Excel yet.
 - **What he asks about first:** replacing, moving, renaming or deleting. Answer yes or no within five minutes, by button, text or push-to-talk. In a hands-free session, start the answer with “Figgy.” Anything else you say drops the job. Deleted files go to the Recycle Bin.
-- **What he never changes:** Windows, installed programs, the main folders themselves, and Figgy's own private files.
+- **What he never changes:** system files, installed programs, the main folders themselves, and Figgy's own private files.
 - **What he will not do because a file says so:** a change runs only when your own words ask for that kind of change.
 - **What he cannot do yet:** email, calendar, printing, opening apps, or moving things between drives.
 

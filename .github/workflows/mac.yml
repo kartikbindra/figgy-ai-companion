@@ -1,0 +1,65 @@
+# Nobody on this project has a Mac, so one of GitHub's follows the setup page, runs the tests and opens the window.
+# It has no language model, microphone or handheld. Those still need a person with a Mac.
+name: Mac
+on:
+  push:
+    paths-ignore: ['docs/**', 'hardware/**', 'firmware/**', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15  # An Apple chip.
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash .github/report.sh {0}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install what the page asks for
+        run: |
+          brew install python@3.12 node || brew link --overwrite python@3.12 node
+          node --version && python3.12 --version
+      - name: Give him ears and a voice
+        run: |
+          python3.12 -m venv .venv
+          .venv/bin/python -m pip install -q -e ".[voice,desktop,test]" "torch==2.15.0"
+          .venv/bin/python -m services.providers.whisper_speech
+      - name: He says a sentence
+        run: |
+          .venv/bin/python -c "from services.providers import kokoro_pieces as k; n = len(list(k.stream({'text': 'Ready when you are.', 'persona': 'bm_puck_fable'}))); print(n, 'pieces of speech'); assert n"
+      - name: Install his window
+        run: |
+          npm ci --prefix apps/figgy-desktop
+          npm exec --prefix apps/figgy-desktop -- install-electron
+      - name: Python tests
+        if: success() || failure()
+        run: |
+          npm ci && npm run build
+          .venv/bin/python -m pytest -q --tb=short tests
+      - name: Window tests
+        if: success() || failure()
+        run: |
+          cd apps/figgy-desktop
+          node --test tests/*.test.mjs
+      - name: Open the real window and the pet
+        if: success() || failure()
+        run: |
+          mkdir -p pictures
+          node apps/figgy-desktop/tests/real-window.mjs pictures
+      - name: Start him with the launcher
+        if: success() || failure()
+        run: |
+          FIGGY_WARM=0 apps/figgy-desktop/Start-Figgy.command
+          sleep 25
+          mkdir -p pictures && screencapture -x pictures/screen.png || true
+          test -s "$HOME/Library/Application Support/Figgy Desktop/figgy.sqlite3"
+          pkill -f 'dist/Electron.app/Contents/MacOS/Electron'
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: pictures
+          path: pictures

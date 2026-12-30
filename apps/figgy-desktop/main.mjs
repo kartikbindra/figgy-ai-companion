@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, session, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, session, shell, systemPreferences } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createPet } from './pet.mjs';
 
+const MAC = process.platform === 'darwin';
 const repository = fileURLToPath(new URL('../../',import.meta.url));
 // The owner's own name, keys and settings. Anything already set in the environment wins over the file.
 const settings = join(repository,'.env');
@@ -20,7 +21,7 @@ app.setPath('userData', customDataPath ? resolve(customDataPath) : join(app.getP
 let server;
 let window;
 let pet;
-// The window's own bar carries the Windows buttons, so they take its colours.
+// The window's own bar carries the system's buttons. On Windows they take its colours, and a Mac draws its own.
 const BAR={light:{color:'#f5f6f2',symbolColor:'#17191e'},dark:{color:'#17191e',symbolColor:'#f4f5f1'}};
 const BAR_HEIGHT=56;
 let closing = false;
@@ -71,9 +72,11 @@ async function createWindow() {
   isolatedSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
     isFiggyFrame(contents, details.isMainFrame, requestingOrigin) &&
     (permission === 'display-capture'||(permission === 'media' && details.mediaType === 'audio')));
-  isolatedSession.setPermissionRequestHandler((contents, permission, respond, details) => {
-    respond(isFiggyFrame(contents, details.isMainFrame, details.requestingUrl) &&
-      (permission === 'display-capture'||(permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio')));
+  isolatedSession.setPermissionRequestHandler(async (contents, permission, respond, details) => {
+    const microphone = permission === 'media' && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio';
+    const allowed = isFiggyFrame(contents, details.isMainFrame, details.requestingUrl) && (permission === 'display-capture'||microphone);
+    // A Mac asks its owner once. Without waiting for that, the first recording would be silent.
+    respond(allowed && (!MAC||!microphone||await systemPreferences.askForMediaAccess('microphone')));
   });
   isolatedSession.setDisplayMediaRequestHandler(async (request, respond) => {
     const owner = window;
@@ -94,6 +97,12 @@ async function createWindow() {
     } catch (error) {
       console.error('Figgy could not select a display:', error.message);
     }
+    // Asking for the displays above makes a Mac offer the permission, which counts from the next start.
+    if (MAC && !owner.isDestroyed() && systemPreferences.getMediaAccessStatus('screen')!=='granted') {
+      selected = undefined;
+      await dialog.showMessageBox(owner, {type:'info', message:'Your Mac does not let Figgy see the screen yet.',
+        detail:'In System Settings, open Privacy & Security, then Screen & System Audio Recording, and allow Terminal. Then quit Figgy and start him again.'});
+    }
     if (!owner.isDestroyed()) respond(selected ? {video:selected} : null);
   });
   ipcMain.handle('figgy:open-link', (event,value) => {
@@ -113,7 +122,7 @@ async function createWindow() {
   ipcMain.on('figgy:dark', (event,dark) => {
     if (!isFiggyFrame(event.sender, event.senderFrame===window?.webContents.mainFrame, event.senderFrame?.url)) return;
     const bar = BAR[dark===true?'dark':'light'];
-    window.setTitleBarOverlay({...bar,height:BAR_HEIGHT});
+    if (!MAC) window.setTitleBarOverlay({...bar,height:BAR_HEIGHT});
     window.setBackgroundColor(bar.color);
   });
   pet = createPet({session:isolatedSession,origin,dataPath:app.getPath('userData'),getWindow:()=>window,
@@ -129,7 +138,9 @@ async function createWindow() {
       autoplayPolicy:'no-user-gesture-required',
       preload:fileURLToPath(new URL('./preload.cjs',import.meta.url))},
   });
-  window.removeMenu();
+  // On a Mac the menu bar is where Copy, Paste and Quit get their keys.
+  if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]));
+  else window.removeMenu();
   window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
   window.webContents.on('will-navigate',(event,url) => {
     if (new URL(url).origin!==origin) event.preventDefault();
@@ -148,11 +159,13 @@ async function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance',()=>{
+  const comeBack = () => {
     if (pet?.isOpen()) pet.close();
     if (window?.isMinimized()) window.restore();
     window?.focus();
-  });
+  };
+  app.on('second-instance',comeBack);
+  app.on('activate',comeBack); // A click on the Mac's Dock.
   app.whenReady().then(createWindow).catch(error=>{
     dialog.showErrorBox('Figgy could not start',error.message);
     app.quit();

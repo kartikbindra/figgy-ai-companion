@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Welcome to Figgy</title>
-<meta name="claude:search" content="A welcome and setup page for Figgy, a rude voice companion that runs on a Windows computer and has an optional handheld. The reader meets a 3D Figgy, sees how he will treat them, gives a name and pronouns, then copies the install commands or one prompt that lets Claude Code do the setup. A second page lists every tool he can call (timers, to-dos, files, journal, web, music, screen, calls), replays real jobs and names the products he works with. White, charcoal and lime.">
+<meta name="claude:search" content="A welcome and setup page for Figgy, a rude voice companion that runs on a Windows computer or a Mac and has an optional handheld. The reader meets a 3D Figgy, sees how he will treat them, gives a name and pronouns, then copies the install commands or one prompt that lets Claude Code do the setup. A second page lists every tool he can call (timers, to-dos, files, journal, web, music, screen, calls), replays real jobs and names the products he works with. White, charcoal and lime.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -96,6 +96,7 @@ form{display:grid;gap:36px;margin-top:36px}
 .extras input{width:24px;height:24px;margin:1px 0 0;accent-color:var(--ink)}
 .extras small{display:block;color:var(--soft);font-size:15px}
 
+.systems{margin-top:26px}
 .needs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:32px}
 .needs dt{font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.15}
 .needs dd{color:var(--soft);font-size:16px;margin-top:4px}
@@ -305,12 +306,19 @@ h4{margin:0;font-size:17px;line-height:1.4;font-weight:700}
 
 <section class="wrap band" id="setup" aria-labelledby="setup-title">
   <h2 id="setup-title">Set him up</h2>
-  <p class="lead">Seven steps in PowerShell. Most of the time is downloads. Rather not? <a href="#claude">Give the job to Claude.</a></p>
+  <p class="lead">Seven steps in <span data-on="windows">PowerShell</span><span data-on="mac" hidden>Terminal</span>. Most of the time is downloads. Rather not? <a href="#claude">Give the job to Claude.</a></p>
+  <fieldset class="systems" aria-label="Your computer">
+    <div class="chips" id="systems">
+      <label><input class="hide" type="radio" name="system" value="windows" id="on-windows"><span>Windows</span></label>
+      <label><input class="hide" type="radio" name="system" value="mac" id="on-mac"><span>Mac</span></label>
+    </div></fieldset>
   <dl class="needs">
-    <div><dt>Windows</dt><dd>10 or 11, 64-bit. No Mac version yet.</dd></div>
+    <div data-on="windows"><dt>Windows</dt><dd>10 or 11, 64-bit.</dd></div>
+    <div data-on="mac" hidden><dt>Apple chip</dt><dd>M1 or later, with macOS 14 or later. Not a Mac with an Intel chip.</dd></div>
     <div><dt>16 GB</dt><dd>of memory. Close heavy apps while he runs.</dd></div>
     <div><dt>15 GB</dt><dd>of free disk space, for him and his models.</dd></div>
-    <div><dt>NVIDIA card</dt><dd>is optional. Without one, a reply takes 10 seconds or more.</dd></div>
+    <div data-on="windows"><dt>NVIDIA card</dt><dd>is optional. Without one, a reply takes 10 seconds or more.</dd></div>
+    <div data-on="mac" hidden><dt>Patience</dt><dd>The Mac version is brand new. Nobody has timed his replies on one yet.</dd></div>
   </dl>
   <ol class="steps" id="steps"></ol>
   <table>
@@ -335,9 +343,11 @@ h4{margin:0;font-size:17px;line-height:1.4;font-weight:700}
         <ol>
           <li>Finish the setup above, then close Figgy.</li>
           <li>Plug the handheld into the computer. Use a USB cable that carries data, not only power. It beeps for 3 seconds.</li>
-          <li>In PowerShell, start both together. Use this in place of the usual start.
-            <div class="code"><pre>cd $HOME\Figgy
-.\.venv\Scripts\python.exe -m scripts.figgy_handheld</pre></div></li>
+          <li>In <span data-on="windows">PowerShell</span><span data-on="mac" hidden>Terminal</span>, start both together. Use this in place of the usual start.
+            <div class="code" data-on="windows"><pre>cd $HOME\Figgy
+.\.venv\Scripts\python.exe -m scripts.figgy_handheld</pre></div>
+            <div class="code" data-on="mac" hidden><pre>cd ~/Figgy
+.venv/bin/python -m scripts.figgy_handheld</pre></div></li>
           <li>Wait for “The handheld is connected”, then type <code>test</code> there to check the screen, microphone and speaker.</li>
           <li>When he looks unimpressed, he is ready. Switch on, talk, switch off.</li>
         </ol>
@@ -348,8 +358,9 @@ h4{margin:0;font-size:17px;line-height:1.4;font-weight:700}
           <li>Get the parts: an ESP32 DevKit, an INMP441 microphone, a MAX98357A amplifier, a small speaker, a 1.8 inch ST7735 screen and a switch. <a href="https://github.com/kartikbindra/figgy-ai-companion/blob/feat/mean-comedian/firmware/HANDHELD.md#parts">Full list and wiring table</a></li>
           <li>Wire it on a breadboard first. The microphone takes 3.3 V, and 5 V destroys it.</li>
           <li>Install the Arduino IDE and add “esp32 by Espressif Systems” in its Boards Manager.
-            <div class="code"><pre>winget install -e --id ArduinoSA.IDE.stable</pre></div></li>
-          <li>Open <code>firmware\arduino\figgy_handheld</code>, choose <b>ESP32 Dev Module</b> and its port, and upload. Then follow the steps for a built one.</li>
+            <div class="code" data-on="windows"><pre>winget install -e --id ArduinoSA.IDE.stable</pre></div>
+            <div class="code" data-on="mac" hidden><pre>brew install --cask arduino-ide</pre></div></li>
+          <li>Open <code>firmware/arduino/figgy_handheld</code>, choose <b>ESP32 Dev Module</b> and its port, and upload. Then follow the steps for a built one.</li>
           <li>Print the body last. <a href="https://github.com/kartikbindra/figgy-ai-companion/blob/feat/mean-comedian/hardware/print-files/PRINT-GUIDE.md">Print guide</a></li>
         </ol>
       </div>

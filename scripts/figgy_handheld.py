@@ -16,6 +16,7 @@ from services.home import FIGGY_DIR, ROOT
 SKETCH = ROOT / 'firmware' / 'arduino' / 'figgy_handheld'
 KEYS = FIGGY_DIR / 'handheld.json'
 DESKTOP = ROOT / 'apps' / 'figgy-desktop'
+ELECTRON = 'Electron.app/Contents/MacOS/Electron' if sys.platform == 'darwin' else 'electron.exe'
 
 
 def lan_address():
@@ -65,7 +66,7 @@ def main():
     parser.add_argument('--host', help="this computer's LAN address, if the detected one is wrong")
     parser.add_argument('--port', type=int, default=8799)
     parser.add_argument('--wifi', action='store_true', help='the sketch was uploaded with USB_LINK = false')
-    parser.add_argument('--serial-port', help="the handheld's port, such as COM11, if it is not found")
+    parser.add_argument('--serial-port', help="the handheld's port, such as COM11 or /dev/cu.usbserial-0001, if it is not found")
     parser.add_argument('--setup-only', action='store_true', help='write the Wi-Fi settings to secrets.h without opening Figgy')
     args, extra = parser.parse_known_args()
     host = args.host or lan_address()
@@ -80,7 +81,7 @@ def main():
             print('The address or key changed, so upload the sketch again.')
     if args.setup_only:
         return 0
-    electron = DESKTOP / 'node_modules' / 'electron' / 'dist' / 'electron.exe'
+    electron = DESKTOP / 'node_modules' / 'electron' / 'dist' / ELECTRON
     if not electron.is_file():
         print('Electron is not installed. See apps/figgy-desktop/README.md.', file=sys.stderr)
         return 1
