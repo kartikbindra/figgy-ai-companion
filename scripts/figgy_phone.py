@@ -16,7 +16,7 @@ from scripts.figgy_link import ACTIVITY_PATTERN, MAX_RECORDING, HandheldState, v
 
 RENDERER = Path(__file__).resolve().parents[1] / 'apps' / 'figgy-desktop' / 'renderer'
 MAX_CLIP_BLOCK = 4096
-FILES = {'phone.html', 'phone-page.js', 'phone.js', 'styles.css', 'timer.js'}
+FILES = {'phone.html', 'phone-page.js', 'phone.js', 'styles.css', 'timer.js', 'figtree.css', 'figtree.woff2', 'figtree-ext.woff2'}
 HEADERS = {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',

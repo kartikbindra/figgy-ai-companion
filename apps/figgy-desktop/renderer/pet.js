@@ -10,6 +10,13 @@ let state, cube, touching=false, press, leaving;
 
 const mark=(name,on)=>page.classList.toggle(name,on);
 
+let worn;
+function dress() {
+  if(!cube||!state) return;
+  cube.update(state);
+  if(state.hat!==worn) cube.wear(worn=state.hat);
+}
+
 function showBubble() {
   if(!state) return;
   const next=talk.next(state,performance.now()/1000,touching&&bubble.matches(':hover'));
@@ -25,19 +32,17 @@ function showBubble() {
 
 app.onState(next=>{
   state=next;
-  cube?.update(next);
+  dress();
   $('#talk').setAttribute('aria-pressed',String(Boolean(next.listening)));
   $('#stop').hidden=!next.busy;
   showBubble();
 });
 app.onLevel(level=>cube?.setLevel(level));
 app.onMoved(({x,y})=>cube?.carry(x,y));
-app.onPlace(({vertical,horizontal,controls,size,hat})=>{
+app.onPlace(({vertical,horizontal,controls,size})=>{
   root.style.setProperty('--size',size+'px');
   for(const name of ['above','below']) {mark('bubble-'+name,vertical===name);mark('controls-'+name,controls===name);}
   for(const name of ['left','middle','right']) mark('bubble-'+name,horizontal===name);
-  page.dataset.hat=hat;
-  cube?.wear(hat);
 });
 setInterval(showBubble,300);
 
@@ -113,8 +118,7 @@ for(const answer of document.querySelectorAll('[data-say]'))
 
 try {
   cube=await createCube($('#cube'));
-  if(state) cube.update(state);
-  if(page.dataset.hat) cube.wear(page.dataset.hat);
+  dress();
 } catch(error) {
   console.error('Figgy 3D',error);
   state={...state,problem:'3D graphics are unavailable, so I am invisible. Right-click here to open Figgy.'};

@@ -1,6 +1,6 @@
 # Figgy Desktop
 
-Figgy is a standalone Windows Electron companion. Its local server starts with the window. The ceramic character, chat, and microphone controls have a dedicated interface.
+Figgy is a standalone Windows Electron companion. Its local server starts with the window. The window shows him in 3D, in the shape of the hardware body, above one box where you talk or type.
 
 ## Launch
 
@@ -29,7 +29,19 @@ To hand Figgy to someone else, give them a fresh copy of the repository without 
 
 ## Talk and customize
 
-Click **Talk to Figgy** and speak after **Listening** appears. The input meter shows the signal from the default Windows microphone. For a continuous session, select **Hands-free session** in Settings or say “Figgy, use hands free” while listening. Say “Figgy” before a command. For example, “Figgy, wear headphones,” “Figgy, set volume to sixty percent,” or “Figgy, stop.” Use **Voice commands** to see examples. “Figgy, turn off the microphone” ends the session. Click the microphone to start a new one. The speaker uses the system's default output device.
+Press **Talk**, or click Figgy himself, and speak after **Listening** appears. The bars on his screen follow your voice. The same button becomes **Send** when you type and **Stop** while he thinks or speaks. Figgy uses the default Windows microphone and speaker.
+
+Everything else is one click away at the top of the window. A panel opens next to him, so you can keep talking and see what a setting does. Escape closes it.
+
+- **Chat** has what you both said, and **New chat**.
+- **Journal** is [the built-in journal](#the-built-in-journal). It is not there when you connected your own.
+- **What he can do** lists things to say. Press a line to put it in the box.
+- **Settings** has his voice, the microphone, what he wears (sprout, top hat, beanie), light or dark, and memory.
+- **Pet mode** makes him [small](#pet-mode).
+
+A running timer and your reminders stand above the box, each with a cross to cancel it.
+
+For a continuous session, choose **Hands-free** in Settings or say “Figgy, use hands free” while listening. Say “Figgy” before a command, like “Figgy, put on the beanie,” “Figgy, set volume to sixty percent,” or “Figgy, stop.” “Figgy, turn off the microphone” ends the session.
 
 Figgy speaks in one of two Kokoro blends, **Puck + Fable** (the default) or **Puck + Michael**. Choose under **Voice** in Settings. On this computer he starts a longer sentence before all of it is made; a handheld gets each sentence whole. A new voice or Kokoro model needs `python -m scripts.learn_voice_levels` first.
 
@@ -42,11 +54,11 @@ Select **Pet mode** at the top of the window, or say “Figgy, pet mode”. The 
 - **Click him** to talk. Click again to send, or to cut him off while he thinks or speaks.
 - **Drag him** anywhere, on any screen. He remembers the place.
 - **Point at him** for four buttons: talk, type, stop (while he is busy) and open the window.
-- **Right-click him** for his size (small, medium, large), what he wears (sprout, top hat, beanie), **Speak replies**, **Open Figgy** and **Quit Figgy**.
+- **Right-click him** for his size (small, medium, large), what he wears (sprout, top hat, beanie), **Speak replies**, **Open Figgy** and **Quit Figgy**. He wears the same hat in the window.
 
-His face and body show what he is doing: listening, thinking, speaking, just finished, cut off, being carried, or asleep after two minutes without anything to do. Replies appear in a bubble next to him, and questions from a job have **Yes** and **No** there. Clicks beside him go to the window underneath, and he takes the keyboard only while you type to him. Timers, reminders and hands-free sessions keep running. Anything that needs a dialog opens the window again.
+His face and body show what he is doing: listening, thinking, speaking, just finished, cut off, being carried, or asleep after two minutes without anything to do. Replies appear in a bubble next to him, and questions from a job have **Yes** and **No** there. Clicks beside him go to the window underneath, and he takes the keyboard only while you type to him. Timers, reminders and hands-free sessions keep running. Anything that needs a panel opens the window again.
 
-The 3D model is `renderer/figgy-cube.bin`. After changing the print files, build it again with `python -m scripts.build_pet_model` from the repository root.
+The 3D model, for the window and the pet, is `renderer/figgy-cube.bin`. After changing the print files, build it again with `python -m scripts.build_pet_model` from the repository root.
 
 ## Tools
 
@@ -57,7 +69,7 @@ Dark Comedian also understands indirect requests such as “eggs are boiling, sh
 | Tool | Example | What happens |
 | --- | --- | --- |
 | Timer | “Set a timer for five minutes” or “Start a Pomodoro” | The timer supports pause, resume, cancel, and status. A Pomodoro alternates 25-minute focus sessions and 5-minute breaks, with a 15-minute break after the fourth focus session. Press **Resume** to start each new phase. |
-| Reminders | “Remind me to stretch in 20 minutes” or “List reminders” | Named reminders run alongside the timer while the desktop window is open. You can also give a time of day, as in “Remind me to call home at 6 pm.” Figgy asks for the time if you leave it out. Add “and repeat” for a repeating reminder. Use the listed ID to cancel it or select its **Cancel** button. |
+| Reminders | “Remind me to stretch in 20 minutes” or “List reminders” | Named reminders run alongside the timer while the desktop window is open. You can also give a time of day, as in “Remind me to call home at 6 pm.” Figgy asks for the time if you leave it out. Add “and repeat” for a repeating reminder. Use the listed ID to cancel it, or press its cross. |
 | To-do list | “Add a task to buy milk, due tomorrow” or “Which of my tasks are overdue?” | Figgy adds, lists, changes and ticks off to-dos. He asks before deleting one. |
 | Files | “Where is my resume?” or “Add up my invoices and save the total” | See [Jobs](#jobs). |
 | Web search | “Search the web for meteor showers” or “Fact-check that Venus has no moons” | Figgy shows Brave Search links and snippets. Fact checks use the signed-in Codex service to assess those snippets and cite the numbered results. Set `BRAVE_SEARCH_API_KEY` in [your settings](#your-own-settings). [Brave API setup](https://api-dashboard.search.brave.com/documentation/guides/authentication) |
@@ -120,7 +132,7 @@ Type **Check journal connection** to verify that Figgy can reach the journal and
 
 ### Figgy Phone
 
-The optional handheld listener adds a control panel to Figgy Phone. It shows the connection, conversation phase, active personality, and separate desktop and handheld timers. **Stop reply** targets the reply shown on the phone. The original dialer remains available on the same page.
+The optional handheld listener adds a control panel to Figgy Phone. It shows the connection, conversation phase, and separate desktop and handheld timers. **Stop reply** targets the reply shown on the phone. The original dialer remains available on the same page.
 
 To enable the listener, set these variables in the PowerShell session that launches Figgy Desktop. Use distinct random keys of 24 to 128 letters or digits. The phone asks for `FIGGY_PHONE_TOKEN`. Enter `FIGGY_DEVICE_TOKEN` in the ESP32 configuration.
 
@@ -139,7 +151,7 @@ For the standalone dialer, run this from the repository root and open the same a
 .\.venv\Scripts\python.exe -m scripts.figgy_phone --host 0.0.0.0
 ```
 
-Enter a number or type **Call Alex** and then enter the number. To enable **Choose contact** in supported Android browsers, serve the page over HTTPS with `--cert` and `--key` using a certificate trusted by the phone. You can also host `phone.html`, `phone-page.js`, `phone.js`, `timer.js`, and `styles.css` together on an HTTPS static host. Dialing and contact selection run in the phone’s browser.
+Enter a number or type **Call Alex** and then enter the number. To enable **Choose contact** in supported Android browsers, serve the page over HTTPS with `--cert` and `--key` using a certificate trusted by the phone. You can also host `phone.html`, `phone-page.js`, `phone.js`, `timer.js`, `styles.css`, and the `figtree` files together on an HTTPS static host. Dialing and contact selection run in the phone’s browser.
 
 ## Developer preview and tests
 

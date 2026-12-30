@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseCommand,grammarCommands} from '../renderer/commands.js';
+import {ideas} from '../renderer/ideas.js';
 
 test('routes natural timer requests from the text box and push-to-talk',()=>{
   const phrase="Sure, let's start a Pomodoro session right now for 25 minutes";
@@ -20,13 +21,10 @@ test('routes natural timer requests from the text box and push-to-talk',()=>{
 
 test('maps spoken commands to the same settings used by the desktop controls',()=>{
   const routes={
-    'Figgy, make yourself mint green':{color:'mint'},
-    'Figgy, make yourself red':{color:'coral'},
-    'Figgy, put on round glasses':{accessory:'glasses'},
-    'Figgy, take off your round glasses':{accessory:'none'},
+    'Figgy, put on the top hat':{hat:'top hat'},
+    'Figgy, wear your beanie':{hat:'beanie'},
+    'Figgy, take off your hat':{hat:'sprout'},
     'Figgy, use dark theme':{theme:'dark'},
-    'Figgy, look thinking':{expression:'thinking'},
-    'Figgy, hide captions':{captions:false},
     'Figgy, use hands free':{micMode:'hands free'},
     'Figgy, mute':{speaker:false},
     'Figgy, reduce motion':{motion:false},
@@ -68,11 +66,17 @@ test('uses a nearby screen exchange to resolve a reference without treating it a
 });
 
 test('guards fixed commands and avoids interpreting arbitrary chat as settings',()=>{
-  assert.equal(parseCommand('put on round glasses'),null);
+  assert.equal(parseCommand('put on the top hat'),null);
+  assert.equal(parseCommand('put on your glasses'),null); // Not a song.
   assert.equal(parseCommand('Figgy tell me to stop'),null);
   assert.deepEqual(parseCommand('Hey Figgy, stop.'),{type:'stop'});
   assert.deepEqual(parseCommand('Figgy set volume to 101 percent'),{type:'invalidNumber'});
   assert.ok(grammarCommands().every(phrase=>parseCommand(phrase)));
+});
+
+test('every setting the window suggests is one he understands',()=>{
+  const [,lines]=ideas(true).find(([title])=>title==='Himself');
+  for(const line of lines) assert.ok(parseCommand(line),line);
 });
 
 test('has no command that changes the personality',()=>{

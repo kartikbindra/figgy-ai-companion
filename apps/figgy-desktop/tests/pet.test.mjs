@@ -9,10 +9,10 @@ import { parseCommand } from '../renderer/commands.js';
 const SCREEN={x:0,y:0,width:1536,height:816}, SECOND={x:1536,y:0,width:1920,height:1040};
 
 test('a damaged or missing place falls back to the usual one',()=>{
-  const usual={x:null,y:null,size:'medium',hat:'sprout'};
+  const usual={x:null,y:null,size:'medium'};
   assert.deepEqual(readPlace(()=>{throw Error('missing');}),usual);
-  assert.deepEqual(readPlace(()=>'{"x":"left","y":3,"size":"constructor","hat":"crown"}'),usual);
-  assert.deepEqual(readPlace(()=>'{"x":5,"y":6,"size":"large","hat":"beanie"}'),{x:5,y:6,size:'large',hat:'beanie'});
+  assert.deepEqual(readPlace(()=>'{"x":"left","y":3,"size":"constructor"}'),usual);
+  assert.deepEqual(readPlace(()=>'{"x":5,"y":6,"size":"large","hat":"beanie"}'),{x:5,y:6,size:'large'});
 });
 
 test('all of him stays on a screen, also when the screen he stood on is gone',()=>{

@@ -1,4 +1,4 @@
-:root { --size:160px; --panel:#17181df2; --line:#ffffff1f; --ink:#f4f5f8; --lime:#c8f031; font:14px/1.42 "Segoe UI Variable","Segoe UI",system-ui,sans-serif; color:var(--ink); }
+:root { --size:160px; --panel:#17181df2; --line:#ffffff1f; --ink:#f4f5f8; --lime:#c8f031; font:14px/1.42 Figtree,"Segoe UI Variable","Segoe UI",system-ui,sans-serif; color:var(--ink); }
 *,*::before,*::after { box-sizing:border-box; }
 [hidden] { display:none !important; }
 html,body { margin:0; height:100%; overflow:hidden; background:transparent; user-select:none; }

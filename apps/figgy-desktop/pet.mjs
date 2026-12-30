@@ -3,7 +3,8 @@ import { BrowserWindow, Menu, ipcMain, screen } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HATS, SIZES, clampPet, layoutPet, readPlace } from './pet-place.mjs';
+import { SIZES, clampPet, layoutPet, readPlace } from './pet-place.mjs';
+import { HATS } from './renderer/faces.js';
 
 const COMMANDS=new Set(['talk','stop','say','speaker']);
 
@@ -24,10 +25,10 @@ export function createPet({session,origin,dataPath,getWindow,isMainFrame}) {
     Object.assign(place,clampPet(place,SIZES[place.size],areas()));
     const next=layoutPet(place,SIZES[place.size],areas());
     pet.setBounds(next.bounds);
-    const shown=JSON.stringify([next.bubble,place.size,place.hat]);
+    const shown=JSON.stringify([next.bubble,place.size]);
     if(shown!==layout) {
       layout=shown;
-      send('figgy:pet-place',{...next.bubble,size:SIZES[place.size],hat:place.hat});
+      send('figgy:pet-place',{...next.bubble,size:SIZES[place.size]});
     }
   }
 
@@ -64,16 +65,15 @@ export function createPet({session,origin,dataPath,getWindow,isMainFrame}) {
   }
 
   function showMenu() {
-    const choose=(key,name)=>({label:name[0].toUpperCase()+name.slice(1),type:'radio',checked:place[key]===name,
-      click() {place[key]=name;put();save();}});
+    const choose=(name,checked,click)=>({label:name[0].toUpperCase()+name.slice(1),type:'radio',checked,click});
     Menu.buildFromTemplate([
       {label:state.listening?'Stop listening':'Talk',click:()=>tell({type:'talk'})},
       {label:'Type a message',click:()=>send('figgy:pet-type')},
       {label:'Stop',enabled:Boolean(state.busy),click:()=>tell({type:'stop'})},
       {label:'Speak replies',type:'checkbox',checked:!state.muted,click:()=>tell({type:'speaker'})},
       {type:'separator'},
-      {label:'Size',submenu:Object.keys(SIZES).map(name=>choose('size',name))},
-      {label:'On his head',submenu:HATS.map(name=>choose('hat',name))},
+      {label:'Size',submenu:Object.keys(SIZES).map(name=>choose(name,place.size===name,()=>{place.size=name;put();save();}))},
+      {label:'On his head',submenu:HATS.map(name=>choose(name,state.hat===name,()=>tell({type:'hat',text:name})))},
       {type:'separator'},
       {label:'Open Figgy',click:close},
       {label:'Quit Figgy',click:()=>getWindow()?.close()},

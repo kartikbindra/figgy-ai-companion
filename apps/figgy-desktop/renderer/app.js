@@ -1,9 +1,10 @@
-import { COLORS, allowSpoken, commandFromTool, grammarCommands, hasWakeWord, parseCommand, parseReminderFollowUp, parseTimerFollowUp } from './commands.js';
+import { allowSpoken, commandFromTool, grammarCommands, hasWakeWord, parseCommand, parseReminderFollowUp, parseTimerFollowUp } from './commands.js';
 import { detectUtterance, encodeMicrophoneAudio } from './microphone.js';
 import { splitSentences } from './sentences.js';
-import { createReminders, createTimer, formatTime } from './timer.js';
+import { createReminders, createTimer, formatClock, formatTime } from './timer.js';
 import { RATE, createQueue, readPieces } from './voice.js';
 import { closeTurn, dropVoice, markTurn, replied, speechAsked, startTurn, startVoice, transcribed } from './timing.js';
+import { drawIdeas } from './ideas.js';
 import { createJournal } from './journal-panel.js';
 import { createTools, jobStep, toolReply } from './tools.js';
 import MarkdownIt from '/vendor/markdown-it.mjs';
@@ -14,14 +15,15 @@ markdown.renderer.rules.link_close=()=>'</span>';
 
 const $ = selector => document.querySelector(selector);
 const elements = {
-  phase:$('#phase strong'), caption:$('#caption'), reply:$('#reply-scroll'), conversation:$('.conversation'),
-  notice:$('#notice'), portrait:$('#portrait'),
-  microphone:$('#microphone'), micLevel:$('#mic-level'), stop:$('#stop'), settings:$('#settings'), commands:$('#commands'),
-  message:$('#message'), send:$('#send'), transcript:$('#transcript'), messages:$('#messages'),
-  persona:$('#persona-chip'), transcriptButton:$('#open-transcript'), voice:$('#voice-name'),
-  tools:$('#tools'), journal:$('#journal'), timer:$('#timer'), timerControls:$('#timer-controls'),
+  home:$('.home'), figgy:$('#figgy'), phase:$('#phase strong'), caption:$('#caption'), reply:$('#reply-scroll'), notice:$('#notice'),
+  message:$('#message'), send:$('#send'), stop:$('#stop'), microphone:$('#microphone'),
+  chat:$('#chat'), messages:$('#messages'), journal:$('#journal'), commands:$('#commands'), settings:$('#settings'), tools:$('#tools'),
+  timer:$('#timer'), timerControls:$('#timer-controls'), reminder:$('#reminder-status'),
 };
-const dialogs=[elements.settings,elements.commands,elements.tools,elements.journal];
+// At most one panel is open, and it stands beside him, so you can keep talking and see what a setting does.
+const dialogs=[elements.chat,elements.journal,elements.commands,elements.settings,elements.tools];
+const tabs=[...document.querySelectorAll('[data-opens]')];
+const mainButtons=[elements.send,elements.stop,elements.microphone]; // One is shown at a time.
 const timer=createTimer();
 const reminders=createReminders();
 const runTool=createTools(elements.tools,{request,openDialog});
@@ -32,9 +34,10 @@ const timerChimeSeconds=.6;
 let timerWake, reminderWake, timerAnnouncementWake;
 const fields=[...elements.settings.querySelectorAll('[name]')];
 const terminal=new Set(['complete','failed','stopped','interrupted']);
-const hometown={color:'coral',accessory:'none',theme:'system',expression:'auto',
-  micMode:'push to talk',captions:true,motion:true,speaker:true,transcript:false,memory:true,volume:80,rate:1,voice:'bm_puck_fable'};
-let prefs={...hometown}, voices={}, turns=[], mascot;
+const defaults={hat:'sprout',theme:'system',micMode:'push to talk',motion:true,speaker:true,memory:true,volume:80,rate:1,voice:'bm_puck_fable'};
+const darkScreen=window.matchMedia?.('(prefers-color-scheme: dark)');
+let prefs={...defaults}, voices={}, turns=[], cube, worn, dark, levels, heard=0, looking;
+let greeting=true; // Until something is said or set, the home screen offers a few things to try.
 let ready=false, mic, busy=false, active, stopRequested=false, chatTask;
 let question;
 let audio, gain, playback, playPhase; // The microphone and the timer sounds
@@ -47,7 +50,7 @@ let activity, observedActivity, observedStop, linkEnabled, linkRequest, linkTime
 
 // In pet mode this window is hidden and the pet's window shows what happens here (pet.mjs).
 const desktop=window.figgyDesktop;
-let petVisible=false, petState='', petLevels, cutShort=false, alert='';
+let petVisible=false, petState='', cutShort=false, alert='';
 
 const newActivity=()=>crypto.randomUUID().replaceAll('-','');
 
@@ -77,7 +80,7 @@ function tellPet() {
   const phase=conversationPhase();
   const state={phase:ready?phase:'offline',status:elements.phase.textContent,caption:elements.caption.textContent,kind:caption.kind,
     asking:!$('#job-question').hidden&&!busy,problem:notice,alert,busy:busy||Boolean(playback)||Boolean(observedActivity),
-    listening:Boolean(mic),muted:!prefs.speaker,motion:prefs.motion,working:Boolean(active?.steps),cutShort};
+    listening:Boolean(mic),...figure()};
   const text=JSON.stringify(state);
   if(text===petState) return;
   petState=text;
@@ -87,17 +90,22 @@ function tellPet() {
 function showPet(visible) {
   petVisible=visible;
   petState='';
-  mascot?.pause(visible);
-  clearInterval(petLevels);
-  if(!visible) return;
-  let last=0;
-  petLevels=setInterval(()=>{
-    const level=playPhase==='audio'?audioLevel():mic?.stream?elements.micLevel.value:0;
-    if(Math.abs(level-last)<.01&&(level||!last)) return;
-    last=level;
-    desktop.petLevel(level);
-  },33);
+  cube?.pause(visible);
   tellPet();
+}
+
+// How he looks right now, for the figure in this window and for the pet.
+function figure() {
+  return {hat:prefs.hat,motion:prefs.motion,muted:!prefs.speaker,working:Boolean(active?.steps),cutShort};
+}
+
+// He moves with a voice: his own while he speaks, yours while he listens.
+function followVoice(on) {
+  if(Boolean(levels)===on) return;
+  const show=level=>{if(petVisible) desktop.petLevel(level);else cube?.setLevel(level);};
+  clearInterval(levels);
+  levels=on?setInterval(()=>show(playPhase==='audio'?audioLevel():mic?.stream?heard:0),33):undefined;
+  if(!on) show(0);
 }
 
 function obeyPet({type,text}) {
@@ -105,6 +113,7 @@ function obeyPet({type,text}) {
     case 'talk': if(mic) closeMic();else startMic();return;
     case 'stop': closeMic();void stopAll().catch(fault);return;
     case 'speaker': void configure({speaker:!prefs.speaker}).catch(fault);return;
+    case 'hat': void configure({hat:text}).catch(fault);return;
     case 'say':
       if(!ready) return;
       void unlockAudio().catch(fault);
@@ -124,10 +133,8 @@ function isNearEnd(scroller) {
 function renderCaption() {
   const {reply,caption:body}=elements;
   const {text,kind}=caption;
-  const show=prefs.captions;
-  const reading=show&&kind!=='note';
-  elements.conversation.dataset.reading=String(reading);
-  reply.hidden=!show;
+  elements.home.dataset.long=String(text.length>360);
+  reply.hidden=!ready||Boolean(mic?.single);
   const sameKind=reply.dataset.kind===kind;
   reply.dataset.kind=kind;
   reply.setAttribute('aria-busy',String(busy));
@@ -135,6 +142,7 @@ function renderCaption() {
   const continuing=sameKind&&kind==='reply'&&text.startsWith(displayedCaption);
   const follow=continuing&&isNearEnd(reply);
   const previousTop=continuing?reply.scrollTop:0;
+  body.className=kind==='reply'?'prose':'';
   if(kind==='reply') body.innerHTML=markdown.render(text);
   else body.textContent=text;
   displayedCaption=text;
@@ -142,39 +150,64 @@ function renderCaption() {
 }
 
 function render() {
-  document.documentElement.dataset.theme=prefs.theme;
-  const voice=voices[prefs.voice];
-  elements.voice.textContent=voice ? (voice.name+' · Kokoro-82M'+(voice.available?'':' · setup required')) : 'Local Kokoro-82M';
-  const openingTranscript=elements.transcript.hidden&&prefs.transcript;
-  elements.transcript.hidden=!prefs.transcript;
-  if(openingTranscript) elements.messages.scrollTop=elements.messages.scrollHeight;
-  elements.transcriptButton.setAttribute('aria-pressed',String(prefs.transcript));
+  renderTheme();
+  $('#voice-missing').hidden=voices[prefs.voice]?.available!==false;
   elements.notice.hidden=!notice;
   elements.notice.textContent=notice;
   const phase=conversationPhase();
   const status={
     speaking:'Speaking', thinking:handheldTranscribing?'Transcribing handheld audio…':playPhase==='loading'?'Preparing voice…':stopRequested?'Stopping…':caption.kind==='reply'?'Writing reply…':active?.steps?'Working on it…':'Thinking…',
-    listening:'Listening', idle:mic?(mic.transcribing?'Transcribing…':'Opening microphone…'):ready?'Ready to talk':'Connecting to Figgy…',
+    listening:'Listening', idle:mic?(mic.transcribing?'Transcribing…':'Opening microphone…'):ready?'Ready to talk':'Waking up…',
   }[phase];
   if(elements.phase.textContent!==status) elements.phase.textContent=status;
+  // Once his words are on screen they say enough, and at rest his face does.
+  const told=!ready?notice:phase==='speaking'||!mic&&(phase==='idle'||!handheldTranscribing&&(playPhase||caption.kind==='reply'));
+  $('#phase').classList.toggle('sr-only',Boolean(told));
   renderCaption();
-  elements.micLevel.hidden=!mic?.stream;
-  elements.micLevel.title=mic?.stream?.getAudioTracks()[0]?.label||'Microphone input level';
   elements.microphone.setAttribute('aria-pressed',String(Boolean(mic)));
-  elements.microphone.querySelector('span').textContent=mic?'Turn off mic':prefs.micMode==='hands free'?'Start hands-free':'Talk to Figgy';
+  elements.microphone.querySelector('span').textContent=mic?(mic.single?'Cancel':'Turn off mic'):prefs.micMode==='hands free'?'Start listening':'Talk';
   elements.microphone.disabled=!ready;
   elements.send.disabled=!ready||busy||Boolean(observedActivity);
-  elements.stop.disabled=!busy&&!playback&&!observedActivity;
-  const expression=prefs.expression==='auto'?phase:prefs.expression;
-  mascot?.update({color:prefs.color,accessory:prefs.accessory,expression,motion:prefs.motion});
+  elements.stop.disabled=!talking();
+  renderButton();
+  $('#examples').hidden=!ready||!greeting||Boolean(timer.snapshot())||reminders.snapshot().length>0;
+  elements.home.dataset.hat=prefs.hat;
+  followVoice(phase==='speaking'||phase==='listening');
+  if(cube) {
+    cube.update({phase:ready?phase:'offline',...figure()});
+    if(worn!==prefs.hat) cube.wear(worn=prefs.hat);
+  }
   for (const field of fields) {
     const value=prefs[field.name];
     if (field.type==='checkbox') field.checked=value;
+    else if (field.type==='radio') field.checked=field.value===value;
     else if (document.activeElement!==field || field.type!=='range') field.value=value;
   }
   $('[data-for="volume"]').textContent=prefs.volume+'%';
   $('[data-for="rate"]').textContent=Number(prefs.rate).toFixed(2)+'×';
   tellPet();
+}
+
+const talking=()=>busy||Boolean(playback)||Boolean(observedActivity);
+
+// One button does what makes sense now: stop him, send what you typed, or talk.
+function renderButton() {
+  const shown=talking()?elements.stop:elements.message.value.trim()?elements.send:elements.microphone;
+  const focused=mainButtons.includes(document.activeElement);
+  for(const button of mainButtons) button.hidden=button!==shown;
+  if(focused&&!shown.disabled) shown.focus();
+}
+
+function renderTheme() {
+  document.documentElement.dataset.theme=prefs.theme;
+  const next=prefs.theme==='dark'||prefs.theme==='system'&&Boolean(darkScreen?.matches);
+  if(next===dark) return;
+  dark=next;
+  desktop?.setDark?.(dark); // The Windows buttons at the top right take the same colours.
+}
+
+function renderTabs() {
+  for(const tab of tabs) tab.setAttribute('aria-expanded',String($('#'+tab.dataset.opens).open));
 }
 
 // The steps stay on screen until the next message, and so does a question he has not answered.
@@ -183,42 +216,32 @@ function renderJob(turn) {
   $('#job-steps').replaceChildren(...steps.map(step=>{
     const item=document.createElement('li');
     item.textContent=jobStep(step);
+    if(!step.ok) item.dataset.failed='';
     return item;
   }));
   $('#job-steps').hidden=!steps.length;
   $('#job-question').hidden=!turn?.asking||!terminal.has(turn.status);
 }
 
-function renderTranscript() {
+function renderChat() {
   const follow=isNearEnd(elements.messages);
   const previousTop=elements.messages.scrollTop;
   const fragment=document.createDocumentFragment();
+  function add(tag,className,speaker,text) {
+    const element=Object.assign(document.createElement(tag),{className});
+    const name=Object.assign(document.createElement('span'),{className:'sr-only',textContent:speaker});
+    if(className==='him prose') element.innerHTML=markdown.render(text);
+    else element.textContent=text;
+    if(speaker) element.prepend(name);
+    fragment.append(element);
+  }
   for (const turn of turns.slice(-50)) {
-    const article=document.createElement('article');
-    const label=document.createElement('small');
-    const prompt=document.createElement('p');
-    label.textContent='You';
-    prompt.textContent=turn.request.prompt;
-    article.append(label,prompt);
-    if(turn.outputs.reply||turn.error) {
-      const name=document.createElement('small');
-      name.textContent=turn.status==='stopped'?'Figgy · stopped':'Figgy';
-      const reply=document.createElement('div');
-      if(turn.outputs.reply){
-        reply.className='reply-prose';
-        reply.innerHTML=markdown.render(turn.outputs.reply);
-      } else {
-        reply.textContent=turn.error;
-      }
-      article.append(name,reply);
-    }
-    fragment.append(article);
+    add('p','you','You: ',turn.request.prompt);
+    if(turn.outputs.reply) add('div','him prose','Figgy: ',turn.outputs.reply);
+    else if(turn.error) add('p','him failed','Figgy: ',turn.error);
+    if(turn.status==='stopped') add('small','','','Stopped');
   }
-  if (!fragment.childNodes.length) {
-    const empty=document.createElement('p');
-    empty.textContent='Your conversation will appear here.';
-    fragment.append(empty);
-  }
+  if (!fragment.childNodes.length) add('p','hint','','Nothing yet. What you and Figgy say to each other shows up here.');
   elements.messages.replaceChildren(fragment);
   elements.messages.scrollTop=follow?elements.messages.scrollHeight:previousTop;
 }
@@ -245,7 +268,6 @@ async function unlockAudio() {
     meter.fftSize=256;
     samples=new Uint8Array(meter.fftSize);
     meter.connect(voiceGain);
-    mascot?.setPlaybackMeter(audioLevel);
   }
   for(const context of [audio,voiceAudio]) if(context.state==='suspended') await context.resume();
 }
@@ -415,7 +437,7 @@ async function chat(text,handheld=false,tools=false) {
     active=await (await request('/api/chat',{text,tools})).json();
     turns.push(active);
     if(stopRequested) await request('/api/chat/'+active.id+'/stop',{});
-    renderTranscript();
+    renderChat();
     if(!terminal.has(active.status)) speakNew();
     while(!terminal.has(active.status)) {
       await new Promise(resolve=>setTimeout(resolve,160));
@@ -428,7 +450,7 @@ async function chat(text,handheld=false,tools=false) {
       renderJob(active);
       if(active.outputs.reply) setCaption(active.outputs.reply,'reply');
       if(!terminal.has(active.status)) speakNew();
-      renderTranscript();
+      renderChat();
       render();
     }
     if(active.status==='complete'){
@@ -478,6 +500,12 @@ async function receiveHandheld(recording) {
   }
 }
 
+function showHandheld(text,online) {
+  const status=$('#handheld-status');
+  if(status.textContent!==text) status.textContent=status.title=text;
+  status.dataset.online=String(online);
+}
+
 async function syncLink(poll=false) {
   if(linkRequest) {
     if(poll) return;
@@ -491,7 +519,7 @@ async function syncLink(poll=false) {
     const response=await request('/api/link/sync',{phase:conversationPhase(),timer:summary,activity:activity??null,
       ready_for_recording:ready&&!busy&&!playback&&!mic&&!handheldTranscribing},AbortSignal.timeout(2000));
     const update=await response.json();
-    $('#handheld-status').textContent=update.device_online?'Handheld connected':'Handheld offline';
+    showHandheld(update.device_online?'Handheld connected':'Handheld offline',update.device_online);
     const heard=update.first_sound;
     if(heard&&heard.activity===handheldTurn?.activity) {
       const {id}=handheldTurn;
@@ -510,7 +538,7 @@ async function syncLink(poll=false) {
     await linkRequest;
   } catch(error) {
     if(!poll) throw error;
-    $('#handheld-status').textContent='Handheld link reconnecting';
+    showHandheld('Handheld reconnecting',false);
     if(observedActivity){observedActivity=undefined;render();}
   } finally {
     linkRequest=undefined;
@@ -526,11 +554,33 @@ async function checkSpeed() {
 }
 
 function openDialog(dialog) {
-  if(petVisible) desktop.closePet(); // A dialog needs the whole window.
-  for (const other of dialogs) {
-    if(other!==dialog&&other.open) other.close();
+  if(petVisible) desktop.closePet(); // A panel needs the window.
+  closeDialogs(dialog);
+  if(!dialog.open) {
+    const writing=document.activeElement===elements.message;
+    dialog.show();
+    if(writing) elements.message.focus(); // It may open while you type.
   }
-  if(!dialog.open) dialog.showModal();
+  renderTabs();
+}
+
+function closeDialogs(except) {
+  for(const dialog of dialogs) if(dialog!==except&&dialog.open) dialog.close();
+}
+
+function openChat() {
+  openDialog(elements.chat);
+  elements.messages.scrollTop=elements.messages.scrollHeight;
+}
+
+// What a timer or reminder last said. It shows on screen only when one goes off, because his bubble says the rest.
+function tell(element,text,ringing=false) {
+  element.textContent=text;
+  element.className=ringing?'ring':'sr-only';
+}
+
+function quietRings() {
+  for(const element of [elements.timer,elements.reminder]) if(element.className==='ring') tell(element,'');
 }
 
 function ringTimer(finished=false) {
@@ -562,8 +612,9 @@ function renderTimer() {
   clearTimeout(timerWake);
   const finished=timer.advance();
   if (finished) {
-    elements.timer.textContent=finished;
-    if(!busy&&!playback) {setCaption(finished);render();}
+    const quiet=!busy&&!playback&&!mic?.single; // Then his bubble can say it.
+    tell(elements.timer,finished,!quiet);
+    if(quiet) {setCaption(finished);render();}
     if(prefs.speaker) {
       ringTimer(true);
       timerAnnouncements.push(finished);
@@ -587,7 +638,7 @@ function renderTimer() {
 function applyTimer(action,seconds) {
   renderTimer();
   const message=timer.apply(action,seconds);
-  elements.timer.textContent=message;
+  tell(elements.timer,message);
   setCaption(message);
   renderTimer();
   render();
@@ -598,15 +649,17 @@ function renderReminders() {
   clearTimeout(reminderWake);
   const list=$('#reminders');
   const items=reminders.snapshot();
-  list.replaceChildren(...items.map(({id,message,repeat})=>{
+  list.replaceChildren(...items.map(({id,message,repeat,deadline})=>{
     const item=document.createElement('li');
+    const text=document.createElement('span');
     const cancel=document.createElement('button');
+    text.textContent=text.title=`${id}. ${message}, ${formatClock(deadline)}${repeat?', repeats':''}`;
     cancel.type='button';
-    cancel.className='quiet-button';
-    cancel.textContent='Cancel';
+    cancel.className='cross';
+    cancel.title='Cancel reminder';
     cancel.setAttribute('aria-label',`Cancel reminder ${id}, ${message}`);
-    cancel.addEventListener('click',()=>applyReminder({action:'cancel',id}));
-    item.append(`${id}. ${message}${repeat?' · Repeats':''} `,cancel);
+    cancel.addEventListener('click',()=>{applyReminder({action:'cancel',id});render();});
+    item.append(text,cancel);
     return item;
   }));
   list.hidden=!items.length;
@@ -617,7 +670,7 @@ function checkReminders() {
   const due=reminders.advance();
   if(due.length) {
     alert=`Reminder: ${due.join(', ')}`;
-    $('#reminder-status').textContent=alert;
+    tell(elements.reminder,alert,true);
     tellPet();
     ringTimer();
   }
@@ -627,7 +680,7 @@ function checkReminders() {
 function applyReminder(command) {
   checkReminders();
   const result=reminders.apply(command);
-  $('#reminder-status').textContent=result;
+  tell(elements.reminder,result);
   renderReminders();
   return result;
 }
@@ -640,19 +693,20 @@ async function newChat() {
   renderJob();
   lastReply=undefined;
   notice='';
+  greeting=true;
   setCaption('What’s on your mind?');
-  renderTranscript();
+  renderChat();
   render();
 }
 
-const patchLabels={color:'Glaze',accessory:'Accessory',micMode:'Microphone mode',
-  theme:'Theme',expression:'Expression',captions:'Captions',speaker:'Speaker',transcript:'Transcript',
-  memory:'Memory',motion:'Motion',volume:'Volume',rate:'Speaking pace',voice:'Voice'};
+const patchLabels={hat:'Hat',micMode:'Microphone',theme:'Theme',speaker:'Spoken replies',memory:'Memory',motion:'Movement',
+  volume:'Volume',rate:'Speaking speed',voice:'Voice'};
 function confirmPatch(patch) {
   const [key,value]=Object.entries(patch)[0];
   const detail=key==='volume' ? value+' percent' :
-    key==='rate' ? Math.round(value*100)+' percent' : typeof value==='boolean' ? (value?'on':'off') : key==='voice' ? voices[value]?.name??value : value;
-  setCaption(patchLabels[key]+' set to '+detail+'.');
+    key==='rate' ? Math.round(value*100)+' percent' : key==='voice' ? voices[value]?.name??value : value;
+  setCaption(typeof value==='boolean' ? `${patchLabels[key]} ${value?'on':'off'}.` : `${patchLabels[key]} set to ${detail}.`);
+  if(key==='hat') cube?.pat();
   render();
 }
 
@@ -662,23 +716,18 @@ async function act(command,spoken,report) {
     case 'stop': await stopAll();return;
     case 'micOff': closeMic();setCaption('Microphone off.');render();return;
     case 'settings': openDialog(elements.settings);return;
+    case 'chat': openChat();return;
     case 'journalOpen': await openJournal();return;
     case 'pet': await desktop?.openPet?.();return;
     case 'window': if(petVisible) desktop.closePet();return;
-    case 'close': for(const dialog of dialogs) if(dialog.open) dialog.close();return;
+    case 'close': closeDialogs();return;
     case 'help':
       openDialog(elements.commands);
       if(spoken&&!busy) void speak('Try saying, Figgy, set a timer for five minutes, start a Pomodoro, or search the web. Start each voice command with Figgy.');
       return;
     case 'repeat': if(lastReply&&!busy) void speak(lastReply);return;
     case 'newChat': await newChat();return;
-    case 'reset': await configure(hometown);setCaption('Default preferences restored.');render();return;
-    case 'resetAppearance':
-      await configure({color:'coral',accessory:'none',theme:'system',expression:'auto',motion:true});
-      mascot?.turn(0);setCaption('Default appearance restored.');render();return;
-    case 'turnLeft': mascot?.turn(-24);return;
-    case 'turnRight': mascot?.turn(24);return;
-    case 'faceForward': mascot?.turn(0);return;
+    case 'reset': await configure(defaults);setCaption('Settings are back to normal.');render();return;
     case 'timer': report(applyTimer(command.action,command.seconds));return;
     case 'reminder': report(applyReminder(command));return;
     case 'timerDuration':
@@ -721,6 +770,8 @@ async function handleInput(text,{spoken=false,duringPlayback=false,handheld=fals
     if(!canInterrupt) return;
   }
   if(command?.type==='journalOpen'&&!builtInJournal) command=null; // That journal has an app of its own.
+  greeting=false;
+  quietRings();
   const addressed=!spoken||pushToTalk||hasWakeWord(text);
   if(!command&&addressed&&question&&Date.now()<question.expires)
     command=question.kind==='timer'?parseTimerFollowUp(text):parseReminderFollowUp(text,question.message);
@@ -765,8 +816,7 @@ function stopCapture(session) {
   session.input=undefined;
   session.worklet=undefined;
   session.stream=undefined;
-  elements.micLevel.value=0;
-  mascot?.setInputLevel(0);
+  heard=0;
 }
 
 function closeMic() {
@@ -827,9 +877,7 @@ async function openMic(session) {
     session.worklet.port.onmessage=({data})=>{
       if(mic!==session) return;
       const {rms,speaking,recording}=analyze(data);
-      const level=Math.min(1,rms*12);
-      elements.micLevel.value=level;
-      mascot?.setInputLevel(level);
+      heard=Math.min(1,rms*12);
       session.peak=Math.max(session.peak,rms);
       session.speaking=speaking;
       if(speaking) session.duringPlayback ||= playPhase==='audio';
@@ -899,9 +947,19 @@ async function transcribe(session,recording,duringPlayback) {
   }
 }
 
-for(const dialog of dialogs) dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
-$('#open-settings').addEventListener('click',()=>openDialog(elements.settings));
-elements.persona.addEventListener('click',()=>openDialog(elements.settings));
+for(const dialog of dialogs) {
+  dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',renderTabs);
+}
+for(const tab of tabs) tab.addEventListener('click',()=>{
+  const dialog=$('#'+tab.dataset.opens);
+  if(dialog.open) dialog.close();
+  else if(dialog===elements.chat) openChat();
+  else if(dialog===elements.journal) void openJournal().catch(fault);
+  else openDialog(dialog);
+});
+$('#home').addEventListener('click',()=>closeDialogs());
+darkScreen?.addEventListener('change',renderTheme);
 if(desktop?.openPet) {
   $('#open-pet').hidden=false;
   $('#open-pet').addEventListener('click',()=>{
@@ -911,14 +969,29 @@ if(desktop?.openPet) {
   desktop.onPetVisible(showPet);
   desktop.onPetCommand(obeyPet);
 }
-$('#help').addEventListener('click',()=>openDialog(elements.commands));
-$('#open-journal').addEventListener('click',()=>openJournal().catch(fault));
-elements.transcriptButton.addEventListener('click',()=>configure({transcript:!prefs.transcript}).catch(fault));
 $('#new-chat').addEventListener('click',()=>newChat().catch(fault));
 $('#reset').addEventListener('click',()=>act({type:'reset'}).catch(fault));
 elements.microphone.addEventListener('click',()=>{
-  if(mic){closeMic();return;}
-  startMic();
+  if(mic) closeMic();
+  else startMic();
+});
+// He is a button too, as he is in pet mode.
+elements.figgy.addEventListener('click',()=>{
+  cube?.pat();
+  (talking()?elements.stop:elements.microphone).click();
+});
+document.addEventListener('pointermove',({clientX,clientY})=>{
+  if(!cube||petVisible) return;
+  const {left,top,width,height}=elements.figgy.getBoundingClientRect();
+  const limit=value=>Math.max(-1,Math.min(1,value));
+  cube.lookAt(limit((clientX-left)/width-.5),limit((clientY-top)/height-.6),true);
+  clearTimeout(looking);
+  looking=setTimeout(()=>cube.lookAt(0,0,false),2500); // He gets bored.
+});
+elements.message.addEventListener('input',renderButton);
+for(const example of $('#examples').children) example.addEventListener('click',()=>{
+  void unlockAudio().catch(fault);
+  void handleInput(example.textContent).catch(fault);
 });
 elements.stop.addEventListener('click',()=>stopAll().catch(fault));
 for(const answer of ['yes','no']) $('#job-'+answer).addEventListener('click',()=>{
@@ -930,13 +1003,17 @@ $('#timer-cancel').addEventListener('click',()=>applyTimer('cancel'));
 document.addEventListener('visibilitychange',renderTimer);
 document.addEventListener('visibilitychange',checkReminders);
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&!dialogs.some(dialog=>dialog.open)) void stopAll().catch(fault);
+  if(event.key!=='Escape') return;
+  if(dialogs.some(dialog=>dialog.open)) closeDialogs();
+  else void stopAll().catch(fault);
 });
 $('#composer').addEventListener('submit',event=>{
   event.preventDefault();
   const text=elements.message.value.trim();
   if(!text||!ready) return;
   elements.message.value='';
+  renderButton();
+  elements.message.focus();
   void unlockAudio().catch(fault);
   void handleInput(text).catch(fault);
 });
@@ -951,7 +1028,7 @@ for(const field of fields){
     $('[data-for="'+field.name+'"]').textContent=field.name==='volume'?value+'%':value.toFixed(2)+'×';
   });
 }
-window.addEventListener('pagehide',()=>{clearInterval(linkTimer);clearInterval(speedTimer);clearTimerAnnouncements();closeMic();stopPlayback();});
+window.addEventListener('pagehide',()=>{followVoice(false);clearInterval(linkTimer);clearInterval(speedTimer);clearTimerAnnouncements();closeMic();stopPlayback();});
 
 async function boot() {
   const data=await (await request('/api/bootstrap')).json();
@@ -959,17 +1036,16 @@ async function boot() {
   voices=data.voices.blends||{};
   turns=data.turns;
   const previous=[...turns].reverse().find(turn=>turn.status==='complete'&&turn.outputs.reply);
-  if(previous){
-    lastReply=previous.outputs.reply;
-    setCaption(lastReply,'reply');
-  }
+  if(previous) lastReply=previous.outputs.reply; // For “say that again”. The chat panel has the rest.
   ready=true;
   builtInJournal=data.builtInJournal;
-  $('#open-journal').hidden=$('#own-journal-help').hidden=!builtInJournal;
-  if(builtInJournal) {
-    $('#journal-help').textContent='Journal and lists';
-    $('#vault-help').hidden=true;
-  }
+  $('#open-journal').hidden=!builtInJournal;
+  drawIdeas($('.ideas'),builtInJournal,line=>{
+    if(matchMedia('(max-width:760px)').matches) closeDialogs(); // There it covers him.
+    elements.message.value=line;
+    renderButton();
+    elements.message.focus();
+  });
   linkEnabled=data.handheldLink;
   if(linkEnabled){
     $('#handheld-status').hidden=false;
@@ -978,17 +1054,21 @@ async function boot() {
   }
   void checkSpeed();
   speedTimer=setInterval(checkSpeed,10000);
-  renderTranscript();
+  renderChat();
   render();
+}
+
+// Also when the server did not answer, so there is a face next to the bad news.
+async function showFigure() {
   try {
-    const {createMascot}=await import('./mascot.js');
-    mascot=createMascot(elements.portrait,message=>{if(message) fault(message);else {notice='';render();}});
-    if(meter) mascot.setPlaybackMeter(audioLevel);
-    mascot.pause?.(petVisible);
+    const {createCube}=await import('./cube.js');
+    cube=await createCube(elements.figgy);
+    cube.pause(petVisible);
     render();
   } catch(error) {
     console.error('Figgy 3D',error);
-    fault('3D graphics are unavailable in this window. Voice and chat are ready.');
+    $('#flat').toggleAttribute('hidden',false);
+    if(ready) fault('3D graphics are unavailable in this window. Voice and chat are ready.');
   }
 }
-void boot().catch(fault);
+void boot().catch(fault).then(showFigure);

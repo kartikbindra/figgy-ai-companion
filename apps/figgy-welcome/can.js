@@ -58,7 +58,7 @@ export const GROUPS=[
     ['','Talk','My manager says I have potential','By voice, by text, or hands-free with “Figgy” in front. Interrupt him whenever you like.'],
     ['','Remember','Figgy, turn memory off','He keeps what you tell him about yourself and brings it up at the worst moment. One sentence turns it off.'],
     ['','Meet people','My friend Priya is here','He says hello to her, then tells her about you.'],
-    ['','Change','Figgy, set speaking speed to 120 percent','Two voices, any speed from 0.75 to 2.5, six colours, four accessories, light or dark. Nearly all of it by voice.'],
+    ['','Change','Figgy, set speaking speed to 120 percent','Two voices, any speed from 0.75 to 2.5, three hats, light or dark. Nearly all of it by voice.'],
     ['','Sit on your screen','Figgy, pet mode','A small 3D Figgy on top of your other windows. Click him to talk, drag him anywhere, and pick his hat.'],
     ['','Live in your hand','Flip the switch and talk','The handheld has his face, a microphone and a speaker, and connects by USB. Timers, music and jobs work from there too.'],
   ]],

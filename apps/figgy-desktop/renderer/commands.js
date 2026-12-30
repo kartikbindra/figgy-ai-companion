@@ -1,10 +1,7 @@
-export const COLORS = Object.freeze({
-  coral:'#ed4637', mint:'#54bb94', lavender:'#a286d7', blue:'#619cd9', lemon:'#e7bc45', pink:'#e485a5',
-});
-export const ACCESSORIES = ['none','glasses','bow tie','star clip','headphones'];
+import { HATS } from './faces.js';
+
 const ONES = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
 const TENS = ['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
-const COLOR_ALIASES = {red:'coral',green:'mint',purple:'lavender',yellow:'lemon'};
 
 const WAKE_WORD = /^(?:hey\s+)?(?:figgy|figgie|figi)[,\s]+/i;
 const PUSH_TO_TALK_TOOLS = new Set(['timer','timerDuration','invalidTimer','reminder','reminderTime','invalidReminder',
@@ -42,21 +39,17 @@ function number(text) {
 const exact = {
   'help':'help','what can i change':'help','show commands':'help',
   'stop':'stop','stop talking':'stop','cancel reply':'stop','repeat':'repeat','say that again':'repeat',
-  'new chat':'newChat','start a new chat':'newChat','open settings':'settings','open my journal':'journalOpen','open the journal':'journalOpen','show my journal':'journalOpen','show me my journal':'journalOpen','pet mode':'pet','become a pet':'pet','open the window':'window','close settings':'close',
-  'close commands':'close','turn off the microphone':'micOff','turn off microphone':'micOff',
-  'reset my settings':'reset','reset appearance':'resetAppearance',
-  'turn left':'turnLeft','turn right':'turnRight','face forward':'faceForward',
+  'new chat':'newChat','start a new chat':'newChat','open settings':'settings','open the chat':'chat','open our chat':'chat','show transcript':'chat','open my journal':'journalOpen','open the journal':'journalOpen','show my journal':'journalOpen','show me my journal':'journalOpen','pet mode':'pet','become a pet':'pet','open the window':'window','close settings':'close',
+  'close commands':'close','close the chat':'close','close the journal':'close','hide transcript':'close','turn off the microphone':'micOff','turn off microphone':'micOff',
+  'reset my settings':'reset',
   'volume up':'louder','volume down':'quieter',
 };
 const flags = {
-  'show captions':{captions:true}, 'hide captions':{captions:false},
-  'show transcript':{transcript:true}, 'hide transcript':{transcript:false},
   'mute':{speaker:false}, 'unmute':{speaker:true},
   'turn speaker off':{speaker:false}, 'turn speaker on':{speaker:true},
   'reduce motion':{motion:false}, 'enable motion':{motion:true},
   'turn memory on':{memory:true}, 'turn memory off':{memory:false},
   'use hands free':{micMode:'hands free'}, 'use push to talk':{micMode:'push to talk'},
-  'take off your accessories':{accessory:'none'}, 'remove accessories':{accessory:'none'},
 };
 const apply = patch => ({type:'apply',patch});
 
@@ -194,7 +187,7 @@ function parseIndirect(input) {
     return {type:'musicControl',action:'play'};
   if (match('(?:go back|play|back to) (?:a song|(?:to )?the (?:last|previous) (?:song|track|one))(?: again)?')) return {type:'musicControl',action:'previous'};
   found = match("(?:play|put on|i (?:want|wanna|need) (?:to )?(?:listen to|hear))(?: me)?(?: some| a bit of| the song)? (.+)");
-  if (found&&!/^(?:with|along|dead|dumb|nice|fair|it|that|this|a (?:game|part|role|joke|trick)|games?|chess|cricket|football|the (?:devil|victim|fool|game|part)|devil|god|your|a brave|some clothes|clothes|weight|pants|shoes|makeup|me\b|(?:your |the )?(?:round )?(?:glasses|bow tie|star clip|headphones)$)/i.test(found[1]))
+  if (found&&!/^(?:with|along|dead|dumb|nice|fair|it|that|this|a (?:game|part|role|joke|trick)|games?|chess|cricket|football|the (?:devil|victim|fool|game|part)|devil|god|your|a brave|some clothes|clothes|weight|pants|shoes|makeup|me\b|(?:a |your |the )?(?:hat|top hat|beanie|sprout|glasses|headphones)$)/i.test(found[1]))
     return {type:'music',query:found[1].replace(/ (?:on|in|from) (?:my |the )?spotify(?: app)?$/i,'').replace(/^['“"]|['”"]$/g,'').trim()};
   if (match("(?:can you see|read|look at|check out|explain|what['’]s this on) (?:what['’]s on )?(?:my|the) screen")||match('what am i looking at(?: here| right now)?'))
     return {type:'screen'};
@@ -391,15 +384,11 @@ export function parseCommand(text, {recognized = false, pushToTalk = false, prev
   if (!phrase) return null;
   if (Object.hasOwn(exact,phrase)) return {type:exact[phrase]};
   if (Object.hasOwn(flags,phrase)) return apply(flags[phrase]);
-  const color = phrase.match(/^(?:make yourself|make figgy|change your color to|set color to) (?:a )?([a-z]+)(?: green| red| purple| yellow| blue)?$/)?.[1];
-  if (Object.hasOwn(COLORS,color)||Object.hasOwn(COLOR_ALIASES,color)) return apply({color:COLOR_ALIASES[color]||color});
-  const accessory = phrase.match(/^(?:put on|wear|add) (?:a |your )?(?:round )?(.+)$/)?.[1];
-  if (ACCESSORIES.includes(accessory) && accessory!=='none') return apply({accessory});
-  if (/^(?:remove|take off) (?:your |the )?(?:round )?(?:glasses|bow tie|star clip|headphones)$/.test(phrase)) return apply({accessory:'none'});
+  const hat = phrase.match(/^(?:put on|wear) (?:a |your |the )?(.+)$/)?.[1];
+  if (HATS.includes(hat)) return apply({hat});
+  if (/^(?:remove|take off) (?:your |the )?(?:hat|top hat|beanie)$/.test(phrase)) return apply({hat:'sprout'}); // The sprout is his own.
   const theme = phrase.match(/^(?:use|set theme to) (light|dark|system)(?: mode| theme)?$/)?.[1];
   if (theme) return apply({theme});
-  const expression = phrase.match(/^(?:look|set expression to) (auto|idle|listening|thinking|speaking)$/)?.[1];
-  if (expression) return apply({expression});
   const level = phrase.match(/^set (?:your )?(volume|speaking speed|speed|rate) to (.+?)( percent| times)?$/);
   if (level) {
     const measured = number(level[2]);
@@ -414,9 +403,7 @@ export function parseCommand(text, {recognized = false, pushToTalk = false, prev
 export function grammarCommands() {
   return [...Object.keys(exact),...Object.keys(flags),...Object.keys(timerCommands),
     'what is on my screen','pause music','resume music','next track','previous track','list reminders','check journal connection',
-    ...Object.keys(COLORS).map(name=>'make yourself '+name),
-    ...ACCESSORIES.filter(name=>name!=='none').map(name=>'put on '+name),
+    ...HATS.map(name=>'put on the '+name),'take off your hat',
     ...['light','dark','system'].map(name=>'use '+name+' theme'),
-    ...['auto','idle','listening','thinking','speaking'].map(name=>'set expression to '+name),
   ].map(phrase=>'Figgy '+phrase);
 }

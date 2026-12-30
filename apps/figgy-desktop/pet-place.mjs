@@ -1,16 +1,14 @@
 // Where the pet stands and where his speech bubble fits. Kept apart from Electron so that it can be tested.
 export const SIZES={small:120,medium:160,large:220};
-export const HATS=['sprout','top hat','beanie'];
 export const BUBBLE={width:270,height:190};
 const CONTROLS=46, MARGIN=8;
 
 export function readPlace(read) {
-  const place={x:null,y:null,size:'medium',hat:'sprout'};
+  const place={x:null,y:null,size:'medium'};
   try {
     const saved=JSON.parse(read());
     if(Number.isFinite(saved.x)&&Number.isFinite(saved.y)) Object.assign(place,{x:saved.x,y:saved.y});
     if(Object.hasOwn(SIZES,saved.size)) place.size=saved.size;
-    if(HATS.includes(saved.hat)) place.hat=saved.hat;
   } catch { /* No saved place yet. */ }
   return place;
 }

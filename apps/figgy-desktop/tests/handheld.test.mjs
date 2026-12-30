@@ -1,50 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
-import { JSDOM } from 'jsdom';
-
-const path=name=>fileURLToPath(new URL(name,import.meta.url));
-
-async function waitFor(predicate) {
-  for(let tries=0;tries<120;tries++) {
-    if(predicate()) return;
-    await new Promise(resolve=>setTimeout(resolve,25));
-  }
-  assert.fail('The desktop did not finish the simulated step');
-}
-
-async function desktopWindow(t) {
-  const bundle=await build({entryPoints:[path('../renderer/app.js')],bundle:true,write:false,format:'iife',
-    plugins:[{name:'native-window',setup(plugin){
-      plugin.onResolve({filter:/^\/vendor\/markdown-it\.mjs$/},()=>({path:path('../node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs')}));
-      plugin.onResolve({filter:/^\.\/mascot\.js$/},()=>({path:'mascot',namespace:'test'}));
-      plugin.onLoad({filter:/./,namespace:'test'},()=>({contents:'export const createMascot = () => ({update(){},setPlaybackMeter(){}})'}));
-    }}],
-  });
-  const {window}=new JSDOM(readFileSync(path('../renderer/index.html'),'utf8'),{
-    url:'http://127.0.0.1:8798',runScripts:'outside-only',
-  });
-  t.after(()=>{
-    window.dispatchEvent(new window.Event('pagehide'));
-    window.close();
-  });
-  window.AbortSignal=AbortSignal;
-  return {window,script:bundle.outputFiles[0].text};
-}
-
-function submitText(window,text) {
-  window.document.querySelector('#message').value=text;
-  window.document.querySelector('#composer').dispatchEvent(new window.Event('submit',{cancelable:true}));
-}
+import { desktopWindow, submitText, waitFor } from './desktop-window.mjs';
 
 test('desktop transcribes a handheld reminder and cancels a chat when the handheld stops it',async t=>{
   const {window,script}=await desktopWindow(t);
   window.AudioContext=class {
     state='running';
     createGain(){return {connect(){},gain:{}};}
-    createAnalyser(){return {connect(){}};}
+    createAnalyser(){return {connect(){},getFloatTimeDomainData(){},getByteTimeDomainData(){}};}
   };
   const requests=[];
   let recording='AAABAA==', chatStarted=false, cancelled=false;
@@ -55,7 +18,7 @@ test('desktop transcribes a handheld reminder and cancels a chat when the handhe
     requests.push({url,body});
     switch(url){
       case '/api/bootstrap': return Response.json({handheldLink:true,voices:{voices:{}},turns:[],
-        preferences:{speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true}});
+        preferences:{speaker:true,rate:1,volume:80,theme:'system',motion:true}});
       case '/api/link/sync': {
         const packet=body.ready_for_recording?recording:null;
         if(packet) recording=null;
@@ -111,7 +74,7 @@ test('the handheld gets the first sentence while the rest is written, and its ow
     requests.push({url,body});
     switch(url){
       case '/api/bootstrap': return Response.json({handheldLink:true,voices:{voices:{}},turns:[],
-        preferences:{speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true}});
+        preferences:{speaker:true,rate:1,volume:80,theme:'system',motion:true}});
       case '/api/link/sync': {
         const packet=body.ready_for_recording?recording:null;
         if(packet) recording=null;
@@ -163,7 +126,7 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
   const pitches=[], peaks=[], speech=[], sources=[];
   let now=100000;
   window.Date.now=()=>now;
-  const preferences={speaker:true,rate:1,volume:80,theme:'system',captions:true,motion:true};
+  const preferences={speaker:true,rate:1,volume:80,theme:'system',motion:true};
   window.AudioContext=class {
     state='running';
     currentTime=0;
@@ -171,7 +134,7 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
       setValueAtTime(){},linearRampToValueAtTime(value){peaks.push(value);},
       exponentialRampToValueAtTime(){},setTargetAtTime(){},
     }};}
-    createAnalyser(){return {connect(){}};}
+    createAnalyser(){return {connect(){},getFloatTimeDomainData(){},getByteTimeDomainData(){}};}
     createOscillator(){return {
       frequency:{setValueAtTime(value){pitches.push(value);}},
       connect(node){return node;},disconnect(){},start(){},stop(){},
@@ -225,7 +188,7 @@ test('desktop chimes at timer expiry and announces it after the current reply',a
 test('a timer follow-up runs the action',async t=>{
   const {window,script}=await desktopWindow(t);
   const calls=[];
-  const preferences={speaker:false,rate:1,volume:80,theme:'system',captions:true,motion:true};
+  const preferences={speaker:false,rate:1,volume:80,theme:'system',motion:true};
   window.fetch=async(url,options)=>{
     calls.push(url);
     switch(url){
@@ -237,7 +200,6 @@ test('a timer follow-up runs the action',async t=>{
   window.eval(script);
   await waitFor(()=>!window.document.querySelector('#send').disabled);
   assert.equal(window.document.querySelector('[name="persona"],[name="comicModel"]'),null);
-  assert.equal(window.document.querySelector('#persona-chip').textContent,'Dark Comedian');
   submitText(window,'Could you set a timer?');
   assert.equal(window.document.querySelector('#timer-controls').hidden,true);
   assert.match(window.document.querySelector('#caption').textContent,/How long/);

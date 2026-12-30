@@ -53,18 +53,14 @@ from services.storage.store import Store
 DESKTOP = ROOT / 'apps' / 'figgy-desktop'
 PERSONA, PERSONA_NAME = 'dark_comedian', 'Dark Comedian'
 CHOICES = {
-    'color': ('coral', 'mint', 'lavender', 'blue', 'lemon', 'pink'),
-    'accessory': ('none', 'glasses', 'bow tie', 'star clip', 'headphones'),
+    'hat': ('sprout', 'top hat', 'beanie'),
     'theme': ('system', 'light', 'dark'),
-    'expression': ('auto', 'idle', 'listening', 'thinking', 'speaking'),
     'micMode': ('push to talk', 'hands free'),
     'voice': tuple(kokoro_speech.BLENDS),
 }
 DEFAULTS = {
-    'color': 'coral', 'accessory': 'none', 'theme': 'system',
-    'expression': 'auto', 'micMode': 'push to talk', 'captions': True, 'motion': True,
-    'speaker': True, 'transcript': False, 'memory': True, 'volume': 80, 'rate': 1.0,
-    'voice': 'bm_puck_fable',
+    'hat': 'sprout', 'theme': 'system', 'micMode': 'push to talk', 'motion': True,
+    'speaker': True, 'memory': True, 'volume': 80, 'rate': 1.0, 'voice': 'bm_puck_fable',
 }
 TERMINAL = {'complete', 'stopped', 'failed'}
 MAX_MIC_BYTES = 16000 * 2 * 25

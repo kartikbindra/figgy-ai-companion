@@ -67,7 +67,6 @@ async function poll(current) {
     stop.disabled=!activity||current.stopping;
     $('#link-desktop').textContent=phaseLabels[data.desktop.phase];
     $('#link-device').textContent=phaseLabels[data.device.phase];
-    $('#link-persona').textContent=data.persona;
     $('#link-desktop-timer').textContent=timerLabel(data.desktop);
     $('#link-device-timer').textContent=timerLabel(data.device);
     status.textContent=current.message||'';

@@ -45,7 +45,7 @@ def test_desktop_server_is_local_and_preferences_survive_restart(tmp_path):
     assert client.get('/', headers=headers).status_code == 200
     assert len(client.get('/api/bootstrap', headers=headers).json()['voices']['voices']) == 6
     updated = client.post('/api/preferences', headers=headers, json={
-        'theme': 'dark', 'color': 'mint', 'accessory': 'glasses',
+        'theme': 'dark', 'hat': 'beanie',
     })
     assert updated.status_code == 200
     assert Desktop(tmp_path).preferences == updated.json()
@@ -150,7 +150,7 @@ def test_phone_server_serves_the_dialer_without_desktop_endpoints():
     assert response.status_code == 200
     assert 'Figgy Phone' in response.text
     assert "connect-src 'none'" in response.headers['content-security-policy']
-    for path in ('/phone-page.js', '/phone.js', '/styles.css'):
+    for path in ('/phone-page.js', '/phone.js', '/styles.css', '/figtree.css', '/figtree.woff2', '/figtree-ext.woff2'):
         assert client.get(path).status_code == 200
     for path in ('/app.js', '/health', '/api/bootstrap', '/docs'):
         assert client.get(path).status_code == 404

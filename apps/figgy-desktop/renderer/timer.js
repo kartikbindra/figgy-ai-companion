@@ -9,6 +9,10 @@ export function formatTime(seconds) {
   return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(seconds % 60)}`;
 }
 
+// To the nearest minute, because “at 6 pm” is stored as the seconds until then.
+export const formatClock = time =>
+  new Date(Math.round(time / 60000) * 60000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
+
 export function createTimer(now = Date.now) {
   let state;
 
@@ -86,7 +90,7 @@ export function createReminders(now = Date.now) {
     const reminder={id:++lastId,message,interval:interval*1000,repeat,deadline:now()+seconds*1000};
     active.set(reminder.id,reminder);
     // An hour or more away, the time of day says more than a countdown.
-    const when=seconds<3600 ? formatTime(seconds) : new Date(Math.round(reminder.deadline/60000)*60000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    const when=seconds<3600 ? formatTime(seconds) : formatClock(reminder.deadline);
     return `Reminder ${reminder.id} set for ${when}${repeat?' and will repeat':''}.`;
   }
 

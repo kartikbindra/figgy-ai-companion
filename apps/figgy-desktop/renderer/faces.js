@@ -1,6 +1,7 @@
-// Figgy's faces, drawn for the pet's screen. They are the handheld's eight faces (firmware/arduino/figgy_handheld/faces.h),
+// Figgy's faces, drawn for the screen of his 3D body, and what he can wear. They are the handheld's eight faces (firmware/arduino/figgy_handheld/faces.h),
 // on the same 160 x 128 grid but with smooth edges, plus one for being carried.
 export const FACE_WIDTH=160, FACE_HEIGHT=128;
+export const HATS=['sprout','top hat','beanie'];
 const WHITE='#f4f6fb', LIME='#c8f031', AMBER='#ffb52e', ORANGE='#ff8a2a', RED='#ff4a3d', GRAY='#8d929c', SCREEN='#07070a';
 const SLEEPY_AFTER=120, BURN=4.5, ZIPPED=3;
 
@@ -78,7 +79,7 @@ export function createFacePainter(canvas,scale=4) {
   const faces={
     unimpressed(t,{look}) {
       const g=t%7; // Now and then it looks away and back.
-      const glance=look.near?look.x*13:6-14*(ease((g-3)*4)-ease((g-4.6)*4));
+      const glance=look.near?look.x*9:6-14*(ease((g-3)*4)-ease((g-4.6)*4));
       const down=look.near?look.y*7:0;
       for(const side of [-1,1]) {
         const x=80+side*44+glance;

@@ -1,9 +1,9 @@
-// Figgy's handheld body in 3D, for the desktop pet. The model is made from the real print files (scripts/build_pet_model.py),
+// Figgy's handheld body in 3D, for the window, the desktop pet and the welcome page. The model is made from the real print files (scripts/build_pet_model.py),
 // so sizes here are millimetres: x to the right, y up from the desk, z toward the viewer.
 import * as THREE from '/vendor/three.module.js';
-import { FACE_HEIGHT, FACE_WIDTH, createFacePainter, createFacePicker } from './faces.js';
+import { FACE_HEIGHT, FACE_WIDTH, HATS, createFacePainter, createFacePicker } from './faces.js';
 
-export const HATS=['sprout','top hat','beanie'];
+export { HATS };
 const PROP=new THREE.Vector3(0,69.4,14.5); // Where the sprout and the hats plug into the button.
 const TURN=-.3; // He stands a little sideways, so that he looks solid and not flat.
 const RATE={sleepy:10,unimpressed:15}; // Frames a second. He is on screen all day, so he rests cheaply.
@@ -155,11 +155,11 @@ export async function createCube(stage,{model='/figgy-cube.bin'}={}) {
   const look={x:0,y:0,near:false}, eyes={x:0,y:0,near:false};
   const lean=spring(0,90,11), nod=spring(0,90,11), turn=spring(TURN,60,11), squash=spring(1,260,13), hop=spring(0,190,15),
     wag=spring(0,150,6), press=spring(0,420,22), swing={x:0,y:0};
-  let frames=0, level=0, heard=0, hat='sprout', previous=0, lastFace, dead=false, rest;
+  let frames=0, level=0, heard=0, hat='sprout', previous=0, lastFace, dead=false, paused=false, rest;
 
   // Something happened, so do not wait out a slow idle frame.
   function hurry() {
-    if(dead) return;
+    if(dead||paused) return;
     clearTimeout(rest);
     rest=setTimeout(()=>requestAnimationFrame(draw),0);
   }
@@ -247,7 +247,7 @@ export async function createCube(stage,{model='/figgy-cube.bin'}={}) {
   }
 
   function draw(milliseconds) {
-    if(dead) return;
+    if(dead||paused) return;
     const now=milliseconds/1000;
     const name=picker.update(state,now);
     const moving=state.motion&&!still.matches;
@@ -287,6 +287,7 @@ export async function createCube(stage,{model='/figgy-cube.bin'}={}) {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
     renderer.setSize(width,height,false);
+    if(previous) renderer.render(scene,camera); // A new size empties the picture, and the next frame can be a while.
   }
 
   const watcher=new ResizeObserver(resize);
@@ -307,6 +308,7 @@ export async function createCube(stage,{model='/figgy-cube.bin'}={}) {
     lookAt(x,y,near) {Object.assign(look,near?{x,y,near}:{x:0,y:0,near});if(near) picker.wake(performance.now()/1000);},
     carry(x,y) {swing.x+=x*9;swing.y+=y*9;},
     pat() {press.push(150);squash.push(-1.5);wag.push(7);picker.wake(performance.now()/1000);hurry();},
+    pause(on) {paused=on;if(on) clearTimeout(rest);else hurry();},
     destroy() {dead=true;clearTimeout(rest);watcher.disconnect();renderer.dispose();},
   };
 }

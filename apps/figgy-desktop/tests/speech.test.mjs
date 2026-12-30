@@ -1,20 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
-import { JSDOM } from 'jsdom';
+import { desktopWindow, submitText, waitFor } from './desktop-window.mjs';
 
-const path = name => fileURLToPath(new URL(name, import.meta.url));
 const reply = 'You slept through it again. The alarm has given up on you. Who can blame it?';
-
-async function waitFor(predicate) {
-  for (let tries = 0; tries < 120; tries++) {
-    if (predicate()) return;
-    await new Promise(resolve => setTimeout(resolve, 25));
-  }
-  assert.fail('The desktop did not finish the simulated step');
-}
 
 // The server's framing, with a letter for each sample.
 function piece(text) {
@@ -25,24 +13,13 @@ function piece(text) {
 }
 
 async function speaking(t, chat) {
-  const bundle = await build({entryPoints: [path('../renderer/app.js')], bundle: true, write: false, format: 'iife',
-    plugins: [{name: 'native-window', setup(plugin) {
-      plugin.onResolve({filter: /^\/vendor\/markdown-it\.mjs$/}, () => ({path: path('../node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs')}));
-      plugin.onResolve({filter: /^\.\/mascot\.js$/}, () => ({path: 'mascot', namespace: 'test'}));
-      plugin.onLoad({filter: /./, namespace: 'test'}, () => ({contents: 'export const createMascot = () => ({update(){},setPlaybackMeter(){}})'}));
-    }}],
-  });
-  const {window} = new JSDOM(readFileSync(path('../renderer/index.html'), 'utf8'), {
-    url: 'http://127.0.0.1:8798', runScripts: 'outside-only',
-  });
-  t.after(() => { window.dispatchEvent(new window.Event('pagehide')); window.close(); });
-  window.AbortSignal = AbortSignal;
+  const {window, script} = await desktopWindow(t);
   const asked = [], played = [], sources = [];
   window.AudioContext = class {
     state = 'running';
     currentTime = 0;
     createGain() { return {connect() {}, gain: {setTargetAtTime() {}}}; }
-    createAnalyser() { return {connect() {}}; }
+    createAnalyser() { return {connect() {}, getFloatTimeDomainData() {}, getByteTimeDomainData() {}}; }
     createBuffer() {
       const buffer = {getChannelData: () => ({set(sound) { buffer.text = String.fromCharCode(...[...sound].map(value => value * 32768)); }})};
       return buffer;
@@ -52,7 +29,7 @@ async function speaking(t, chat) {
     }
   };
   const voices = [];
-  const preferences = {speaker: true, rate: 1, volume: 80, theme: 'system', captions: true, motion: true,
+  const preferences = {speaker: true, rate: 1, volume: 80, theme: 'system', motion: true,
     voice: 'bm_puck_fable'};
   window.fetch = async (url, options) => {
     const body = options?.body ? JSON.parse(options.body) : undefined;
@@ -67,10 +44,9 @@ async function speaking(t, chat) {
       default: return new Response(null, {status: 404});
     }
   };
-  window.eval(bundle.outputFiles[0].text);
+  window.eval(script);
   await waitFor(() => !window.document.querySelector('#send').disabled);
-  window.document.querySelector('#message').value = 'Hello';
-  window.document.querySelector('#composer').dispatchEvent(new window.Event('submit', {cancelable: true}));
+  submitText(window, 'Hello');
   return {window, asked, played, sources, voices};
 }
 
@@ -78,10 +54,9 @@ test('the Voice setting changes the voice that speaks', async t => {
   const {window, played, sources, voices} = await speaking(t);
   await waitFor(() => played.length === 2 && voices.length === 2);
   assert.deepEqual(voices, ['bm_puck_fable', 'bm_puck_fable']);
-  const select = window.document.querySelector('[name="voice"]');
-  assert.deepEqual([...select.options].map(option => option.textContent), ['Puck + Fable', 'Puck + Michael']);
-  select.value = 'am_puck_michael';
-  select.dispatchEvent(new window.Event('change'));
+  const choices = [...window.document.querySelectorAll('[name="voice"]')];
+  assert.deepEqual(choices.map(choice => [choice.parentElement.textContent.trim(), choice.checked]), [['Puck + Fable', true], ['Puck + Michael', false]]);
+  choices[1].click();
   await waitFor(() => window.document.querySelector('#caption').textContent === 'Voice set to Puck + Michael.');
   sources[0].onended();
   await waitFor(() => voices.length === 3);
@@ -99,6 +74,15 @@ test('the next sentence is synthesised while the first plays, and each plays onc
   sources[2].onended();
   assert.equal(played.join(' '), reply);
   assert.deepEqual(asked, played);
+});
+
+test('he moves with his voice, and is still when it ends', async t => {
+  const {window, played} = await speaking(t);
+  await waitFor(() => played.length === 2 && window.cube?.levels.some(level => level > 0));
+  assert.equal(window.cube.states.at(-1).phase, 'speaking');
+  window.document.querySelector('#stop').click();
+  await waitFor(() => window.cube.states.at(-1).phase === 'idle');
+  assert.equal(window.cube.levels.at(-1), 0);
 });
 
 test('stopping ends speech at once', async t => {

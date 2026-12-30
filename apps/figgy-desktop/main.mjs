@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -20,6 +20,9 @@ app.setPath('userData', customDataPath ? resolve(customDataPath) : join(app.getP
 let server;
 let window;
 let pet;
+// The window's own bar carries the Windows buttons, so they take its colours.
+const BAR={light:{color:'#f5f6f2',symbolColor:'#17191e'},dark:{color:'#17191e',symbolColor:'#f4f5f1'}};
+const BAR_HEIGHT=56;
 let closing = false;
 
 async function startServer() {
@@ -107,11 +110,18 @@ async function createWindow() {
         typeof number!=='string'||!/^\+?[0-9]{3,15}$/.test(number)) throw new Error('Invalid phone number.');
     return shell.openExternal('tel:'+number);
   });
+  ipcMain.on('figgy:dark', (event,dark) => {
+    if (!isFiggyFrame(event.sender, event.senderFrame===window?.webContents.mainFrame, event.senderFrame?.url)) return;
+    const bar = BAR[dark===true?'dark':'light'];
+    window.setTitleBarOverlay({...bar,height:BAR_HEIGHT});
+    window.setBackgroundColor(bar.color);
+  });
   pet = createPet({session:isolatedSession,origin,dataPath:app.getPath('userData'),getWindow:()=>window,
     isMainFrame:event=>isFiggyFrame(event.sender,event.senderFrame===window?.webContents.mainFrame,event.senderFrame?.url)});
+  const bar = BAR[nativeTheme.shouldUseDarkColors?'dark':'light'];
   window = new BrowserWindow({
     title:'Figgy', width:1060,height:790,minWidth:390,minHeight:550,
-    show:false,backgroundColor:'#f5f2ed',autoHideMenuBar:true,
+    show:false,backgroundColor:bar.color,autoHideMenuBar:true,titleBarStyle:'hidden',titleBarOverlay:{...bar,height:BAR_HEIGHT},
     webPreferences:{session:isolatedSession,contextIsolation:true,sandbox:true,nodeIntegration:false,
       // The handheld link polls from this window, so keep its timers running while it is covered or minimized.
       backgroundThrottling:!process.env.FIGGY_LINK_HOST,

@@ -67,7 +67,7 @@ const steps=()=>[
   ['Download his brain','The language model, about 5 GB.','ollama pull '+MODEL],
   ['Tell him who you are',answers.search?'Replace everything in the file with the second block, add your key and save.':'Replace everything in the file with the second block and save.',
     'Copy-Item .env.example .env\nnotepad .env',settings()],
-  ['Wake him up','Or double-click Start-Figgy.cmd in the apps\\figgy-desktop folder. The first start downloads his voice, so give him a few minutes. Then choose Talk to Figgy.',START],
+  ['Wake him up','Or double-click Start-Figgy.cmd in the apps\\figgy-desktop folder. The first start downloads his voice, so give him a few minutes. Then press Talk.',START],
 ];
 
 const prompt=()=>`Set up Figgy on this Windows computer, from nothing to a first conversation. Do the work yourself with your tools, and check each step before you start the next.
@@ -113,7 +113,7 @@ ${answers.hand?`9. Connect the handheld. Close Figgy first, ask me to plug it in
    Wait for "The handheld is connected", then have me type "test" there. If no board is found, check the cable, then the CP210x or CH340 driver. The details are in firmware\\HANDHELD.md.
 `:''}
 WHEN HE RUNS
-- Have me choose Talk to Figgy, allow the microphone and say "Set a timer for one minute". Ask me whether he heard it and answered out loud.
+- Have me press Talk, allow the microphone and say "Set a timer for one minute". Ask me whether he heard it and answered out loud.
 - Ask what I prefer, then tell me where to find it: his voice (Settings, Voice: Puck + Fable or Puck + Michael), push to talk or hands-free, and pet mode, which keeps a small Figgy on top of my other windows. In pet mode, a right-click changes his size and hat.
 - Finish with a short summary: what you installed and where, how I start him next time, how I update him (git pull, then steps 4 and 5 again), and anything that does not work yet.
 `;
